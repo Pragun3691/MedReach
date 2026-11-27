@@ -94,6 +94,71 @@ export function updateMyDoctorProfile(input) {
   return csrfMutation('/api/doctors/me/profile', input, 'PATCH')
 }
 
+export function listMyDocuments(signal) {
+  return requestJson('/api/documents/me', { signal })
+}
+
+export async function uploadMyDocument(file) {
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  const response = await fetch('/api/documents', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-Document-Filename': encodeURIComponent(file.name),
+      'X-CSRF-Token': csrfToken,
+    },
+    body: file,
+  })
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    const error = new Error(payload?.error?.message ?? 'Could not upload document.')
+    error.code = payload?.error?.code
+    error.status = response.status
+    error.details = payload?.error?.details ?? []
+    throw error
+  }
+
+  return response.json()
+}
+
+export async function downloadMyDocument(documentId, fallbackFilename = 'document') {
+  const response = await fetch(`/api/documents/${documentId}/download`, {
+    credentials: 'include',
+  })
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    const error = new Error(payload?.error?.message ?? 'Could not download document.')
+    error.code = payload?.error?.code
+    error.status = response.status
+    throw error
+  }
+
+  const blob = await response.blob()
+  const objectUrl = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = fallbackFilename
+    link.rel = 'noopener'
+    document.body.append(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
+export async function deleteMyDocument(documentId) {
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  return requestJson(`/api/documents/${documentId}`, {
+    method: 'DELETE',
+    headers: { 'X-CSRF-Token': csrfToken },
+  })
+}
+
 export function getMyVerification(signal) {
   return requestJson('/api/doctors/me/verification', { signal })
 }

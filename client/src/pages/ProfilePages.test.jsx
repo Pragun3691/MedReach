@@ -20,6 +20,9 @@ vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: auth.refresh 
 vi.mock('../lib/api.js', () => api)
 vi.mock('../components/PublicHeader.jsx', () => ({ PublicHeader: () => null }))
 vi.mock('../components/PublicFooter.jsx', () => ({ PublicFooter: () => null }))
+vi.mock('../components/PatientDocumentsSection.jsx', () => ({
+  PatientDocumentsSection: () => <section data-testid="patient-documents-section">Medical documents</section>,
+}))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -69,7 +72,7 @@ describe('PatientProfilePage', () => {
     allergies: 'Penicillin',
   }
 
-  it('displays account info, medical documents placeholder, consultation history link, and saves edits', async () => {
+  it('displays read-only personal/health info initially, enters edit mode, validates, and saves edits', async () => {
     api.getMyPatientProfile.mockResolvedValue({ profile: samplePatient })
     api.updateMyPatientProfile.mockResolvedValue({
       profile: { ...samplePatient, fullName: 'Asha Sharma', city: 'Udaipur' },
@@ -77,8 +80,15 @@ describe('PatientProfilePage', () => {
 
     const { host, root } = await renderComponent(<PatientProfilePage />)
     expect(host.textContent).toContain('asha@example.test')
-    expect(host.textContent).toContain('Coming in Phase 4B')
+    expect(host.querySelector('#patient-profile-fullName')).toBeNull()
+    expect(host.querySelector('[data-testid="patient-documents-section"]')).not.toBeNull()
     expect(host.querySelector('a[href="/appointments"]')).not.toBeNull()
+
+    const editButtons = [...host.querySelectorAll('button')].filter(btn => btn.textContent === 'Edit')
+    expect(editButtons.length).toBeGreaterThanOrEqual(2)
+    await act(async () => {
+      editButtons[0].click()
+    })
 
     await act(async () => {
       setInputValue(host.querySelector('#patient-profile-fullName'), 'A')
@@ -106,6 +116,7 @@ describe('PatientProfilePage', () => {
     })
     expect(auth.refresh).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('Your profile has been updated.')
+    expect(host.querySelector('#patient-profile-fullName')).toBeNull()
     await act(async () => root.unmount())
   })
 
@@ -114,8 +125,8 @@ describe('PatientProfilePage', () => {
     api.getMyPatientProfile.mockResolvedValue({ profile: samplePatient })
 
     const { host, root } = await renderComponent(<PatientProfilePage />)
-    expect(host.textContent).toContain('आपकी व्यक्तिगत प्रोफाइल')
-    expect(host.textContent).toContain('मेडिकल दस्तावेज़')
+    expect(host.textContent).toContain('व्यक्तिगत विवरण')
+    expect(host.textContent).toContain('देखभाल और कंसल्टेशन')
     await act(async () => root.unmount())
   })
 })
@@ -153,7 +164,13 @@ describe('DoctorAccountProfilePage', () => {
     expect(host.textContent).toContain('MCI-998877')
     expect(host.textContent).toContain('MBBS, MD')
     expect(host.textContent).toContain('Approved')
+    expect(host.querySelector('#doctor-profile-defaultFee')).toBeNull()
     expect(host.querySelector('a[href="/doctor/verification"]')).not.toBeNull()
+
+    const editBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Edit')
+    await act(async () => {
+      editBtn.click()
+    })
 
     await act(async () => {
       setInputValue(host.querySelector('#doctor-profile-defaultFee'), '-5')
