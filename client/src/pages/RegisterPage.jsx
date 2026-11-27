@@ -2,13 +2,25 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { FormField, inputClassName, PasswordField } from '../components/FormField.jsx'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { messages, specializationDisplayName } from '../i18n/messages.js'
 import { listSpecializations, registerDoctorAccount, registerPatientAccount } from '../lib/api.js'
 import { safeInternalReturnTo } from '../lib/navigation.js'
-import { useLanguage } from '../hooks/useLanguage.js'
-import { translateMessage } from '../i18n/messages.js'
 import { validateCredentials } from '../lib/verification.js'
 
-const initialPatient = { fullName: '', email: '', password: '', confirmPassword: '' }
+const initialPatient = {
+  fullName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  dateOfBirth: '',
+  gender: '',
+  city: '',
+  district: '',
+  bloodGroup: '',
+  allergies: '',
+}
+
 const initialDoctor = {
   fullName: '',
   email: '',
@@ -26,9 +38,33 @@ const initialDoctor = {
   defaultFee: '',
 }
 
-const doctorStepOneFields = ['fullName', 'email', 'password', 'confirmPassword', 'qualification', 'experienceYears', 'registrationNumber', 'issuingAuthority']
+const patientStepFields = {
+  1: ['fullName', 'password', 'confirmPassword'],
+  2: ['email'],
+  3: ['dateOfBirth', 'gender', 'city', 'district'],
+  4: ['bloodGroup', 'allergies'],
+  5: [],
+}
 
-function validateBase(values, t = (key, data) => translateMessage('en', key, data)) {
+const doctorStepFields = {
+  1: ['fullName', 'password', 'confirmPassword'],
+  2: ['email'],
+  3: ['qualification', 'experienceYears', 'specializationIds'],
+  4: ['registrationNumber', 'issuingAuthority'],
+  5: [],
+  6: ['clinicName', 'clinicCity', 'clinicDistrict', 'defaultFee', 'bio'],
+  7: [],
+}
+
+const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+const genders = ['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']
+
+function optional(value) {
+  const normalized = value.trim()
+  return normalized || undefined
+}
+
+function validateAccountFields(values, t) {
   const errors = {}
   if (values.fullName.trim().length < 2) errors.fullName = t('auth.enterName')
   if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) errors.email = t('auth.validEmail')
@@ -39,36 +75,44 @@ function validateBase(values, t = (key, data) => translateMessage('en', key, dat
   return errors
 }
 
-function validateDoctor(values) {
-  const errors = { ...validateBase(values), ...validateCredentials(values) }
-  if (values.qualification.trim().length < 2) errors.qualification = 'Enter your professional qualification.'
-  const experience = Number(values.experienceYears)
-  if (values.experienceYears === '' || !Number.isInteger(experience) || experience < 0 || experience > 80) {
-    errors.experienceYears = 'Enter experience from 0 to 80 years.'
-  }
-  if (values.specializationIds.length === 0) errors.specializationIds = 'Choose at least one specialization.'
-  if (values.defaultFee !== '' && (Number(values.defaultFee) < 0 || Number(values.defaultFee) > 100000)) {
-    errors.defaultFee = 'Enter a fee from ₹0 to ₹100,000.'
+function validatePatient(values, t) {
+  const errors = validateAccountFields(values, t)
+  const today = new Date().toISOString().slice(0, 10)
+  if (values.dateOfBirth && (values.dateOfBirth < '1900-01-01' || values.dateOfBirth > today)) {
+    errors.dateOfBirth = t('accountProfile.invalidDob')
   }
   return errors
 }
 
-function validateDoctorStepOne(values) {
-  const errors = validateDoctor(values)
-  return Object.fromEntries(Object.entries(errors).filter(([field]) => doctorStepOneFields.includes(field)))
+function validateDoctor(values, t) {
+  const errors = { ...validateAccountFields(values, t), ...validateCredentials(values) }
+  if (values.qualification.trim().length < 2) errors.qualification = t('authFlow.qualificationError')
+  const experience = Number(values.experienceYears)
+  if (values.experienceYears === '' || !Number.isInteger(experience) || experience < 0 || experience > 80) {
+    errors.experienceYears = t('authFlow.experienceError')
+  }
+  if (values.specializationIds.length === 0) errors.specializationIds = t('authFlow.specializationError')
+  if (values.defaultFee !== '' && (Number(values.defaultFee) < 0 || Number(values.defaultFee) > 100000)) {
+    errors.defaultFee = t('authFlow.feeError')
+  }
+  return errors
 }
 
-function optional(value) {
-  const normalized = value.trim()
-  return normalized || undefined
+function findEarliestStepWithError(stepMap, fieldErrors) {
+  const stepNumbers = Object.keys(stepMap).map(Number).sort((a, b) => a - b)
+  for (const stepNum of stepNumbers) {
+    if (stepMap[stepNum].some(field => fieldErrors[field])) {
+      return stepNum
+    }
+  }
+  return 1
 }
 
 export function RegisterPage() {
-  const languageState = useLanguage()
+  const { language, t } = useLanguage()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const role = searchParams.get('role') === 'doctor' ? 'doctor' : 'patient'
-  const t = role === 'patient' ? languageState.t : (key, data) => translateMessage('en', key, data)
   const returnTo = safeInternalReturnTo(searchParams.get('returnTo'))
   const [patient, setPatient] = useState(initialPatient)
   const [doctor, setDoctor] = useState(initialDoctor)
@@ -76,23 +120,24 @@ export function RegisterPage() {
   const [doctorErrors, setDoctorErrors] = useState({})
   const [patientApiError, setPatientApiError] = useState('')
   const [doctorApiError, setDoctorApiError] = useState('')
+  const [patientStep, setPatientStep] = useState(1)
+  const [doctorStep, setDoctorStep] = useState(1)
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const submissionPending = useRef(false)
   const [specializations, setSpecializations] = useState([])
   const [specializationError, setSpecializationError] = useState('')
-  const [doctorStep, setDoctorStep] = useState(1)
 
   useEffect(() => {
     const controller = new AbortController()
     listSpecializations(controller.signal)
       .then(data => setSpecializations(data.items))
       .catch(error => {
-        if (error.name !== 'AbortError') setSpecializationError('Specializations could not be loaded. Please refresh and try again.')
+        if (error.name !== 'AbortError') setSpecializationError(t('authFlow.specializationsLoadError'))
       })
     return () => controller.abort()
-  }, [])
+  }, [t])
 
   const values = role === 'doctor' ? doctor : patient
   const setValues = role === 'doctor' ? setDoctor : setPatient
@@ -100,15 +145,38 @@ export function RegisterPage() {
   const setErrors = role === 'doctor' ? setDoctorErrors : setPatientErrors
   const apiError = role === 'doctor' ? doctorApiError : patientApiError
   const setApiError = role === 'doctor' ? setDoctorApiError : setPatientApiError
+  const currentStep = role === 'doctor' ? doctorStep : patientStep
+  const setStep = role === 'doctor' ? setDoctorStep : setPatientStep
+  const stepMap = role === 'doctor' ? doctorStepFields : patientStepFields
+  const flowMessages = messages[language]?.authFlow ?? messages.en.authFlow
+  const stepTitles = role === 'doctor' ? flowMessages.doctorSteps : flowMessages.patientSteps
+  const totalSteps = stepTitles.length
 
   function validate(nextValues) {
-    return role === 'doctor' ? validateDoctor(nextValues) : validateBase(nextValues, t)
+    return role === 'doctor' ? validateDoctor(nextValues, t) : validatePatient(nextValues, t)
+  }
+
+  function scrollToStepHeading() {
+    requestAnimationFrame(() => {
+      const heading = document.getElementById('register-form-heading')
+      heading?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      heading?.focus()
+    })
+  }
+
+  function focusFirstInvalid(nextErrors) {
+    requestAnimationFrame(() => {
+      const target = [...document.querySelectorAll('[id^="register-"]')]
+        .find(element => nextErrors[element.id.slice('register-'.length)])
+      const control = target?.id === 'register-specializationIds'
+        ? target.querySelector('input') ?? target
+        : target
+      control?.focus()
+    })
   }
 
   function blur(field) {
     const nextErrors = validate(values)
-    // A key also records that a valid field has been visited. Preserve API
-    // feedback on repeated blur until the user actually edits that field.
     setErrors(current => Object.hasOwn(current, field) ? current : { ...current, [field]: nextErrors[field] })
   }
 
@@ -131,47 +199,43 @@ export function RegisterPage() {
       : [...doctor.specializationIds, id])
   }
 
-  function focusFirstInvalid(nextErrors) {
-    requestAnimationFrame(() => {
-      // Use the rendered order, including when an API error returns Step 1.
-      const target = [...document.querySelectorAll('[id^="register-"]')]
-        .find(element => nextErrors[element.id.slice('register-'.length)])
-      const control = target?.id === 'register-specializationIds'
-        ? target.querySelector('input') ?? target
-        : target
-      control?.focus()
-    })
-  }
+  function goToNextStep() {
+    const fieldsForStep = stepMap[currentStep] ?? []
+    const allErrors = validate(values)
+    const stepErrors = Object.fromEntries(fieldsForStep.map(field => [field, allErrors[field]]))
 
-  function continueDoctorRegistration() {
-    const nextErrors = validateDoctorStepOne(doctor)
-    setErrors(current => ({
-      ...current,
-      ...Object.fromEntries(doctorStepOneFields.map(field => [field, nextErrors[field]])),
-    }))
+    setErrors(current => ({ ...current, ...stepErrors }))
 
-    if (Object.keys(nextErrors).length > 0) {
-      focusFirstInvalid(nextErrors)
+    if (fieldsForStep.some(field => stepErrors[field])) {
+      focusFirstInvalid(stepErrors)
       return
     }
 
     setApiError('')
-    setDoctorStep(2)
-    requestAnimationFrame(() => document.getElementById('register-form-heading')?.focus())
+    setStep(Math.min(totalSteps, currentStep + 1))
+    scrollToStepHeading()
+  }
+
+  function goToPreviousStep() {
+    setApiError('')
+    setStep(Math.max(1, currentStep - 1))
+    scrollToStepHeading()
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
     if (submissionPending.current) return
-    if (role === 'doctor' && doctorStep === 1) {
-      continueDoctorRegistration()
+
+    if (currentStep < totalSteps) {
+      goToNextStep()
       return
     }
+
     const nextErrors = validate(values)
     setErrors(Object.fromEntries(Object.keys(values).map(field => [field, nextErrors[field]])))
 
     if (Object.keys(nextErrors).length > 0) {
-      if (role === 'doctor' && doctorStepOneFields.some(field => nextErrors[field])) setDoctorStep(1)
+      setStep(findEarliestStepWithError(stepMap, nextErrors))
       focusFirstInvalid(nextErrors)
       return
     }
@@ -186,6 +250,12 @@ export function RegisterPage() {
           fullName: patient.fullName,
           email: patient.email,
           password: patient.password,
+          ...(patient.dateOfBirth ? { dateOfBirth: patient.dateOfBirth } : {}),
+          ...(patient.gender ? { gender: patient.gender } : {}),
+          ...(optional(patient.city) ? { city: optional(patient.city) } : {}),
+          ...(optional(patient.district) ? { district: optional(patient.district) } : {}),
+          ...(patient.bloodGroup ? { bloodGroup: patient.bloodGroup } : {}),
+          ...(optional(patient.allergies) ? { allergies: optional(patient.allergies) } : {}),
         })
       } else {
         await registerDoctorAccount({
@@ -210,28 +280,29 @@ export function RegisterPage() {
       navigate(`/login?${loginParams.toString()}`, { replace: true })
     } catch (error) {
       if (error.code === 'EMAIL_IN_USE') {
-        setErrors({ email: role === 'patient' ? t('auth.emailUsed') : 'An account with this email already exists.' })
-        setApiError(role === 'patient' ? t('auth.emailUsedCopy') : 'This email is already registered. Try logging in instead.')
-        if (role === 'doctor') setDoctorStep(1)
+        setErrors({ email: t('auth.emailUsed') })
+        setApiError(t('auth.emailUsedCopy'))
+        setStep(2)
         focusFirstInvalid({ email: true })
       } else if (error.code === 'CREDENTIALS_IN_USE') {
-        setApiError('These registration credentials cannot be submitted. Please check them or contact support.')
-        setDoctorStep(1)
+        setApiError(t('authFlow.credentialsInUse'))
+        setStep(4)
         focusFirstInvalid({ registrationNumber: true })
       } else if (error.code === 'INVALID_SPECIALIZATION') {
-        setErrors({ specializationIds: 'One of the selected specializations is no longer available.' })
-        setApiError('Please review your specialization choices and try again.')
+        setErrors({ specializationIds: t('authFlow.specializationUnavailable') })
+        setApiError(t('authFlow.specializationUnavailableCopy'))
+        setStep(3)
         focusFirstInvalid({ specializationIds: true })
       } else if (error.code === 'VALIDATION_ERROR') {
         const fieldErrors = Object.fromEntries(
           error.details.map(detail => [detail.field.split('.')[0], detail.message]),
         )
         setErrors(fieldErrors)
-        setApiError(role === 'patient' ? t('auth.validationReview') : 'Please review the highlighted fields.')
-        if (role === 'doctor' && doctorStepOneFields.some(field => fieldErrors[field])) setDoctorStep(1)
+        setApiError(t('auth.validationReview'))
+        setStep(findEarliestStepWithError(stepMap, fieldErrors))
         focusFirstInvalid(fieldErrors)
       } else {
-        setApiError(role === 'patient' ? t('auth.registerError') : 'We could not create your account right now. Please try again.')
+        setApiError(t('auth.registerError'))
       }
     } finally {
       submissionPending.current = false
@@ -261,207 +332,433 @@ export function RegisterPage() {
     </FormField>
   )
 
-  const loginUrl = `/login${returnTo !== '/' ? `?${new URLSearchParams({ returnTo }).toString()}` : ''}`
+  const loginUrl = `/login${returnTo !== '/' ? `?${new URLSearchParams({ role, returnTo }).toString()}` : `?role=${role}`}`
   const doctorParams = new URLSearchParams({ role: 'doctor' })
   if (returnTo !== '/') doctorParams.set('returnTo', returnTo)
   const doctorRegisterUrl = `/register?${doctorParams.toString()}`
 
+  const patientParams = new URLSearchParams({ role: 'patient' })
+  if (returnTo !== '/') patientParams.set('returnTo', returnTo)
+  const patientRegisterUrl = `/register?${patientParams.toString()}`
+
+  function genderLabel(value) {
+    if (!value) return t('authFlow.notProvided')
+    if (value === 'male') return t('accountProfile.genderMale')
+    if (value === 'female') return t('accountProfile.genderFemale')
+    if (value === 'non-binary') return t('accountProfile.genderNonBinary')
+    if (value === 'other') return t('accountProfile.genderOther')
+    return t('accountProfile.genderPreferNot')
+  }
+
   return (
-    <AuthPageFrame
-      aside={(
-        <div className="mt-8 space-y-4 border-t border-slate-200 pt-6 text-sm leading-6 text-slate-600">
-          <p><strong className="font-semibold text-slate-900">Patients:</strong> create an account to continue from a selected consultation slot.</p>
-          <p><strong className="font-semibold text-slate-900">Doctors:</strong> registration creates a private profile. It will not appear publicly until MedReach verification is complete.</p>
+    <AuthPageFrame variant={role === 'doctor' ? 'professional' : 'editorial'}>
+      <section className={role === 'doctor' ? 'doctor-register-card' : 'auth-workspace'} aria-labelledby="register-form-heading">
+        <div className="mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#2C7A68]">
+            <span>{role === 'doctor' ? t('authFlow.doctorTab') : t('auth.join')}</span>
+            <span>{t('authFlow.stepProgress', { step: currentStep, total: totalSteps })}</span>
+          </div>
+          <div aria-hidden="true" className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E5DEC9]">
+            <div
+              className="h-full rounded-full bg-[#2C7A68] transition-[width] duration-200"
+              style={{ width: `${Math.round((currentStep / totalSteps) * 100)}%` }}
+            />
+          </div>
+          <ol className="mt-3 flex flex-wrap gap-1.5" aria-label={stepTitles[currentStep - 1]}>
+            {stepTitles.map((title, index) => {
+              const stepNum = index + 1
+              const active = stepNum === currentStep
+              const completed = stepNum < currentStep
+              return (
+                <li
+                  aria-current={active ? 'step' : undefined}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${active ? 'border-[#0F2747] bg-[#0F2747] text-white' : completed ? 'border-[#2C7A68]/35 bg-[#E4EFE9] text-[#174E43]' : 'border-[#D9D1C5] bg-[#F8F6F1] text-[#5B6B76]'}`}
+                  key={title}
+                >
+                  {stepNum}. {title}
+                </li>
+              )
+            })}
+          </ol>
         </div>
-      )}
-      description="Choose the account type that matches how you will use MedReach. There is no public administrator registration."
-      eyebrow="Join MedReach"
-      title="Create your account"
-      variant={role === 'patient' ? 'editorial' : 'professional'}
-    >
-      <section className={role === 'patient' ? 'auth-workspace' : 'doctor-onboarding'} aria-labelledby="register-form-heading">
 
-        <div className={role === 'patient' ? 'auth-workspace__intro' : 'mt-6'}>
-          <p className={role === 'doctor' ? 'doctor-form-eyebrow' : undefined}>{role === 'doctor' ? 'Professional onboarding' : t('auth.join')}</p>
-          {role === 'patient' ? (
-            <>
-              <h1 id="register-form-heading">{t('auth.registerTitle')}</h1>
-              <span>{t('auth.registerCopy')}</span>
-            </>
-          ) : (
-            <>
-              <h2 className="doctor-form-title" id="register-form-heading" tabIndex="-1">
-                {doctorStep === 1 ? 'Account & credentials' : 'Professional profile'}
-              </h2>
-              <p className="doctor-form-support">Complete your secure application for MedReach review.</p>
-            </>
-          )}
+        <div className={role === 'doctor' ? 'doctor-register-card__head' : 'auth-workspace__intro'}>
+          <h1 id="register-form-heading" tabIndex={-1}>
+            {stepTitles[currentStep - 1]}
+          </h1>
+          <span>
+            {role === 'doctor' ? t('authFlow.doctorVerificationNotice') : t('auth.registerCopy')}
+          </span>
         </div>
 
-        {role === 'doctor' && (
-          <nav className="doctor-stepper" aria-label="Doctor registration progress">
-            <div aria-current={doctorStep === 1 ? 'step' : undefined} data-state={doctorStep === 1 ? 'current' : 'complete'}>
-              <span>01</span>
-              <strong>Account &amp; credentials</strong>
-            </div>
-            <i aria-hidden="true" />
-            <div aria-current={doctorStep === 2 ? 'step' : undefined} data-state={doctorStep === 2 ? 'current' : 'upcoming'}>
-              <span>02</span>
-              <strong>Professional profile</strong>
-            </div>
-          </nav>
+        {apiError && (
+          <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800" role="alert">
+            {apiError}
+          </div>
         )}
 
-        {apiError && <div className="registration-feedback" role="alert">{apiError}</div>}
+        <form className="mt-6 space-y-5" noValidate onSubmit={handleSubmit}>
+          {role === 'patient' && currentStep === 1 && (
+            <>
+              {field('fullName', t('auth.fullName'), { autoComplete: 'name', maxLength: 120, placeholder: 'Asha Sharma' })}
+              <PasswordField
+                autoComplete="new-password"
+                disabled={submitting}
+                error={errors.password}
+                hint={t('auth.passwordHint')}
+                id="register-password"
+                label={t('auth.password')}
+                onBlur={() => blur('password')}
+                onChange={event => update('password', event.target.value)}
+                onToggle={() => setPasswordVisible(value => !value)}
+                toggleLabels={{ show: t('auth.show'), hide: t('auth.hide') }}
+                value={values.password}
+                visible={passwordVisible}
+              />
+              <PasswordField
+                autoComplete="new-password"
+                disabled={submitting}
+                error={errors.confirmPassword}
+                id="register-confirmPassword"
+                label={t('auth.confirmPassword')}
+                onBlur={() => blur('confirmPassword')}
+                onChange={event => update('confirmPassword', event.target.value)}
+                onToggle={() => setConfirmPasswordVisible(value => !value)}
+                toggleLabels={{ show: t('auth.show'), hide: t('auth.hide') }}
+                value={values.confirmPassword}
+                visible={confirmPasswordVisible}
+              />
+            </>
+          )}
 
-        <form className="registration-form mt-6 space-y-5" aria-busy={submitting} noValidate onSubmit={handleSubmit}>
-          {(role === 'patient' || doctorStep === 1) && (
-            <div className={role === 'doctor' ? 'doctor-step-panel' : 'grid gap-5'} key="account-step">
-              <div className={role === 'patient' ? 'grid gap-5' : 'grid gap-5 sm:grid-cols-2'}>
-                {field('fullName', role === 'patient' ? t('auth.fullName') : 'Full name', { autoComplete: 'name', placeholder: role === 'doctor' ? 'Dr. Priya Sharma' : 'Priya Sharma' })}
-                {field('email', role === 'patient' ? t('auth.email') : 'Email', { autoComplete: 'email', placeholder: 'you@example.com', type: 'email' })}
+          {role === 'patient' && currentStep === 2 && (
+            <>
+              {field('email', t('auth.email'), { autoComplete: 'email', maxLength: 254, placeholder: 'you@example.com', type: 'email' })}
+              <div className="rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4 text-xs leading-relaxed text-[#43545F]">
+                <p className="font-semibold text-[#0F2747]">{t('authFlow.contactReadinessTitle')}</p>
+                <p className="mt-1">{t('authFlow.contactReadinessCopy')}</p>
+                <p className="mt-2 font-medium text-[#0F2747]">
+                  {t('authFlow.mobileReadinessLabel')}: <span className="font-normal text-[#43545F]">{t('authFlow.mobileReadinessValue')}</span>
+                </p>
               </div>
-              <div className={role === 'patient' ? 'grid gap-5' : 'grid gap-5 sm:grid-cols-2'}>
-                <PasswordField
-                  autoComplete="new-password"
-                  disabled={submitting}
-                  error={errors.password}
-                  hint={role === 'patient' ? t('auth.passwordHint') : 'Use 12 to 128 characters.'}
-                  id="register-password"
-                  label={role === 'patient' ? t('auth.password') : 'Password'}
-                  onChange={event => update('password', event.target.value)}
-                  onBlur={() => blur('password')}
-                  onToggle={() => setPasswordVisible(value => !value)}
-                  value={values.password}
-                  visible={passwordVisible}
-                  toggleLabels={role === 'patient' ? { show: t('auth.show'), hide: t('auth.hide') } : undefined}
-                />
-                <PasswordField
-                  autoComplete="new-password"
-                  disabled={submitting}
-                  error={errors.confirmPassword}
-                  id="register-confirmPassword"
-                  label={role === 'patient' ? t('auth.confirmPassword') : 'Confirm password'}
-                  onChange={event => update('confirmPassword', event.target.value)}
-                  onBlur={() => blur('confirmPassword')}
-                  onToggle={() => setConfirmPasswordVisible(value => !value)}
-                  value={values.confirmPassword}
-                  visible={confirmPasswordVisible}
-                  toggleLabels={role === 'patient' ? { show: t('auth.show'), hide: t('auth.hide') } : undefined}
-                />
+            </>
+          )}
+
+          {role === 'patient' && currentStep === 3 && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field('dateOfBirth', t('accountProfile.dateOfBirth'), { required: false, type: 'date' })}
+                <FormField error={errors.gender} id="register-gender" label={t('accountProfile.gender')}>
+                  <select
+                    className={inputClassName}
+                    disabled={submitting}
+                    id="register-gender"
+                    onChange={event => update('gender', event.target.value)}
+                    value={patient.gender}
+                  >
+                    <option value="">{t('accountProfile.notSpecified')}</option>
+                    {genders.map(option => (
+                      <option key={option} value={option}>{genderLabel(option)}</option>
+                    ))}
+                  </select>
+                </FormField>
               </div>
-              {role === 'doctor' && (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {field('registrationNumber', 'Medical registration number', { maxLength: 100, hint: 'Use the number issued by your medical council.' })}
-                  {field('issuingAuthority', 'Issuing authority', { maxLength: 160, hint: 'Name the council or authority that issued your registration.' })}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field('city', t('accountProfile.city'), { maxLength: 100, required: false })}
+                {field('district', t('accountProfile.district'), { maxLength: 100, required: false })}
+              </div>
+            </>
+          )}
+
+          {role === 'patient' && currentStep === 4 && (
+            <>
+              <p className="rounded-xl border border-[#2C7A68]/30 bg-[#E4EFE9] px-4 py-3 text-xs leading-relaxed text-[#174E43]">
+                {t('authFlow.notRequiredNotice')}
+              </p>
+              <FormField error={errors.bloodGroup} id="register-bloodGroup" label={`${t('accountProfile.bloodGroup')} (${t('authFlow.optionalBadge')})`}>
+                <select
+                  className={inputClassName}
+                  disabled={submitting}
+                  id="register-bloodGroup"
+                  onChange={event => update('bloodGroup', event.target.value)}
+                  value={patient.bloodGroup}
+                >
+                  <option value="">{t('accountProfile.notSpecified')}</option>
+                  {bloodGroups.map(group => (
+                    <option key={group} value={group}>{group}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField error={errors.allergies} id="register-allergies" label={`${t('accountProfile.allergies')} (${t('authFlow.optionalBadge')})`}>
+                <textarea
+                  className={`${inputClassName} min-h-24 py-2.5`}
+                  disabled={submitting}
+                  id="register-allergies"
+                  maxLength={4000}
+                  onChange={event => update('allergies', event.target.value)}
+                  rows={3}
+                  value={patient.allergies}
+                />
+              </FormField>
+            </>
+          )}
+
+          {role === 'patient' && currentStep === 5 && (
+            <div className="rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4 text-sm">
+              <p className="text-xs leading-relaxed text-[#43545F]">{t('authFlow.reviewCopy')}</p>
+              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('auth.fullName')}</dt>
+                  <dd className="font-semibold text-[#0F2747]">{patient.fullName}</dd>
                 </div>
-              )}
-              {role === 'doctor' && (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {field('qualification', 'Qualification', { placeholder: 'MBBS, MD' })}
-                  {field('experienceYears', 'Experience in years', { min: 0, max: 80, placeholder: '8', type: 'number' })}
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('auth.email')}</dt>
+                  <dd className="break-all font-semibold text-[#0F2747]">{patient.email}</dd>
                 </div>
-              )}
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('auth.password')}</dt>
+                  <dd className="text-[#43545F]">{t('authFlow.passwordHidden')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.dateOfBirth')}</dt>
+                  <dd className="text-[#0F2747]">{patient.dateOfBirth || t('authFlow.notProvided')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.gender')}</dt>
+                  <dd className="text-[#0F2747]">{genderLabel(patient.gender)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.city')}</dt>
+                  <dd className="text-[#0F2747]">{patient.city.trim() || t('authFlow.notProvided')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.bloodGroup')}</dt>
+                  <dd className="text-[#0F2747]">{patient.bloodGroup || t('authFlow.notProvided')}</dd>
+                </div>
+              </dl>
             </div>
           )}
 
-          {role === 'doctor' && doctorStep === 2 && (
-            <div className="doctor-step-panel" key="profile-step">
-              <FormField error={errors.bio} id="register-bio" label="Bio (optional)">
+          {role === 'doctor' && currentStep === 1 && (
+            <>
+              {field('fullName', t('auth.fullName'), { autoComplete: 'name', maxLength: 120, placeholder: 'Dr. Priya Sharma' })}
+              <PasswordField
+                autoComplete="new-password"
+                disabled={submitting}
+                error={errors.password}
+                hint={t('auth.passwordHint')}
+                id="register-password"
+                label={t('auth.password')}
+                onBlur={() => blur('password')}
+                onChange={event => update('password', event.target.value)}
+                onToggle={() => setPasswordVisible(value => !value)}
+                toggleLabels={{ show: t('auth.show'), hide: t('auth.hide') }}
+                value={values.password}
+                visible={passwordVisible}
+              />
+              <PasswordField
+                autoComplete="new-password"
+                disabled={submitting}
+                error={errors.confirmPassword}
+                id="register-confirmPassword"
+                label={t('auth.confirmPassword')}
+                onBlur={() => blur('confirmPassword')}
+                onChange={event => update('confirmPassword', event.target.value)}
+                onToggle={() => setConfirmPasswordVisible(value => !value)}
+                toggleLabels={{ show: t('auth.show'), hide: t('auth.hide') }}
+                value={values.confirmPassword}
+                visible={confirmPasswordVisible}
+              />
+            </>
+          )}
+
+          {role === 'doctor' && currentStep === 2 && (
+            <>
+              {field('email', t('auth.email'), { autoComplete: 'email', maxLength: 254, placeholder: 'doctor@example.com', type: 'email' })}
+              <div className="rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4 text-xs leading-relaxed text-[#43545F]">
+                <p className="font-semibold text-[#0F2747]">{t('authFlow.contactReadinessTitle')}</p>
+                <p className="mt-1">{t('authFlow.contactReadinessCopy')}</p>
+                <p className="mt-2 font-medium text-[#0F2747]">
+                  {t('authFlow.mobileReadinessLabel')}: <span className="font-normal text-[#43545F]">{t('authFlow.mobileReadinessValue')}</span>
+                </p>
+              </div>
+            </>
+          )}
+
+          {role === 'doctor' && currentStep === 3 && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field('qualification', t('authFlow.doctorQualificationLabel'), { maxLength: 500, placeholder: 'MBBS, MD (General Medicine)' })}
+                {field('experienceYears', t('authFlow.doctorExperienceLabel'), { max: 80, min: 0, placeholder: '8', type: 'number' })}
+              </div>
+              <fieldset className="doctor-specializations" id="register-specializationIds">
+                <legend className="mb-2 block text-sm font-semibold text-slate-800">{t('authFlow.doctorSpecializationsLabel')}</legend>
+                <p className="mb-2 text-xs text-[#5B6B76]">{t('authFlow.doctorSpecializationsHint')}</p>
+                {specializationError && <p className="form-field-error" role="alert"><span aria-hidden="true">!</span>{specializationError}</p>}
+                <div className="doctor-specialization-grid">
+                  {specializations.map(item => (
+                    <label className="doctor-specialization-option" key={item.id}>
+                      <input
+                        checked={doctor.specializationIds.includes(item.id)}
+                        disabled={submitting}
+                        onChange={() => toggleSpecialization(item.id)}
+                        type="checkbox"
+                      />
+                      <span>{specializationDisplayName(item.name, language)}</span>
+                    </label>
+                  ))}
+                </div>
+                {errors.specializationIds && (
+                  <p className="form-field-error" id="register-specializationIds-error" role="alert">
+                    <span aria-hidden="true">!</span>{errors.specializationIds}
+                  </p>
+                )}
+              </fieldset>
+            </>
+          )}
+
+          {role === 'doctor' && currentStep === 4 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {field('registrationNumber', t('authFlow.doctorRegNumberLabel'), { maxLength: 80, placeholder: 'MH-2026-1042' })}
+              {field('issuingAuthority', t('authFlow.doctorAuthorityLabel'), { maxLength: 160, placeholder: 'Maharashtra Medical Council' })}
+            </div>
+          )}
+
+          {role === 'doctor' && currentStep === 5 && (
+            <div className="rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-5 text-sm leading-relaxed text-[#43545F]">
+              <h2 className="text-base font-semibold text-[#0F2747]">{t('authFlow.supportingDocsTitle')}</h2>
+              <p className="mt-2 text-xs leading-relaxed">{t('authFlow.supportingDocsCopy')}</p>
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-xs">
+                {flowMessages.supportingDocsItems.map(item => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {role === 'doctor' && currentStep === 6 && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field('clinicName', t('accountProfile.clinicName'), { maxLength: 160, required: false })}
+                {field('defaultFee', t('accountProfile.defaultFee'), { max: 100000, min: 0, placeholder: '600', required: false, type: 'number' })}
+                {field('clinicCity', t('accountProfile.clinicCity'), { maxLength: 100, required: false })}
+                {field('clinicDistrict', t('accountProfile.clinicDistrict'), { maxLength: 100, required: false })}
+              </div>
+              <FormField error={errors.bio} id="register-bio" label={t('accountProfile.bio')}>
                 <textarea
                   aria-describedby={errors.bio ? 'register-bio-error' : undefined}
                   aria-invalid={Boolean(errors.bio)}
-                  className={`${inputClassName} min-h-28 py-3`}
+                  className={`${inputClassName} min-h-28 py-2.5`}
                   disabled={submitting}
                   id="register-bio"
                   maxLength={4000}
                   onChange={event => update('bio', event.target.value)}
-                  onBlur={() => blur('bio')}
-                  placeholder="Briefly describe your practice and approach to care."
+                  rows={4}
                   value={doctor.bio}
                 />
               </FormField>
+            </>
+          )}
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                {field('clinicName', 'Clinic name (optional)', { required: false })}
-                {field('defaultFee', 'Consultation fee (optional)', { min: 0, max: 100000, placeholder: '700', required: false, type: 'number' })}
-                {field('clinicCity', 'City (optional)', { required: false })}
-                {field('clinicDistrict', 'District (optional)', { required: false })}
-              </div>
+          {role === 'doctor' && currentStep === 7 && (
+            <div className="rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4 text-sm">
+              <p className="text-xs leading-relaxed text-[#43545F]">{t('authFlow.doctorReviewCopy')}</p>
+              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('auth.fullName')}</dt>
+                  <dd className="font-semibold text-[#0F2747]">{doctor.fullName}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('auth.email')}</dt>
+                  <dd className="break-all font-semibold text-[#0F2747]">{doctor.email}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('authFlow.doctorQualificationLabel')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.qualification}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('authFlow.doctorExperienceLabel')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.experienceYears}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('authFlow.doctorRegNumberLabel')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.registrationNumber}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('authFlow.doctorAuthorityLabel')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.issuingAuthority}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('authFlow.doctorSpecializationsLabel')}</dt>
+                  <dd className="text-[#0F2747]">
+                    {specializations
+                      .filter(item => doctor.specializationIds.includes(item.id))
+                      .map(item => specializationDisplayName(item.name, language))
+                      .join(', ') || t('authFlow.notProvided')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.clinicName')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.clinicName.trim() || t('authFlow.notProvided')}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5B6B76]">{t('accountProfile.defaultFee')}</dt>
+                  <dd className="text-[#0F2747]">{doctor.defaultFee !== '' ? `₹${doctor.defaultFee}` : t('authFlow.notProvided')}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
 
-              <div className="doctor-profile-divider">
-                <p>Specializations</p>
-                <small>Select every area that applies</small>
-              </div>
-              <fieldset
-                className="doctor-specializations"
-                aria-describedby={errors.specializationIds ? 'register-specializationIds-hint register-specializationIds-error' : 'register-specializationIds-hint'}
-                aria-invalid={Boolean(errors.specializationIds)}
-                onBlur={event => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) blur('specializationIds')
-                }}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            {currentStep > 1 ? (
+              <button
+                className="doctor-register-back min-h-11"
+                disabled={submitting}
+                onClick={goToPreviousStep}
+                type="button"
               >
-                <legend className="sr-only">Specializations</legend>
-                <p id="register-specializationIds-hint">Choose at least one specialization. Multiple selections are supported.</p>
-                {specializationError && <p className="doctor-specializations__error" role="alert">{specializationError}</p>}
-                {!specializationError && specializations.length === 0 && <div className="h-20 animate-pulse rounded-md bg-[#EEE9DF]" aria-label="Loading specializations" />}
-                <div className="doctor-specialization-grid" id="register-specializationIds" tabIndex="-1">
-                  {specializations.map(item => {
-                    const selected = doctor.specializationIds.includes(item.id)
-                    return (
-                      <label className="doctor-specialization" data-selected={selected} key={item.id}>
-                        <input
-                          aria-describedby={errors.specializationIds ? 'register-specializationIds-error' : 'register-specializationIds-hint'}
-                          aria-invalid={Boolean(errors.specializationIds)}
-                          checked={selected}
-                          disabled={submitting}
-                          onChange={() => toggleSpecialization(item.id)}
-                          type="checkbox"
-                        />
-                        <span aria-hidden="true">{selected ? '✓' : '+'}</span>
-                        {item.name}
-                      </label>
-                    )
-                  })}
-                </div>
-                <div aria-live="polite" aria-atomic="true">
-                  {errors.specializationIds && <p className="form-field-error" id="register-specializationIds-error"><span aria-hidden="true">!</span>{errors.specializationIds}</p>}
-                </div>
-              </fieldset>
-
-              <div className="doctor-verification-note">
-                <p>MedReach review</p>
-                <span>Your doctor account will be created with a Pending profile. You can sign in while MedReach reviews your submitted professional details.</span>
-              </div>
-            </div>
-          )}
-
-          {role === 'doctor' && doctorStep === 2 ? (
-            <div className="doctor-form-actions">
-              <button className="doctor-back" disabled={submitting} onClick={() => {
-                setDoctorStep(1)
-                requestAnimationFrame(() => document.getElementById('register-form-heading')?.focus())
-              }} type="button">← Back</button>
-              <button className="doctor-submit" disabled={submitting} type="submit">
-                {submitting ? 'Creating account…' : 'Submit for review →'}
+                {t('authFlow.back')}
               </button>
-            </div>
-          ) : (
-            <button className={role === 'patient' ? 'auth-submit' : 'doctor-submit'} disabled={submitting} type="submit">
-              {submitting ? (role === 'patient' ? t('auth.creating') : 'Creating account…') : role === 'patient' ? t('auth.create') : 'Continue →'}
-            </button>
-          )}
+            ) : <span />}
+
+            {currentStep < totalSteps ? (
+              <button
+                className="auth-submit min-h-11"
+                disabled={submitting}
+                key="next-step"
+                onClick={goToNextStep}
+                type="button"
+              >
+                {t('authFlow.next')} →
+              </button>
+            ) : (
+              <button
+                className="auth-submit min-h-11"
+                disabled={submitting}
+                key="submit-step"
+                type="submit"
+              >
+                {submitting
+                  ? t('auth.creating')
+                  : role === 'doctor'
+                    ? t('authFlow.doctorSubmit')
+                    : t('auth.create')}
+              </button>
+            )}
+          </div>
         </form>
 
-        <p className={role === 'patient' ? 'auth-switch' : 'doctor-login-route'}>
-          {role === 'patient' ? `${t('auth.already')} ` : 'Already submitted? '}
-          <Link to={loginUrl}>{role === 'patient' ? t('auth.signIn') : 'Sign in →'}</Link>
+        <p className="auth-switch">
+          {t('auth.already')} <Link to={loginUrl}>{t('auth.signIn')}</Link>
         </p>
-        {role === 'patient' && (
-          <p className="auth-doctor-route">{t('auth.areDoctor')} <Link to={doctorRegisterUrl}>{t('auth.joinLink')}</Link></p>
-        )}
-        {role === 'doctor' && (
-          <p className="doctor-patient-route">Looking for a patient account? <Link to="/register">Create a patient account →</Link></p>
+        {role === 'patient' ? (
+          <p className="auth-switch auth-switch--secondary">
+            {t('auth.areDoctor')} <Link to={doctorRegisterUrl}>{t('authFlow.createDoctorAccount')}</Link>
+          </p>
+        ) : (
+          <p className="auth-switch auth-switch--secondary">
+            {t('authFlow.patientTab')}? <Link to={patientRegisterUrl}>{t('auth.createAccount')}</Link>
+          </p>
         )}
       </section>
     </AuthPageFrame>
