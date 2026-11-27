@@ -9,7 +9,7 @@ import {
   createAppointmentRouter,
   createDoctorAppointmentRouter,
 } from './routes/appointment.routes.js'
-import { createDocumentRouter } from './routes/document.routes.js'
+import { createAppointmentDocumentRouter, createDocumentRouter } from './routes/document.routes.js'
 import { healthRouter } from './routes/health.routes.js'
 import { createPublicDoctorRouter } from './routes/public-doctor.routes.js'
 import { createSpecializationRouter } from './routes/specialization.routes.js'
@@ -50,6 +50,7 @@ export function createApp({
 
   app.use('/api/health', healthRouter)
   app.use('/api/auth', createAuthRouter(auth, authenticate))
+  app.use('/api/appointments', createAppointmentDocumentRouter(documents, authenticate))
   app.use('/api/appointments', createAppointmentRouter(appointments, authenticate))
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
   app.use('/api/specializations', createSpecializationRouter(specializations))

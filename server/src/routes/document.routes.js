@@ -133,3 +133,41 @@ export function createDocumentRouter(service, authenticate, { maxConcurrentUploa
 
   return router
 }
+
+export function createAppointmentDocumentRouter(service, authenticate) {
+  const router = Router()
+  const controller = createDocumentController(service)
+
+  router.get(
+    '/:appointmentId/documents',
+    privateResponses,
+    authenticate,
+    authorizeRoles('patient', 'doctor'),
+    controller.listForAppointment,
+  )
+  router.post(
+    '/:appointmentId/documents/:documentId/share',
+    privateResponses,
+    authenticate,
+    authorizeRoles('patient'),
+    requireCsrf,
+    controller.shareForAppointment,
+  )
+  router.delete(
+    '/:appointmentId/documents/:documentId/share',
+    privateResponses,
+    authenticate,
+    authorizeRoles('patient'),
+    requireCsrf,
+    controller.revokeForAppointment,
+  )
+  router.get(
+    '/:appointmentId/documents/:documentId/download',
+    privateResponses,
+    authenticate,
+    authorizeRoles('doctor'),
+    controller.downloadForAppointment,
+  )
+
+  return router
+}

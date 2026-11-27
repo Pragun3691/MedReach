@@ -147,6 +147,280 @@ export function createDocumentRepository(databaseProvider = getPool) {
         return true
       })
     },
+
+    async listForAppointment({ appointmentId, userId, userRole }) {
+      if (userRole === 'patient') {
+        const result = await databaseProvider().query(
+          `SELECT
+             a.id AS appointment_id,
+             COALESCE(
+               jsonb_agg(
+                 jsonb_build_object(
+                   'id', d.id,
+                   'filename', d.filename,
+                   'mime_type', d.mime_type,
+                   'byte_size', d.byte_size,
+                   'created_at', d.created_at,
+                   'shared_at', s.shared_at
+                 )
+                 ORDER BY s.shared_at DESC, d.id DESC
+               ) FILTER (WHERE d.id IS NOT NULL),
+               '[]'::jsonb
+             ) AS documents
+           FROM appointments a
+           LEFT JOIN appointment_document_shares s
+             ON s.appointment_id = a.id
+            AND s.patient_id = a.patient_id
+            AND s.revoked_at IS NULL
+           LEFT JOIN patient_documents d
+             ON d.id = s.document_id
+            AND d.patient_id = a.patient_id
+           WHERE a.id = $1
+             AND a.patient_id = $2
+           GROUP BY a.id`,
+          [appointmentId, userId],
+        )
+        if (result.rowCount === 0) {
+          throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
+        }
+        return result.rows[0].documents
+      }
+
+      const result = await databaseProvider().query(
+        `SELECT
+           a.id AS appointment_id,
+           COALESCE(
+             jsonb_agg(
+               jsonb_build_object(
+                 'id', d.id,
+                 'filename', d.filename,
+                 'mime_type', d.mime_type,
+                 'byte_size', d.byte_size,
+                 'created_at', d.created_at,
+                 'shared_at', s.shared_at
+               )
+               ORDER BY s.shared_at DESC, d.id DESC
+             ) FILTER (WHERE d.id IS NOT NULL),
+             '[]'::jsonb
+           ) AS documents
+         FROM appointments a
+         JOIN slots sl ON sl.id = a.slot_id
+         JOIN availability_blocks ab ON ab.id = sl.availability_block_id
+         LEFT JOIN consultations c ON c.appointment_id = a.id
+         LEFT JOIN appointment_document_shares s
+           ON s.appointment_id = a.id
+          AND s.patient_id = a.patient_id
+          AND s.revoked_at IS NULL
+         LEFT JOIN patient_documents d
+           ON d.id = s.document_id
+          AND d.patient_id = a.patient_id
+         WHERE a.id = $1
+           AND ab.doctor_id = $2
+           AND a.status = 'booked'
+           AND c.finished_at IS NULL
+         GROUP BY a.id`,
+        [appointmentId, userId],
+      )
+      if (result.rowCount === 0) {
+        throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
+      }
+      return result.rows[0].documents
+    },
+
+    async shareWithAppointment({ patientId, appointmentId, documentId }) {
+      return withTransaction(databaseProvider, async client => {
+        const appointmentResult = await client.query(
+          `SELECT a.id, a.patient_id, a.status, c.finished_at
+           FROM appointments a
+           LEFT JOIN consultations c ON c.appointment_id = a.id
+           WHERE a.id = $1
+           FOR UPDATE OF a`,
+          [appointmentId],
+        )
+        const appointment = appointmentResult.rows[0]
+        if (!appointment || Number(appointment.patient_id) !== patientId) {
+          throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
+        }
+        if (appointment.status !== 'booked' || appointment.finished_at != null) {
+          throw new DocumentDataError('APPOINTMENT_NOT_ELIGIBLE_FOR_SHARING')
+        }
+
+        const documentResult = await client.query(
+          `SELECT id, patient_id, filename, mime_type, byte_size, created_at
+           FROM patient_documents
+           WHERE id = $1
+           FOR UPDATE`,
+          [documentId],
+        )
+        const document = documentResult.rows[0]
+        if (!document || Number(document.patient_id) !== patientId) {
+          throw new DocumentDataError('DOCUMENT_NOT_FOUND')
+        }
+
+        const existingShareResult = await client.query(
+          `SELECT id, shared_at, revoked_at
+           FROM appointment_document_shares
+           WHERE document_id = $1 AND appointment_id = $2
+           FOR UPDATE`,
+          [documentId, appointmentId],
+        )
+        const existingShare = existingShareResult.rows[0]
+
+        let sharedAt
+        if (!existingShare) {
+          const insertShare = await client.query(
+            `INSERT INTO appointment_document_shares (document_id, appointment_id, patient_id)
+             VALUES ($1, $2, $3)
+             RETURNING shared_at`,
+            [documentId, appointmentId, patientId],
+          )
+          sharedAt = insertShare.rows[0].shared_at
+          await insertAuditLog(client, {
+            actorUserId: patientId,
+            actorRole: 'patient',
+            action: 'share',
+            documentId,
+            appointmentId,
+          })
+        } else if (existingShare.revoked_at !== null) {
+          const reactivateShare = await client.query(
+            `UPDATE appointment_document_shares
+             SET shared_at = current_timestamp, revoked_at = NULL
+             WHERE id = $1
+             RETURNING shared_at`,
+            [existingShare.id],
+          )
+          sharedAt = reactivateShare.rows[0].shared_at
+          await insertAuditLog(client, {
+            actorUserId: patientId,
+            actorRole: 'patient',
+            action: 'share',
+            documentId,
+            appointmentId,
+          })
+        } else {
+          sharedAt = existingShare.shared_at
+        }
+
+        return {
+          ...document,
+          shared_at: sharedAt,
+        }
+      })
+    },
+
+    async revokeForAppointment({ patientId, appointmentId, documentId }) {
+      return withTransaction(databaseProvider, async client => {
+        const appointmentResult = await client.query(
+          'SELECT id, patient_id FROM appointments WHERE id = $1 FOR UPDATE',
+          [appointmentId],
+        )
+        const appointment = appointmentResult.rows[0]
+        if (!appointment || Number(appointment.patient_id) !== patientId) {
+          throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
+        }
+
+        const documentResult = await client.query(
+          'SELECT id, patient_id FROM patient_documents WHERE id = $1 FOR UPDATE',
+          [documentId],
+        )
+        const document = documentResult.rows[0]
+        if (!document || Number(document.patient_id) !== patientId) {
+          throw new DocumentDataError('DOCUMENT_NOT_FOUND')
+        }
+
+        const shareResult = await client.query(
+          `SELECT id, shared_at, revoked_at
+           FROM appointment_document_shares
+           WHERE document_id = $1 AND appointment_id = $2
+           FOR UPDATE`,
+          [documentId, appointmentId],
+        )
+        const share = shareResult.rows[0]
+        if (!share) {
+          throw new DocumentDataError('DOCUMENT_NOT_FOUND')
+        }
+
+        if (share.revoked_at === null) {
+          await client.query(
+            `UPDATE appointment_document_shares
+             SET revoked_at = GREATEST(current_timestamp, shared_at)
+             WHERE id = $1`,
+            [share.id],
+          )
+          await insertAuditLog(client, {
+            actorUserId: patientId,
+            actorRole: 'patient',
+            action: 'revoke',
+            documentId,
+            appointmentId,
+          })
+        }
+
+        return true
+      })
+    },
+
+    async downloadForAppointmentDoctor({ doctorId, appointmentId, documentId }) {
+      return withTransaction(databaseProvider, async client => {
+        const appointmentResult = await client.query(
+          `SELECT a.id, a.patient_id
+           FROM appointments a
+           JOIN slots sl ON sl.id = a.slot_id
+           JOIN availability_blocks ab ON ab.id = sl.availability_block_id
+           LEFT JOIN consultations c ON c.appointment_id = a.id
+           WHERE a.id = $1
+             AND ab.doctor_id = $2
+             AND a.status = 'booked'
+             AND c.finished_at IS NULL
+           FOR SHARE OF a`,
+          [appointmentId, doctorId],
+        )
+        const appointment = appointmentResult.rows[0]
+        if (!appointment) {
+          return null
+        }
+
+        const documentResult = await client.query(
+          `SELECT id, filename, mime_type, byte_size, content, created_at
+           FROM patient_documents
+           WHERE id = $1 AND patient_id = $2
+           FOR SHARE`,
+          [documentId, appointment.patient_id],
+        )
+        const document = documentResult.rows[0]
+        if (!document) {
+          return null
+        }
+
+        const shareResult = await client.query(
+          `SELECT shared_at
+           FROM appointment_document_shares
+           WHERE document_id = $1
+             AND appointment_id = $2
+             AND patient_id = $3
+             AND revoked_at IS NULL
+           FOR SHARE`,
+          [documentId, appointmentId, appointment.patient_id],
+        )
+        if (shareResult.rowCount === 0) {
+          return null
+        }
+
+        await insertAuditLog(client, {
+          actorUserId: doctorId,
+          actorRole: 'doctor',
+          action: 'download',
+          documentId,
+          appointmentId,
+        })
+
+        return {
+          ...document,
+          shared_at: shareResult.rows[0].shared_at,
+        }
+      })
+    },
   }
 }
 

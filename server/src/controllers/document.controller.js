@@ -1,3 +1,4 @@
+import { appointmentIdSchema } from '../validation/appointment.schemas.js'
 import { documentIdSchema } from '../validation/document.schemas.js'
 
 function safeAsciiFallback(filename) {
@@ -13,6 +14,18 @@ function encodeRfc5987(filename) {
     /['()*!]/g,
     character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )
+}
+
+function sendDocumentDownload(response, document) {
+  const fallback = safeAsciiFallback(document.filename)
+  const encoded = encodeRfc5987(document.filename)
+
+  response.status(200)
+  response.set('Content-Type', document.mimeType)
+  response.set('Content-Length', String(document.byteSize))
+  response.set('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`)
+  response.set('X-Content-Type-Options', 'nosniff')
+  response.send(document.content)
 }
 
 export function createDocumentController(service) {
@@ -34,22 +47,40 @@ export function createDocumentController(service) {
     async downloadMine(request, response) {
       const documentId = documentIdSchema.parse(request.params.documentId)
       const document = await service.downloadMine(request.authUser.id, documentId)
-
-      const fallback = safeAsciiFallback(document.filename)
-      const encoded = encodeRfc5987(document.filename)
-
-      response.status(200)
-      response.set('Content-Type', document.mimeType)
-      response.set('Content-Length', String(document.byteSize))
-      response.set('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`)
-      response.set('X-Content-Type-Options', 'nosniff')
-      response.send(document.content)
+      sendDocumentDownload(response, document)
     },
 
     async deleteMine(request, response) {
       const documentId = documentIdSchema.parse(request.params.documentId)
       await service.deleteMine(request.authUser.id, documentId)
       response.status(204).end()
+    },
+
+    async listForAppointment(request, response) {
+      const appointmentId = appointmentIdSchema.parse(request.params.appointmentId)
+      const documents = await service.listForAppointment(appointmentId, request.authUser)
+      response.status(200).json({ documents })
+    },
+
+    async shareForAppointment(request, response) {
+      const appointmentId = appointmentIdSchema.parse(request.params.appointmentId)
+      const documentId = documentIdSchema.parse(request.params.documentId)
+      const document = await service.shareForAppointment(request.authUser.id, appointmentId, documentId)
+      response.status(200).json({ document })
+    },
+
+    async revokeForAppointment(request, response) {
+      const appointmentId = appointmentIdSchema.parse(request.params.appointmentId)
+      const documentId = documentIdSchema.parse(request.params.documentId)
+      await service.revokeForAppointment(request.authUser.id, appointmentId, documentId)
+      response.status(204).end()
+    },
+
+    async downloadForAppointment(request, response) {
+      const appointmentId = appointmentIdSchema.parse(request.params.appointmentId)
+      const documentId = documentIdSchema.parse(request.params.documentId)
+      const document = await service.downloadForAppointmentDoctor(request.authUser.id, appointmentId, documentId)
+      sendDocumentDownload(response, document)
     },
   }
 }
