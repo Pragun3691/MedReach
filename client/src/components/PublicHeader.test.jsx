@@ -38,6 +38,7 @@ describe('PublicHeader role-aware navigation', () => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Dr. Rohan Mehta', role: 'doctor' })
     expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(0)
     expect(host.querySelectorAll('a[href="/doctor/appointments"]')).toHaveLength(2)
+    expect(host.querySelectorAll('a[href="/doctor/profile"]')).toHaveLength(2)
     expect(host.querySelector('a[href="/notifications"]')).not.toBeNull()
     expect(host.textContent).toContain('Rohan')
     expect([...host.querySelectorAll('button')].some(button => button.textContent === 'Logout')).toBe(true)

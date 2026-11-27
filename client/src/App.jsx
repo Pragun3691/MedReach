@@ -12,7 +12,9 @@ import { NotificationsPage } from './pages/NotificationsPage.jsx'
 import { RegisterPage } from './pages/RegisterPage.jsx'
 import { useLanguage } from './hooks/useLanguage.js'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
+import { DoctorAccountProfilePage } from './pages/DoctorAccountProfilePage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
+import { PatientProfilePage } from './pages/PatientProfilePage.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -58,6 +60,14 @@ function App() {
       <Route
         path="/doctor/availability"
         element={<ProtectedRoute allowedRoles={['doctor']}><DoctorAvailabilityPage /></ProtectedRoute>}
+      />
+      <Route
+        path="/profile"
+        element={<ProtectedRoute allowedRoles={['patient']}><PatientProfilePage /></ProtectedRoute>}
+      />
+      <Route
+        path="/doctor/profile"
+        element={<ProtectedRoute allowedRoles={['doctor']}><DoctorAccountProfilePage /></ProtectedRoute>}
       />
       <Route
         path="/notifications"

@@ -73,6 +73,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
   const [logoutError, setLogoutError] = useState(false)
   const [hasScrolled, setHasScrolled] = useState(false)
   const appointmentPath = currentUser?.role === 'admin' ? '/admin/doctor-verifications' : currentUser?.role === 'doctor' ? '/doctor/appointments' : '/appointments'
+  const profilePath = currentUser?.role === 'patient' ? '/profile' : currentUser?.role === 'doctor' ? '/doctor/profile' : null
   const patientFacing = !forceEnglish && (status !== 'authenticated' || currentUser?.role === 'patient')
   const t = patientFacing ? languageState.t : (key, values) => translateMessage('en', key, values)
   const appointmentLabel = currentUser?.role === 'admin' ? 'Doctor verification' : currentUser?.role === 'doctor' ? t('navigation.appointments') : t('navigation.myAppointments')
@@ -124,9 +125,15 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
           {status === 'authenticated' && currentUser && (
             <>
               <NotificationEntry editorial={editorial} inverse={inverse} t={t} userId={currentUser.id} />
-              <span className={`hidden max-w-32 truncate text-sm font-medium lg:block ${inverse ? 'text-white/70' : 'text-slate-600'}`}>
-                {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
-              </span>
+              {profilePath ? (
+                <NavLink aria-label={t('navigation.openProfile')} className={`hidden max-w-36 truncate text-sm font-medium transition-colors hover:underline lg:block ${inverse ? 'text-white/85 hover:text-white' : 'text-slate-700 hover:text-[#173960]'}`} to={profilePath}>
+                  {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
+                </NavLink>
+              ) : (
+                <span className={`hidden max-w-32 truncate text-sm font-medium lg:block ${inverse ? 'text-white/70' : 'text-slate-600'}`}>
+                  {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
+                </span>
+              )}
               <button className={`public-header-logout inline-flex min-h-10 items-center justify-center border px-2.5 text-sm font-semibold transition-colors duration-250 disabled:cursor-wait disabled:opacity-60 sm:px-4 ${editorial ? 'rounded-md' : 'rounded-lg'} ${inverse ? 'border-white/45 text-white hover:bg-white hover:text-[#0F2747]' : editorial ? 'border-[#0F2747]/25 text-[#43545F] hover:border-[#0F2747]/55 hover:bg-[#EAE7E0] hover:text-[#0F2747]' : 'border-slate-300 text-slate-700 hover:border-[#173960] hover:bg-[#173960] hover:text-white'}`} disabled={logoutPending} onClick={handleLogout} type="button">
                 {logoutPending ? t('navigation.wait') : t('navigation.logout')}
               </button>
@@ -143,7 +150,13 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
           <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to={appointmentPath}>{appointmentLabel}</NavLink>
           {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/availability">Availability</NavLink>}
           {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/verification">Verification</NavLink>}
-          <span className={`ml-auto truncate text-xs ${inverse ? 'text-white/60' : 'text-slate-500'}`}>{t('navigation.greeting')} {firstName(currentUser.fullName)}</span>
+          {profilePath ? (
+            <NavLink aria-label={t('navigation.openProfile')} className={`ml-auto truncate text-xs font-medium hover:underline ${inverse ? 'text-white/85' : 'text-[#0F2747]'}`} to={profilePath}>
+              {t('navigation.greeting')} {firstName(currentUser.fullName)}
+            </NavLink>
+          ) : (
+            <span className={`ml-auto truncate text-xs ${inverse ? 'text-white/60' : 'text-slate-500'}`}>{t('navigation.greeting')} {firstName(currentUser.fullName)}</span>
+          )}
         </nav>
       )}
     </header>

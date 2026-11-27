@@ -70,12 +70,28 @@ export function registerDoctorAccount(account) {
   })
 }
 
-async function verificationMutation(path, body) {
+async function csrfMutation(path, body, method = 'POST') {
   // Fetch from the current session for each action; login rotates the session.
   const { csrfToken } = await requestJson('/api/auth/csrf')
   return requestJson(path, {
-    method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(body),
+    method, headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(body),
   })
+}
+
+export function getMyPatientProfile(signal) {
+  return requestJson('/api/patients/me/profile', { signal })
+}
+
+export function updateMyPatientProfile(input) {
+  return csrfMutation('/api/patients/me/profile', input, 'PATCH')
+}
+
+export function getMyDoctorProfile(signal) {
+  return requestJson('/api/doctors/me/profile', { signal })
+}
+
+export function updateMyDoctorProfile(input) {
+  return csrfMutation('/api/doctors/me/profile', input, 'PATCH')
 }
 
 export function getMyVerification(signal) {
@@ -83,7 +99,7 @@ export function getMyVerification(signal) {
 }
 
 export function submitMyVerification(input) {
-  return verificationMutation('/api/doctors/me/verification', input)
+  return csrfMutation('/api/doctors/me/verification', input)
 }
 
 export function listDoctorVerifications({ status = 'pending', offset = 0, signal } = {}) {
@@ -95,7 +111,7 @@ export function getDoctorVerification(id, signal) {
 }
 
 export function reviewDoctorVerification(id, decision, input) {
-  return verificationMutation(`/api/admin/doctor-verifications/${id}/${decision}`, input)
+  return csrfMutation(`/api/admin/doctor-verifications/${id}/${decision}`, input)
 }
 
 export function bookAppointment(slotId) {
