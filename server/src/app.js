@@ -10,6 +10,7 @@ import {
   createDoctorAppointmentRouter,
 } from './routes/appointment.routes.js'
 import { createAppointmentDocumentRouter, createDocumentRouter } from './routes/document.routes.js'
+import { createAdminCredentialRouter, createDoctorCredentialRouter } from './routes/doctor-credential.routes.js'
 import { healthRouter } from './routes/health.routes.js'
 import { createPublicDoctorRouter } from './routes/public-doctor.routes.js'
 import { createSpecializationRouter } from './routes/specialization.routes.js'
@@ -18,6 +19,7 @@ import { createDoctorProfileRouter, createPatientProfileRouter } from './routes/
 import { createSessionMiddleware } from './session/session.js'
 import { accountVerificationService } from './services/account-verification.service.js'
 import { authService } from './services/auth.service.js'
+import { doctorCredentialService } from './services/doctor-credential.service.js'
 import { googleAuthService } from './services/google-auth.service.js'
 import { availabilityService } from './services/availability.service.js'
 import { appointmentService } from './services/appointment.service.js'
@@ -32,6 +34,7 @@ import { verificationService } from './services/verification.service.js'
 export function createApp({
   auth = authService,
   accountVerification = accountVerificationService,
+  doctorCredentials = doctorCredentialService,
   googleAuth = googleAuthService,
   availability = availabilityService,
   appointments = appointmentService,
@@ -54,6 +57,7 @@ export function createApp({
   const authenticate = createAuthenticationMiddleware(auth)
 
   app.use('/api/documents', createDocumentRouter(documents, authenticate))
+  app.use('/api/doctors/me/verification/documents', createDoctorCredentialRouter(doctorCredentials, authenticate))
   app.use(express.json({ limit: '1mb' }))
 
   app.use('/api/health', healthRouter)
@@ -63,6 +67,7 @@ export function createApp({
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
   app.use('/api/patients', createPatientProfileRouter(profiles, authenticate))
   app.use('/api/specializations', createSpecializationRouter(specializations))
+  app.use('/api/admin/doctor-verifications', createAdminCredentialRouter(doctorCredentials, authenticate))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))
   app.use('/api/doctors/me/verification', createDoctorVerificationRouter(verifications, authenticate))
   app.use('/api/doctors', createDoctorProfileRouter(profiles, authenticate))

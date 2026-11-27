@@ -229,7 +229,7 @@ describe('Multi-step Patient & Doctor registration', () => {
     await clickNext(host)
 
     expect(host.textContent).toContain('Step 5 of 7')
-    expect(host.textContent).toContain('Supporting documents (upcoming)')
+    expect(host.textContent).toContain('Supporting credential documents')
     await clickNext(host)
 
     expect(host.textContent).toContain('Step 6 of 7')

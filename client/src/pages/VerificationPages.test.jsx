@@ -11,6 +11,9 @@ import App from '../App.jsx'
 const api = vi.hoisted(() => ({
   getMyVerification: vi.fn(), submitMyVerification: vi.fn(), listDoctorVerifications: vi.fn(),
   getDoctorVerification: vi.fn(), reviewDoctorVerification: vi.fn(),
+  listMyCredentialDocuments: vi.fn(), uploadMyCredentialDocument: vi.fn(),
+  downloadMyCredentialDocument: vi.fn(), deleteMyCredentialDocument: vi.fn(),
+  listAdminVerificationDocuments: vi.fn(), downloadAdminVerificationDocument: vi.fn(),
 }))
 const auth = vi.hoisted(() => ({ value: null }))
 vi.mock('../lib/api.js', () => api)
@@ -48,6 +51,8 @@ beforeEach(() => {
   localStorage.clear()
   auth.value = { status: 'authenticated', currentUser: { id: 1, role: 'admin', fullName: 'Admin' } }
   api.getMyVerification.mockResolvedValue({ verification: { ...record, status: 'missing_credentials', registrationNumber: null, issuingAuthority: null } })
+  api.listMyCredentialDocuments.mockResolvedValue({ documents: [] })
+  api.listAdminVerificationDocuments.mockResolvedValue({ documents: [] })
   api.submitMyVerification.mockResolvedValue({ verification: { id: '7', status: 'pending', version: 2 } })
   api.listDoctorVerifications.mockResolvedValue({ items: [record], hasMore: false })
   api.getDoctorVerification.mockResolvedValue({ verification: record })
@@ -62,7 +67,7 @@ describe('Doctor verification status and resubmission', () => {
   it.each(['pending', 'approved', 'rejected', 'missing_credentials'])('shows %s with the appropriate actions', async status => {
     api.getMyVerification.mockResolvedValue({ verification: { ...record, status, rejectionReason: 'Council needs correction.' } })
     const host = await render(<DoctorVerificationPage />)
-    expect(Boolean(host.querySelector('form'))).toBe(['rejected', 'missing_credentials'].includes(status))
+    expect(Boolean(host.querySelector('form.verification-form'))).toBe(['rejected', 'missing_credentials'].includes(status))
     expect(Boolean(host.querySelector('a[href="/doctor/availability"]'))).toBe(status === 'approved')
     if (status === 'rejected') expect(host.textContent).toContain('Council needs correction.')
     if (status !== 'approved') expect(host.textContent).toContain('excluded from public discovery')
@@ -75,9 +80,9 @@ describe('Doctor verification status and resubmission', () => {
     expect(document.activeElement.id).toBe('verification-registrationNumber')
     await input(host.querySelector('#verification-registrationNumber'), ' REG-999 ')
     await input(host.querySelector('#verification-issuingAuthority'), ' Medical Council ')
-    await submit(host.querySelector('form'))
+    await submit(host.querySelector('form.verification-form'))
     expect(api.submitMyVerification).toHaveBeenCalledExactlyOnceWith({ registrationNumber: 'REG-999', issuingAuthority: 'Medical Council', version: 1 })
-    expect(host.querySelector('form')).toBeNull()
+    expect(host.querySelector('form.verification-form')).toBeNull()
     expect(host.textContent).toContain('Credentials submitted for manual review')
   })
 
@@ -207,5 +212,29 @@ describe('verification route protection', () => {
   it('allows the Admin route for an authenticated Admin', async () => {
     await render(<App />, '/admin/doctor-verifications')
     expect(api.listDoctorVerifications).toHaveBeenCalled()
+  })
+
+  it('locks credential uploads for approved doctors and displays admin credential downloads', async () => {
+    api.getMyVerification.mockResolvedValueOnce({ verification: { ...record, status: 'approved' } })
+    api.listMyCredentialDocuments.mockResolvedValueOnce({
+      documents: [{ id: 12, documentType: 'registration_certificate', filename: 'reg-cert.pdf', mimeType: 'application/pdf', byteSize: 1024 }],
+    })
+    const docHost = await render(<DoctorVerificationPage />)
+    expect(docHost.textContent).toContain('reg-cert.pdf')
+    expect(docHost.textContent).toContain('Verified credentials are locked')
+    expect(button(docHost, 'Delete')).toBeUndefined()
+
+    api.listDoctorVerifications.mockResolvedValueOnce({ items: [record], hasMore: false })
+    api.getDoctorVerification.mockResolvedValueOnce({ verification: record })
+    api.listAdminVerificationDocuments.mockResolvedValueOnce({
+      documents: [{ id: 12, documentType: 'registration_certificate', filename: 'reg-cert.pdf', mimeType: 'application/pdf', byteSize: 1024 }],
+    })
+    api.downloadAdminVerificationDocument.mockResolvedValueOnce()
+
+    const adminHost = await render(<AdminDoctorVerificationsPage />)
+    await click(button(adminHost, 'Review Dr. Test Doctor'))
+    expect(adminHost.textContent).toContain('reg-cert.pdf')
+    await click(button(adminHost, 'Download'))
+    expect(api.downloadAdminVerificationDocument).toHaveBeenCalledWith('7', 12, 'reg-cert.pdf')
   })
 })

@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { PublicHeader } from '../components/PublicHeader.jsx'
-import { getDoctorVerification, listDoctorVerifications, reviewDoctorVerification } from '../lib/api.js'
+import {
+  downloadAdminVerificationDocument,
+  getDoctorVerification,
+  listAdminVerificationDocuments,
+  listDoctorVerifications,
+  reviewDoctorVerification,
+} from '../lib/api.js'
 import { verificationDate, verificationLabels } from '../lib/verification.js'
+
+const adminDocTypeLabels = {
+  registration_certificate: 'Medical registration certificate',
+  degree_certificate: 'Medical degree certificate',
+  specialization_certificate: 'Specialization certificate',
+  additional_qualification: 'Additional qualification',
+}
 
 function ReviewDetails({ id, onReviewed }) {
   const [verification, setVerification] = useState(null)
+  const [documents, setDocuments] = useState([])
+  const [docDownloadError, setDocDownloadError] = useState('')
   const [error, setError] = useState('')
   const [reason, setReason] = useState('')
   const [action, setAction] = useState(null)
@@ -16,8 +31,13 @@ function ReviewDetails({ id, onReviewed }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    getDoctorVerification(id, controller.signal).then(result => {
-      if (!controller.signal.aborted) setVerification(result.verification)
+    Promise.all([
+      getDoctorVerification(id, controller.signal),
+      listAdminVerificationDocuments(id, controller.signal).catch(() => ({ documents: [] })),
+    ]).then(([result, docsResult]) => {
+      if (controller.signal.aborted) return
+      setVerification(result.verification)
+      setDocuments(docsResult?.documents ?? [])
     }).catch(cause => { if (cause.name !== 'AbortError') setError('Review details could not be loaded. Please retry.') })
     return () => controller.abort()
   }, [id, reload])
@@ -80,7 +100,42 @@ function ReviewDetails({ id, onReviewed }) {
             ['Reviewer ID', verification.reviewedByUserId], ['Rejection reason', verification.rejectionReason],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="verification-text">{value || 'Not provided'}</dd></div>)}
         </dl>
-        <p className="verification-disclosure">Check the submitted credentials through your trusted manual review process before approving. This page contains self-reported text and no license evidence uploads.</p>
+        <p className="verification-disclosure">
+          {documents.length > 0
+            ? 'Check the submitted credentials and supporting certificates through your trusted manual review process before approving.'
+            : 'Check the submitted credentials through your trusted manual review process before approving. This page contains self-reported text and no uploaded certificates yet.'}
+        </p>
+        <div className="mt-4 rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4">
+          <h4 className="text-sm font-semibold text-[#0F2747]">Supporting credential documents</h4>
+          {docDownloadError && <p className="mt-2 text-xs text-red-700" role="alert">{docDownloadError}</p>}
+          {documents.length === 0 ? (
+            <p className="mt-1 text-xs text-[#5B6B76]">No supporting credential files uploaded for this doctor.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-[#EAE5DA] rounded-lg border border-[#D9D1C5] bg-white">
+              {documents.map(doc => (
+                <li className="flex flex-wrap items-center justify-between gap-2 p-2.5" key={doc.id}>
+                  <div className="min-w-0 flex-1">
+                    <p className="[overflow-wrap:anywhere] text-xs font-semibold text-[#0F2747]">{doc.filename}</p>
+                    <p className="text-[11px] text-[#5B6B76]">{adminDocTypeLabels[doc.documentType] ?? doc.documentType}</p>
+                  </div>
+                  <button
+                    className="rounded-lg border border-[#0F2747]/30 px-2.5 py-1 text-xs font-semibold text-[#0F2747]"
+                    disabled={pending}
+                    onClick={() => {
+                      setDocDownloadError('')
+                      downloadAdminVerificationDocument(verification.id, doc.id, doc.filename).catch(err => {
+                        setDocDownloadError(err.message || 'Could not download document.')
+                      })
+                    }}
+                    type="button"
+                  >
+                    Download
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {!eligible && <p>{verification.status === 'missing_credentials' ? 'This Doctor must submit the missing credentials before review.' : verification.status === 'pending' ? 'This request cannot be reviewed while credentials are incomplete or the account is disabled.' : 'This review is complete. Further review requires a new submission.'}</p>}
         {eligible && !action && <div className="verification-actions"><button className="verification-primary" type="button" onClick={() => { setError(''); setAction('approve') }}>Approve</button><button className="verification-danger" type="button" onClick={() => { setError(''); setAction('reject') }}>Reject</button></div>}
         {action && <form className="verification-confirmation" onSubmit={confirm}>

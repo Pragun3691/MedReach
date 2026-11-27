@@ -401,3 +401,43 @@ export function linkGoogleAccount({ credential, currentPassword }) {
 export function completeGoogleOnboarding(input) {
   return csrfMutation('/api/auth/google/complete-onboarding', input)
 }
+
+export function listMyCredentialDocuments(signal) {
+  return requestJson('/api/doctors/me/verification/documents', { signal })
+}
+
+export async function uploadMyCredentialDocument(file, documentType) {
+  const csrfToken = await ensureCsrfToken()
+  const headers = new Headers({
+    'Content-Type': file.type || 'application/octet-stream',
+    'X-CSRF-Token': csrfToken,
+    'X-Credential-Type': documentType,
+    'X-Document-Filename': encodeURIComponent(file.name),
+  })
+  const response = await fetch('/api/doctors/me/verification/documents', {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: file,
+  })
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+  return response.json()
+}
+
+export function downloadMyCredentialDocument(documentId, filename) {
+  return downloadBinaryFromUrl(`/api/doctors/me/verification/documents/${documentId}/download`, filename)
+}
+
+export function deleteMyCredentialDocument(documentId) {
+  return csrfMutation(`/api/doctors/me/verification/documents/${documentId}`, undefined, 'DELETE')
+}
+
+export function listAdminVerificationDocuments(verificationId, signal) {
+  return requestJson(`/api/admin/doctor-verifications/${verificationId}/documents`, { signal })
+}
+
+export function downloadAdminVerificationDocument(verificationId, documentId, filename) {
+  return downloadBinaryFromUrl(`/api/admin/doctor-verifications/${verificationId}/documents/${documentId}/download`, filename)
+}
