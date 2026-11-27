@@ -10,13 +10,14 @@ This document summarizes schema definitions in `server/migrations/`; the migrati
 - `availability_blocks` belong to Doctor profiles. Each block has `slots`. Recurring rules can generate blocks; blocks can reference a recurring rule. `availability_exceptions` records Doctor time off and may group all-day date ranges.
 - `appointments` link a Patient profile to a slot. Rescheduling is represented by an appointment self-reference. The assigned Doctor is derived through slot -> availability block -> Doctor profile.
 - `consultations` are associated one-to-one with appointments. `consultation_prescription_items` are associated with a consultation and ordered by position. Notes and optional follow-up fields live on consultations.
+- `patient_medical_documents` stores patient-owned PDF/JPEG/PNG binary payloads (`bytea`), sanitized filenames, MIME types, and byte sizes. `appointment_document_shares` links owned documents to specific appointments with explicit patient consent and revocation timestamps. `document_access_events` records upload, share, revoke, download, and deletion audit events.
 - `notifications` belong to a recipient user. Appointment-related events can create notification messages, but the notification table stores message/action snapshots and has no appointment foreign key. `user_sessions` stores Express session records; its schema is designed for `connect-pg-simple`.
 
 Constraints and indexes (including role/status checks, slot uniqueness, date/time rules, and foreign-key deletion behavior) are defined in the migrations, not duplicated here.
 
 ## Migration history in this worktree
 
-The runner executes migration files in timestamp/name order. The integration branch contains these ten files:
+The runner executes migration files in timestamp/name order. The branch contains these eleven files:
 
 | Order | File | Main change |
 |---:|---|---|
@@ -30,6 +31,7 @@ The runner executes migration files in timestamp/name order. The integration bra
 | 8 | `server/migrations/1790200000000_add-availability-exceptions.js` | Doctor availability exceptions and supporting constraints/indexes. |
 | 9 | `server/migrations/1790300000000_add-availability-exception-groups.js` | Group UUID for all-day exception ranges. |
 | 10 | `server/migrations/1790400000000_secure-doctor-verification.js` | Adds `missing_credentials`, verification versioning and credential checks, backfills Doctors lacking verification rows, and creates review history. This migration is described as pending below. |
+| 11 | `server/migrations/1790500000000_add-patient-medical-documents.js` | Adds `patient_medical_documents`, `appointment_document_shares`, and `document_access_events` with ownership/size/share constraints. |
 
 ### Doctor-verification migration status
 

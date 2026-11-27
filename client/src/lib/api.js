@@ -123,8 +123,8 @@ export async function uploadMyDocument(file) {
   return response.json()
 }
 
-export async function downloadMyDocument(documentId, fallbackFilename = 'document') {
-  const response = await fetch(`/api/documents/${documentId}/download`, {
+async function downloadBinaryFromUrl(url, fallbackFilename = 'document') {
+  const response = await fetch(url, {
     credentials: 'include',
   })
 
@@ -151,12 +151,36 @@ export async function downloadMyDocument(documentId, fallbackFilename = 'documen
   }
 }
 
+export function downloadMyDocument(documentId, fallbackFilename = 'document') {
+  return downloadBinaryFromUrl(`/api/documents/${documentId}/download`, fallbackFilename)
+}
+
 export async function deleteMyDocument(documentId) {
   const { csrfToken } = await requestJson('/api/auth/csrf')
   return requestJson(`/api/documents/${documentId}`, {
     method: 'DELETE',
     headers: { 'X-CSRF-Token': csrfToken },
   })
+}
+
+export function listAppointmentDocuments(appointmentId, signal) {
+  return requestJson(`/api/appointments/${appointmentId}/documents`, { signal })
+}
+
+export function shareAppointmentDocument(appointmentId, documentId) {
+  return csrfMutation(`/api/appointments/${appointmentId}/documents/${documentId}/share`, {}, 'POST')
+}
+
+export async function revokeAppointmentDocument(appointmentId, documentId) {
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  return requestJson(`/api/appointments/${appointmentId}/documents/${documentId}/share`, {
+    method: 'DELETE',
+    headers: { 'X-CSRF-Token': csrfToken },
+  })
+}
+
+export function downloadAppointmentDocument(appointmentId, documentId, fallbackFilename = 'document') {
+  return downloadBinaryFromUrl(`/api/appointments/${appointmentId}/documents/${documentId}/download`, fallbackFilename)
 }
 
 export function getMyVerification(signal) {

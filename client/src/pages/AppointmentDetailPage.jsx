@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { AppointmentDocumentsPanel } from '../components/AppointmentDocumentsPanel.jsx'
 import { CancellationDialog } from '../components/CancellationDialog.jsx'
 import { DeviceCheck } from '../components/DeviceCheck.jsx'
 import { DeviceCheckDialog } from '../components/DeviceCheckDialog.jsx'
@@ -217,9 +218,10 @@ export function AppointmentDetailPage() {
     }
   }
 
+  const sharedDocsPanel = appointment ? <AppointmentDocumentsPanel appointment={appointment} isDoctor={isDoctor} /> : null
   const clinicalRecord = shouldLoadClinical && clinicalState.key === clinicalKey && clinicalState.consultation
     ? isDoctor
-      ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} />
+      ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} sharedDocuments={sharedDocsPanel} />
       : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} />
     : null
   const activeVideoSession = appointment?.status === 'booked' ? videoSession : null
@@ -229,6 +231,7 @@ export function AppointmentDetailPage() {
     {loading && <div aria-label={t('appointments.loadingDetails')} className="appointment-detail-loading animate-pulse"><div /><div /></div>}
     {!loading && state.error && <section className="appointment-detail-error"><h1>{t('appointments.detailError')}</h1><p>{state.error.message}</p><button onClick={refresh} type="button">{t('common.tryAgain')}</button></section>}
     {appointment && <AppointmentWorkspace action={action} appointment={appointment} clinicalWorkspace={activeVideoSession ? null : clinicalRecord} isDoctor={isDoctor} language={isDoctor ? 'en' : languageState.language} locale={locale} nowMs={nowMs} onCancel={() => setCancellationOpen(true)} onDeviceCheck={() => setDeviceCheckOpen(true)} onJoin={() => { setAction({ pending: '', error: '' }); setPreCallOpen(true) }} onMarkNoShow={() => setConfirmation('no-show')} onMarkReady={() => runAction('ready', () => markAppointmentReady(appointment.id))} onOpenRoom={() => runAction('open-room', () => openAppointmentRoom(appointment.id))} t={t} />}
+    {appointment && (!isDoctor || !shouldLoadClinical) && sharedDocsPanel}
     {shouldLoadClinical && clinicalState.key !== clinicalKey && <p className="clinical-loading">{isDoctor ? 'Loading consultation record…' : t('consultation.loadingRecord')}</p>}
     {shouldLoadClinical && clinicalState.key === clinicalKey && !clinicalState.consultation && <p className="consultation-action-error" role="alert">{isDoctor ? 'We couldn’t load this consultation record. Please try again later.' : t('consultation.recordError')}</p>}
   </main><PublicFooter />

@@ -25,7 +25,7 @@ function targetDate(value) {
   }).format(new Date(value))
 }
 
-export function ClinicalWorkspace({ consultation, pending, error, onSave, onFinish }) {
+export function ClinicalWorkspace({ consultation, pending, error, onSave, onFinish, sharedDocuments = null }) {
   const initial = useMemo(() => editableDraft(consultation), [consultation])
   const [draft, setDraft] = useState(initial)
   const [finishOpen, setFinishOpen] = useState(false)
@@ -82,6 +82,7 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
         {draft.followUp && <div className="follow-up-fields"><span>Follow up in</span><input aria-label="Follow-up interval" disabled={!editable} max="365" min="1" onChange={event => setDraft(current => ({ ...current, followUp: { ...current.followUp, interval: Number(event.target.value) } }))} type="number" value={draft.followUp.interval} /><select aria-label="Follow-up unit" disabled={!editable} onChange={event => setDraft(current => ({ ...current, followUp: { ...current.followUp, unit: event.target.value } }))} value={draft.followUp.unit}><option value="days">days</option><option value="weeks">weeks</option></select></div>}
         {consultation.followUp?.targetAt && <p className="follow-up-target">Target date: {targetDate(consultation.followUp.targetAt)}</p>}
       </section>
+      {sharedDocuments}
     </div>
 
     {editable && <footer className="clinical-workspace__actions"><span aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span><div><button className="consultation-secondary-button" disabled={pending || !dirty} onClick={save} type="button">{pending === 'save' ? 'Saving…' : 'Save changes'}</button><button className="consultation-primary-button" disabled={Boolean(pending)} onClick={() => setFinishOpen(true)} type="button">Finish consultation</button></div></footer>}

@@ -69,16 +69,16 @@ function isSupportedFile(file) {
 }
 
 function mapUploadError(error) {
-  if (error.status === 401 || error.status === 403) return { key: 'profile.documentsSessionExpired' }
-  if (error.status === 429 || error.code === 'TOO_MANY_CONCURRENT_UPLOADS') return { key: 'profile.documentsTooManyConcurrent' }
+  if (error.status === 401 || error.status === 403) return { key: 'accountProfile.documentsSessionExpired' }
+  if (error.status === 429 || error.code === 'TOO_MANY_CONCURRENT_UPLOADS') return { key: 'accountProfile.documentsTooManyConcurrent' }
   if (error.code === 'DOCUMENT_COUNT_LIMIT_EXCEEDED' || error.code === 'PATIENT_QUOTA_EXCEEDED') {
-    return { key: 'profile.documentsQuotaExceeded' }
+    return { key: 'accountProfile.documentsQuotaExceeded' }
   }
-  if (error.status === 413 || error.code === 'DOCUMENT_TOO_LARGE') return { key: 'profile.documentsTooLarge' }
+  if (error.status === 413 || error.code === 'DOCUMENT_TOO_LARGE') return { key: 'accountProfile.documentsTooLarge' }
   if (error.status === 415 || error.code === 'DOCUMENT_UNSUPPORTED_TYPE' || error.code === 'DOCUMENT_TYPE_MISMATCH') {
-    return { key: 'profile.documentsInvalidType' }
+    return { key: 'accountProfile.documentsInvalidType' }
   }
-  return error.message ? { rawMessage: error.message } : { key: 'profile.documentsLoadError' }
+  return error.message ? { rawMessage: error.message } : { key: 'accountProfile.documentsLoadError' }
 }
 
 export function PatientDocumentsSection() {
@@ -141,15 +141,15 @@ export function PatientDocumentsSection() {
     if (uploading || !selectedFile) return
 
     if (selectedFile.size === 0) {
-      setFeedback({ type: 'error', key: 'profile.documentsEmptyFile' })
+      setFeedback({ type: 'error', key: 'accountProfile.documentsEmptyFile' })
       return
     }
     if (!isSupportedFile(selectedFile)) {
-      setFeedback({ type: 'error', key: 'profile.documentsInvalidType' })
+      setFeedback({ type: 'error', key: 'accountProfile.documentsInvalidType' })
       return
     }
     if (selectedFile.size > maxFileBytes) {
-      setFeedback({ type: 'error', key: 'profile.documentsTooLarge' })
+      setFeedback({ type: 'error', key: 'accountProfile.documentsTooLarge' })
       return
     }
 
@@ -163,7 +163,7 @@ export function PatientDocumentsSection() {
       }))
       setSelectedFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
-      setFeedback({ type: 'success', key: 'profile.documentsUploadSuccess' })
+      setFeedback({ type: 'success', key: 'accountProfile.documentsUploadSuccess' })
     } catch (error) {
       setFeedback({ type: 'error', ...mapUploadError(error) })
     } finally {
@@ -179,9 +179,9 @@ export function PatientDocumentsSection() {
       await downloadMyDocument(doc.id, doc.filename)
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
-        setFeedback({ type: 'error', key: 'profile.documentsSessionExpired' })
+        setFeedback({ type: 'error', key: 'accountProfile.documentsSessionExpired' })
       } else {
-        setFeedback({ type: 'error', ...(error.message ? { rawMessage: error.message } : { key: 'profile.documentsDownloadError' }) })
+        setFeedback({ type: 'error', ...(error.message ? { rawMessage: error.message } : { key: 'accountProfile.documentsDownloadError' }) })
       }
     } finally {
       setDownloadingId(null)
@@ -200,12 +200,12 @@ export function PatientDocumentsSection() {
         documents: current.documents.filter(item => item.id !== target.id),
       }))
       setConfirmDeleteDoc(null)
-      setFeedback({ type: 'success', key: 'profile.documentsDeleteSuccess' })
+      setFeedback({ type: 'success', key: 'accountProfile.documentsDeleteSuccess' })
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
-        setFeedback({ type: 'error', key: 'profile.documentsSessionExpired' })
+        setFeedback({ type: 'error', key: 'accountProfile.documentsSessionExpired' })
       } else {
-        setFeedback({ type: 'error', ...(error.message ? { rawMessage: error.message } : { key: 'profile.documentsDeleteError' }) })
+        setFeedback({ type: 'error', ...(error.message ? { rawMessage: error.message } : { key: 'accountProfile.documentsDeleteError' }) })
       }
     } finally {
       setDeletingId(null)
@@ -219,31 +219,31 @@ export function PatientDocumentsSection() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold text-[#0F2747]" id="patient-documents-heading">
-            {t('profile.documentsSection')}
+            {t('accountProfile.documentsSection')}
           </h2>
-          <p className="mt-1 text-sm text-[#43545F]">{t('profile.documentsCopy')}</p>
+          <p className="mt-1 text-sm text-[#43545F]">{t('accountProfile.documentsCopy')}</p>
         </div>
         <span className="rounded-full bg-[#E4EFE9] px-3 py-1 text-xs font-semibold text-[#174E43]">
-          {t('profile.documentsBadge')}
+          {t('accountProfile.documentsBadge')}
         </span>
       </div>
 
       <p className="mt-4 rounded-xl border border-[#E5DEC9] bg-[#F8F6F1] px-4 py-3 text-xs leading-relaxed text-[#43545F]">
-        {t('profile.documentsDemoNotice')}
+        {t('accountProfile.documentsDemoNotice')}
       </p>
 
       <div className="mt-5 rounded-xl border border-[#EAE5DA] bg-[#FCFBF8] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#0F2747]">
-          <span>{t('profile.documentsStorageLabel')}</span>
+          <span>{t('accountProfile.documentsStorageLabel')}</span>
           <span>
-            {t('profile.documentsQuota', {
+            {t('accountProfile.documentsQuota', {
               count: new Intl.NumberFormat(locale).format(documents.length),
               used: formatStorageSize(totalBytes, locale),
             })}
           </span>
         </div>
         <div
-          aria-label={t('profile.documentsStorageLabel')}
+          aria-label={t('accountProfile.documentsStorageLabel')}
           aria-valuemax={maxPatientBytes}
           aria-valuemin={0}
           aria-valuenow={totalBytes}
@@ -272,13 +272,13 @@ export function PatientDocumentsSection() {
         >
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#0F2747]">{t('profile.documentsDropTitle')}</p>
-              <p className="mt-1 text-xs text-[#43545F]">{t('profile.documentsDropHint')}</p>
+              <p className="text-sm font-semibold text-[#0F2747]">{t('accountProfile.documentsDropTitle')}</p>
+              <p className="mt-1 text-xs text-[#43545F]">{t('accountProfile.documentsDropHint')}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                aria-label={t('profile.documentsUploadLabel')}
+                aria-label={t('accountProfile.documentsUploadLabel')}
                 className="sr-only"
                 disabled={uploading}
                 id="patient-document-file"
@@ -292,22 +292,22 @@ export function PatientDocumentsSection() {
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
               >
-                {t('profile.documentsChooseFile')}
+                {t('accountProfile.documentsChooseFile')}
               </button>
               <button
                 className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#2C7A68] px-4 text-sm font-semibold text-white hover:bg-[#226152] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2747] disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={uploading || !selectedFile}
                 type="submit"
               >
-                {uploading ? t('profile.documentsUploading') : t('profile.documentsUploadButton')}
+                {uploading ? t('accountProfile.documentsUploading') : t('accountProfile.documentsUploadButton')}
               </button>
             </div>
           </div>
 
           {selectedFile && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D9D1C5] bg-white px-3.5 py-2.5 text-xs">
-              <span className="min-w-0 break-all font-medium text-[#0F2747]">
-                {t('profile.documentsSelectedFile', {
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium text-[#0F2747]">
+                {t('accountProfile.documentsSelectedFile', {
                   name: selectedFile.name,
                   size: formatStorageSize(selectedFile.size, locale),
                 })}
@@ -318,7 +318,7 @@ export function PatientDocumentsSection() {
                 onClick={handleClearSelection}
                 type="button"
               >
-                {t('profile.documentsClearFile')}
+                {t('accountProfile.documentsClearFile')}
               </button>
             </div>
           )}
@@ -336,10 +336,10 @@ export function PatientDocumentsSection() {
 
       {confirmDeleteDoc && (
         <div aria-labelledby="delete-doc-heading" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4" role="dialog">
-          <h3 className="break-words text-sm font-semibold text-red-900" id="delete-doc-heading">
-            {t('profile.documentsDeleteConfirmTitle', { name: confirmDeleteDoc.filename })}
+          <h3 className="[overflow-wrap:anywhere] text-sm font-semibold text-red-900" id="delete-doc-heading">
+            {t('accountProfile.documentsDeleteConfirmTitle', { name: confirmDeleteDoc.filename })}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-red-800">{t('profile.documentsDeleteConfirmCopy')}</p>
+          <p className="mt-1 text-xs leading-relaxed text-red-800">{t('accountProfile.documentsDeleteConfirmCopy')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               className="inline-flex min-h-10 items-center rounded-lg bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-900 disabled:opacity-60"
@@ -347,7 +347,7 @@ export function PatientDocumentsSection() {
               onClick={handleConfirmDelete}
               type="button"
             >
-              {deletingId !== null ? t('profile.documentsDeleting') : t('profile.documentsDeleteConfirmButton')}
+              {deletingId !== null ? t('accountProfile.documentsDeleting') : t('accountProfile.documentsDeleteConfirmButton')}
             </button>
             <button
               className="inline-flex min-h-10 items-center rounded-lg border border-[#CFC7B9] bg-white px-4 text-xs font-semibold text-[#0F2747] hover:bg-[#F3EFE6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68]"
@@ -355,7 +355,7 @@ export function PatientDocumentsSection() {
               onClick={() => setConfirmDeleteDoc(null)}
               type="button"
             >
-              {t('profile.documentsDeleteCancel')}
+              {t('accountProfile.documentsDeleteCancel')}
             </button>
           </div>
         </div>
@@ -363,7 +363,7 @@ export function PatientDocumentsSection() {
 
       <div className="mt-6">
         {loading && (
-          <div aria-label={t('profile.documentsLoading')} className="space-y-3 animate-pulse">
+          <div aria-label={t('accountProfile.documentsLoading')} className="space-y-3 animate-pulse">
             <div className="h-16 rounded-xl bg-[#EAE5DA]" />
             <div className="h-16 rounded-xl bg-[#EAE5DA]" />
           </div>
@@ -371,7 +371,7 @@ export function PatientDocumentsSection() {
 
         {!loading && listState.error && (
           <div className="rounded-xl border border-[#D9D1C5] p-4">
-            <p className="text-sm text-red-700">{t('profile.documentsLoadError')}</p>
+            <p className="text-sm text-red-700">{t('accountProfile.documentsLoadError')}</p>
             <button
               className="mt-2 inline-flex min-h-10 items-center rounded-lg bg-[#0F2747] px-4 text-xs font-semibold text-white hover:bg-[#173960]"
               onClick={reload}
@@ -384,7 +384,7 @@ export function PatientDocumentsSection() {
 
         {!loading && !listState.error && documents.length === 0 && (
           <div className="rounded-xl border border-dashed border-[#D9D1C5] bg-[#FCFBF8] p-6 text-center">
-            <p className="text-sm font-medium text-[#43545F]">{t('profile.documentsEmpty')}</p>
+            <p className="text-sm font-medium text-[#43545F]">{t('accountProfile.documentsEmpty')}</p>
           </div>
         )}
 
@@ -392,10 +392,10 @@ export function PatientDocumentsSection() {
           <ul className="divide-y divide-[#EAE5DA] rounded-xl border border-[#D9D1C5]">
             {documents.map(doc => (
               <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" key={doc.id}>
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <DocumentTypeIcon mimeType={doc.mimeType} />
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-[#0F2747]">{doc.filename}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="[overflow-wrap:anywhere] text-sm font-semibold text-[#0F2747]">{doc.filename}</p>
                     <p className="mt-0.5 text-xs text-[#5B6B76]">
                       {typeLabel(doc.mimeType)} · {formatStorageSize(doc.byteSize, locale)} · {formatDate(doc.createdAt, locale)}
                     </p>
@@ -408,7 +408,7 @@ export function PatientDocumentsSection() {
                     onClick={() => handleDownload(doc)}
                     type="button"
                   >
-                    {downloadingId === doc.id ? t('profile.documentsDownloading') : t('profile.documentsDownload')}
+                    {downloadingId === doc.id ? t('accountProfile.documentsDownloading') : t('accountProfile.documentsDownload')}
                   </button>
                   <button
                     className="inline-flex min-h-10 items-center rounded-lg border border-red-200 px-3.5 text-xs font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700 disabled:opacity-60"
@@ -416,7 +416,7 @@ export function PatientDocumentsSection() {
                     onClick={() => setConfirmDeleteDoc(doc)}
                     type="button"
                   >
-                    {t('profile.documentsDelete')}
+                    {t('accountProfile.documentsDelete')}
                   </button>
                 </div>
               </li>

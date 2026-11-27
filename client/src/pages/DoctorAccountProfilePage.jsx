@@ -34,10 +34,10 @@ function formatDate(value, locale) {
 }
 
 function statusLabelKey(status) {
-  if (status === 'approved') return 'profile.statusApproved'
-  if (status === 'pending') return 'profile.statusPending'
-  if (status === 'rejected') return 'profile.statusRejected'
-  return 'profile.statusMissing'
+  if (status === 'approved') return 'accountProfile.statusApproved'
+  if (status === 'pending') return 'accountProfile.statusPending'
+  if (status === 'rejected') return 'accountProfile.statusRejected'
+  return 'accountProfile.statusMissing'
 }
 
 export function DoctorAccountProfilePage() {
@@ -91,7 +91,7 @@ export function DoctorAccountProfilePage() {
     if (form.defaultFee.trim() !== '') {
       const numeric = Number(form.defaultFee)
       if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100000) {
-        setFeedback({ type: 'error', key: 'profile.invalidFee' })
+        setFeedback({ type: 'error', key: 'accountProfile.invalidFee' })
         return
       }
       parsedFee = numeric
@@ -110,11 +110,11 @@ export function DoctorAccountProfilePage() {
       setState({ key: requestKey, profile: updated, error: null })
       setForm(toFormValues(updated))
       setEditingPractice(false)
-      setFeedback({ type: 'success', key: 'profile.saved' })
+      setFeedback({ type: 'success', key: 'accountProfile.saved' })
     } catch (error) {
       setFeedback({
         type: 'error',
-        ...(error.message ? { rawMessage: error.message } : { key: 'profile.saveError' }),
+        ...(error.message ? { rawMessage: error.message } : { key: 'accountProfile.saveError' }),
       })
     } finally {
       setSaving(false)
@@ -127,10 +127,10 @@ export function DoctorAccountProfilePage() {
   }
 
   const navItems = [
-    { id: 'practice', label: t('profile.practiceSection') },
-    { id: 'credentials', label: t('profile.credentialsSection') },
-    { id: 'verification', label: t('profile.verificationStatus') },
-    { id: 'account', label: t('profile.accountSection') },
+    { id: 'practice', label: t('accountProfile.practiceSection') },
+    { id: 'credentials', label: t('accountProfile.credentialsSection') },
+    { id: 'verification', label: t('accountProfile.verificationStatus') },
+    { id: 'account', label: t('accountProfile.accountSection') },
   ]
 
   const feedbackMessage = feedback ? (feedback.key ? t(feedback.key) : feedback.rawMessage) : ''
@@ -140,7 +140,7 @@ export function DoctorAccountProfilePage() {
       <PublicHeader editorial />
       <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:py-10">
         {loading && (
-          <div aria-label={t('profile.loading')} className="space-y-4 animate-pulse">
+          <div aria-label={t('accountProfile.loading')} className="space-y-4 animate-pulse">
             <div className="h-28 rounded-2xl bg-[#EAE5DA]" />
             <div className="h-80 rounded-2xl bg-[#EAE5DA]" />
           </div>
@@ -148,7 +148,7 @@ export function DoctorAccountProfilePage() {
 
         {!loading && state.error && (
           <section className="rounded-2xl border border-[#D9D1C5] bg-white p-6">
-            <h1 className="text-lg font-semibold">{t('profile.loadError')}</h1>
+            <h1 className="text-lg font-semibold">{t('accountProfile.loadError')}</h1>
             <p className="mt-2 text-sm text-[#43545F]">{state.error.message}</p>
             <button className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-[#0F2747] px-4 text-sm font-semibold text-white hover:bg-[#173960]" onClick={retry} type="button">
               {t('common.tryAgain')}
@@ -168,7 +168,7 @@ export function DoctorAccountProfilePage() {
                     {getInitials(profile.fullName)}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2C7A68]">{t('profile.doctorEyebrow')}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2C7A68]">{t('accountProfile.doctorEyebrow')}</p>
                     <h1 className="mt-0.5 truncate text-2xl font-semibold tracking-tight text-[#0F2747] sm:text-3xl">{profile.fullName}</h1>
                     <p className="mt-1 truncate text-sm text-[#43545F]">{profile.qualification}</p>
                   </div>
@@ -178,17 +178,17 @@ export function DoctorAccountProfilePage() {
                     {t(statusLabelKey(profile.verification.status))}
                   </span>
                   <span className="rounded-full border border-[#D9D1C5] bg-[#F8F6F1] px-3 py-1 text-[#43545F]">
-                    {t('profile.memberSince')}: {formatDate(profile.createdAt, locale)}
+                    {t('accountProfile.memberSince')}: {formatDate(profile.createdAt, locale)}
                   </span>
                 </div>
               </div>
             </header>
 
-            <nav aria-label={t('profile.navLabel')} className="mb-6 flex gap-2 overflow-x-auto pb-1 lg:hidden">
+            <nav aria-label={t('accountProfile.navLabel')} className="mb-6 flex flex-wrap gap-2 lg:hidden">
               {navItems.map(item => (
                 <button
                   aria-current={activeSection === item.id ? 'true' : undefined}
-                  className={`min-h-10 shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${activeSection === item.id ? 'border-[#0F2747] bg-[#0F2747] text-white' : 'border-[#D9D1C5] bg-white text-[#43545F] hover:text-[#0F2747]'}`}
+                  className={`min-h-10 rounded-full border px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${activeSection === item.id ? 'border-[#0F2747] bg-[#0F2747] text-white' : 'border-[#D9D1C5] bg-white text-[#43545F] hover:text-[#0F2747]'}`}
                   key={item.id}
                   onClick={() => jumpToSection(item.id)}
                   type="button"
@@ -200,7 +200,7 @@ export function DoctorAccountProfilePage() {
 
             <div className="grid gap-6 lg:grid-cols-[240px_1fr] lg:items-start">
               <aside className="hidden lg:sticky lg:top-24 lg:block">
-                <nav aria-label={t('profile.navLabel')} className="rounded-2xl border border-[#D9D1C5] bg-white p-2.5">
+                <nav aria-label={t('accountProfile.navLabel')} className="rounded-2xl border border-[#D9D1C5] bg-white p-2.5">
                   <ul className="space-y-1">
                     {navItems.map(item => (
                       <li key={item.id}>
@@ -231,8 +231,8 @@ export function DoctorAccountProfilePage() {
                 <section aria-labelledby="doctor-practice-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-practice">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-practice-heading">{t('profile.practiceSection')}</h2>
-                      <p className="mt-1 text-sm text-[#43545F]">{t('profile.practiceNote')}</p>
+                      <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-practice-heading">{t('accountProfile.practiceSection')}</h2>
+                      <p className="mt-1 text-sm text-[#43545F]">{t('accountProfile.practiceNote')}</p>
                     </div>
                     {!editingPractice && (
                       <button
@@ -240,7 +240,7 @@ export function DoctorAccountProfilePage() {
                         onClick={startEditing}
                         type="button"
                       >
-                        {t('profile.edit')}
+                        {t('accountProfile.edit')}
                       </button>
                     )}
                   </div>
@@ -249,7 +249,7 @@ export function DoctorAccountProfilePage() {
                     <form className="mt-5" noValidate onSubmit={handleSubmit}>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <label className="block sm:col-span-2">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('profile.clinicName')}</span>
+                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.clinicName')}</span>
                           <input
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                             id="doctor-profile-clinicName"
@@ -260,7 +260,7 @@ export function DoctorAccountProfilePage() {
                           />
                         </label>
                         <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('profile.clinicCity')}</span>
+                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.clinicCity')}</span>
                           <input
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                             id="doctor-profile-clinicCity"
@@ -271,7 +271,7 @@ export function DoctorAccountProfilePage() {
                           />
                         </label>
                         <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('profile.clinicDistrict')}</span>
+                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.clinicDistrict')}</span>
                           <input
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                             id="doctor-profile-clinicDistrict"
@@ -282,7 +282,7 @@ export function DoctorAccountProfilePage() {
                           />
                         </label>
                         <label className="block sm:col-span-2">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('profile.defaultFee')}</span>
+                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.defaultFee')}</span>
                           <input
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                             id="doctor-profile-defaultFee"
@@ -295,7 +295,7 @@ export function DoctorAccountProfilePage() {
                           />
                         </label>
                         <label className="block sm:col-span-2">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('profile.bio')}</span>
+                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.bio')}</span>
                           <textarea
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                             id="doctor-profile-bio"
@@ -313,76 +313,76 @@ export function DoctorAccountProfilePage() {
                           onClick={cancelEditing}
                           type="button"
                         >
-                          {t('profile.cancel')}
+                          {t('accountProfile.cancel')}
                         </button>
                         <button
                           className="inline-flex min-h-10 items-center rounded-lg bg-[#2C7A68] px-5 text-sm font-semibold text-white hover:bg-[#226152] disabled:opacity-60"
                           disabled={saving}
                           type="submit"
                         >
-                          {saving ? t('profile.saving') : t('profile.save')}
+                          {saving ? t('accountProfile.saving') : t('accountProfile.save')}
                         </button>
                       </div>
                     </form>
                   ) : (
                     <dl className="mt-5 grid gap-4 sm:grid-cols-2">
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.clinicName')}</dt>
-                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicName || t('profile.notSpecified')}</dd>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.clinicName')}</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicName || t('accountProfile.notSpecified')}</dd>
                       </div>
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.defaultFee')}</dt>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.defaultFee')}</dt>
                         <dd className="mt-1 text-sm font-medium text-[#0F2747]">
-                          {profile.defaultFee !== null && profile.defaultFee !== undefined ? `₹${profile.defaultFee}` : t('profile.notSpecified')}
+                          {profile.defaultFee !== null && profile.defaultFee !== undefined ? `₹${profile.defaultFee}` : t('accountProfile.notSpecified')}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.clinicCity')}</dt>
-                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicCity || t('profile.notSpecified')}</dd>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.clinicCity')}</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicCity || t('accountProfile.notSpecified')}</dd>
                       </div>
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.clinicDistrict')}</dt>
-                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicDistrict || t('profile.notSpecified')}</dd>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.clinicDistrict')}</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicDistrict || t('accountProfile.notSpecified')}</dd>
                       </div>
                       <div className="sm:col-span-2">
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.bio')}</dt>
-                        <dd className="mt-1 whitespace-pre-wrap text-sm font-medium text-[#0F2747]">{profile.bio || t('profile.notSpecified')}</dd>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.bio')}</dt>
+                        <dd className="mt-1 whitespace-pre-wrap text-sm font-medium text-[#0F2747]">{profile.bio || t('accountProfile.notSpecified')}</dd>
                       </div>
                     </dl>
                   )}
                 </section>
 
                 <section aria-labelledby="doctor-credentials-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#F3EFE6] p-6 sm:p-7" id="doctor-section-credentials">
-                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-credentials-heading">{t('profile.credentialsSection')}</h2>
-                  <p className="mt-1 text-xs text-[#43545F]">{t('profile.credentialsNote')}</p>
+                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-credentials-heading">{t('accountProfile.credentialsSection')}</h2>
+                  <p className="mt-1 text-xs text-[#43545F]">{t('accountProfile.credentialsNote')}</p>
                   <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.fullName')}</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.fullName')}</dt>
                       <dd className="mt-1 font-medium text-[#0F2747]">{profile.fullName}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.qualification')}</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.qualification')}</dt>
                       <dd className="mt-1 font-medium text-[#0F2747]">{profile.qualification}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.experienceYears')}</dt>
-                      <dd className="mt-1 font-medium text-[#0F2747]">{t('profile.yearsCount', { count: profile.experienceYears })}</dd>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.experienceYears')}</dt>
+                      <dd className="mt-1 font-medium text-[#0F2747]">{t('accountProfile.yearsCount', { count: profile.experienceYears })}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.specializations')}</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.specializations')}</dt>
                       <dd className="mt-1 font-medium text-[#0F2747]">
                         {profile.specializations.map(item => specializationDisplayName(language, item.name)).join(' · ')}
                       </dd>
                     </div>
                     {profile.verification.registrationNumber && (
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.registrationNumber')}</dt>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.registrationNumber')}</dt>
                         <dd className="mt-1 font-medium text-[#0F2747]">{profile.verification.registrationNumber}</dd>
                       </div>
                     )}
                     {profile.verification.issuingAuthority && (
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.issuingAuthority')}</dt>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.issuingAuthority')}</dt>
                         <dd className="mt-1 font-medium text-[#0F2747]">{profile.verification.issuingAuthority}</dd>
                       </div>
                     )}
@@ -392,29 +392,29 @@ export function DoctorAccountProfilePage() {
                 <section aria-labelledby="doctor-verification-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-verification">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-verification-heading">{t('profile.verificationStatus')}</h2>
+                      <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-verification-heading">{t('accountProfile.verificationStatus')}</h2>
                       <p className="mt-1 text-sm font-semibold text-[#174E43]">{t(statusLabelKey(profile.verification.status))}</p>
                     </div>
                     <Link className="inline-flex min-h-10 items-center rounded-lg border border-[#2C7A68]/40 bg-[#E4EFE9]/50 px-4 text-sm font-semibold text-[#174E43] hover:bg-[#E4EFE9]" to="/doctor/verification">
-                      {t('profile.manageVerification')}
+                      {t('accountProfile.manageVerification')}
                     </Link>
                   </div>
                 </section>
 
                 <section aria-labelledby="doctor-account-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#FCFBF8] p-6 sm:p-7" id="doctor-section-account">
-                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-account-heading">{t('profile.accountSection')}</h2>
-                  <p className="mt-1 text-xs text-[#43545F]">{t('profile.accountNote')}</p>
+                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-account-heading">{t('accountProfile.accountSection')}</h2>
+                  <p className="mt-1 text-xs text-[#43545F]">{t('accountProfile.accountNote')}</p>
                   <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.email')}</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.email')}</dt>
                       <dd className="mt-1 break-all font-medium text-[#0F2747]">{profile.email}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.role')}</dt>
-                      <dd className="mt-1 font-medium text-[#0F2747]">{t('profile.roleDoctor')}</dd>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.role')}</dt>
+                      <dd className="mt-1 font-medium text-[#0F2747]">{t('accountProfile.roleDoctor')}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('profile.memberSince')}</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.memberSince')}</dt>
                       <dd className="mt-1 font-medium text-[#0F2747]">{formatDate(profile.createdAt, locale)}</dd>
                     </div>
                   </dl>

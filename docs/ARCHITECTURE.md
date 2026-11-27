@@ -33,7 +33,7 @@ The exact endpoint inventory is in [API reference](API.md). The database tables 
 - `express-session` issues the `medreach.sid` cookie. Sessions are stored in PostgreSQL table `user_sessions` through `connect-pg-simple`; the session store is configured not to create the table automatically.
 - Authentication middleware reads the user ID from the session and rechecks the user. Missing/disabled accounts are rejected; disabled-account sessions are destroyed.
 - `authorizeRoles` restricts routes by role (`patient`, `doctor`, or `admin`). Services/repositories additionally check that the user owns the appointment or is its assigned Doctor. Doctor identity for availability and verification actions comes from the authenticated user, not a client-selected owner ID.
-- Explicit CSRF token enforcement is attached to doctor-verification submission and Admin approve/reject mutations. Do not assume every existing mutation route uses this middleware.
+- Explicit CSRF token enforcement is attached to doctor-verification submission, Admin approve/reject, account profile updates, patient document uploads/deletes, and appointment document share/revoke mutations. Do not assume every older mutation route uses this middleware.
 - Production cookies are configured `Secure`, `HttpOnly`, and `SameSite=Lax`; Express trusts one proxy hop in production. The actual hosting proxy configuration has not been verified.
 
 ## Appointment and consultation lifecycle
@@ -43,6 +43,10 @@ Appointments reference a Patient profile and an available slot. The assigned Doc
 Patient check-in becomes available 15 minutes before the slot. The assigned Doctor can open the room five minutes before start and begin the consultation after opening it. No-show is a manual Doctor action from 15 minutes after start, with no upper time bound. Patient cancellation and rescheduling close 15 minutes after start and are disabled once a consultation begins. An active consultation may continue beyond the slot until the Doctor explicitly finishes it; finishing the consultation also completes the appointment.
 
 The video token endpoint authorizes the appointment owner or assigned Doctor before issuing a short-lived JaaS JWT. Clinical drafts are Doctor-only while active. A Patient who owns the appointment can read the finished consultation record; Admin verification routes do not provide clinical-record access.
+
+## Patient medical documents and sharing
+
+Patients can upload private PDF, JPEG, and PNG documents (`bytea` in PostgreSQL, validated by magic bytes, up to `2 MiB` per file, `10` documents and `20 MiB` per patient, `100 MiB` global quota). Documents are private by default and require explicit patient consent per appointment (`appointment_document_shares`). Assigned Doctors can list and download shared documents only while the appointment is active (`booked`); completed, cancelled, no-show, and rescheduled appointments deny doctor access, and patients can inspect or revoke shares at any time. All document endpoints emit `Cache-Control: no-store`, downloads force `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and events are logged in `document_access_events`. Malware/antivirus scanning is not configured, and MedReach cannot revoke copies already downloaded to a user's device.
 
 ## Production serving
 

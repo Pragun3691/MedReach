@@ -126,11 +126,11 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
             <>
               <NotificationEntry editorial={editorial} inverse={inverse} t={t} userId={currentUser.id} />
               {profilePath ? (
-                <NavLink aria-label={t('navigation.openProfile')} className={`hidden max-w-36 truncate text-sm font-medium transition-colors hover:underline lg:block ${inverse ? 'text-white/85 hover:text-white' : 'text-slate-700 hover:text-[#173960]'}`} to={profilePath}>
+                <NavLink aria-label={t('navigation.openProfile')} className={`hidden max-w-36 truncate text-sm font-medium transition-colors hover:underline md:block ${inverse ? 'text-white/85 hover:text-white' : 'text-slate-700 hover:text-[#173960]'}`} to={profilePath}>
                   {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
                 </NavLink>
               ) : (
-                <span className={`hidden max-w-32 truncate text-sm font-medium lg:block ${inverse ? 'text-white/70' : 'text-slate-600'}`}>
+                <span className={`hidden max-w-32 truncate text-sm font-medium md:block ${inverse ? 'text-white/70' : 'text-slate-600'}`}>
                   {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
                 </span>
               )}
@@ -144,18 +144,18 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
       </div>
 
       {status === 'authenticated' && currentUser && (
-        <nav className={`mx-auto flex max-w-7xl items-center gap-4 overflow-x-auto border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
+        <nav className={`mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
           {currentUser.role === 'patient' && <LanguageControl inverse={inverse} />}
           {currentUser.role !== 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to={appointmentPath}>{appointmentLabel}</NavLink>
           {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/availability">Availability</NavLink>}
           {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/verification">Verification</NavLink>}
           {profilePath ? (
-            <NavLink aria-label={t('navigation.openProfile')} className={`ml-auto truncate text-xs font-medium hover:underline ${inverse ? 'text-white/85' : 'text-[#0F2747]'}`} to={profilePath}>
+            <NavLink aria-label={t('navigation.openProfile')} className={`ml-auto inline-flex min-h-9 shrink-0 items-center text-xs font-medium hover:underline ${inverse ? 'text-white/85' : 'text-[#0F2747]'}`} to={profilePath}>
               {t('navigation.greeting')} {firstName(currentUser.fullName)}
             </NavLink>
           ) : (
-            <span className={`ml-auto truncate text-xs ${inverse ? 'text-white/60' : 'text-slate-500'}`}>{t('navigation.greeting')} {firstName(currentUser.fullName)}</span>
+            <span className={`ml-auto inline-flex min-h-9 shrink-0 items-center text-xs ${inverse ? 'text-white/60' : 'text-slate-500'}`}>{t('navigation.greeting')} {firstName(currentUser.fullName)}</span>
           )}
         </nav>
       )}

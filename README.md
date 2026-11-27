@@ -47,7 +47,7 @@ From the repository root:
    npm --prefix server run migrate:up
    ```
 
-   This uses the local server environment and applies pending upward migrations. The current repository contains ten migration files. Never point local setup commands at a production database.
+   This uses the local server environment and applies pending upward migrations. The current repository contains eleven migration files. Never point local setup commands at a production database.
 
 4. Optional: add fictional public discovery data to a disposable development database:
 
@@ -112,7 +112,14 @@ Database integration tests require a disposable PostgreSQL database configured f
 
 The browser frontend calls JSON endpoints on the Express API. During local development Vite proxies `/api` to Express. In production, Express serves both the API and generated `client/dist` assets (`server/src/app.js`, `server/src/middleware/frontend.js`).
 
-The API is organized around routes, controllers, services, and PostgreSQL data-access modules under `server/src/`. PostgreSQL stores accounts, profiles, verification, availability, appointments, notifications, consultation records, and sessions. Migrations under `server/migrations/` define the schema. Authentication uses a `medreach.sid` HttpOnly cookie and PostgreSQL session storage. Authorization checks roles and record ownership or assignment.
+The API is organized around routes, controllers, services, and PostgreSQL data-access modules under `server/src/`. PostgreSQL stores accounts, profiles, verification, availability, appointments, notifications, consultation records, patient medical documents (`bytea`), appointment-scoped document shares, document audit events, and sessions. Migrations under `server/migrations/` define the schema. Authentication uses a `medreach.sid` HttpOnly cookie and PostgreSQL session storage. Authorization checks roles and record ownership or assignment.
+
+### Patient medical documents & sharing limits
+
+- **Account profiles**: Patients (`/profile`) and Doctors (`/doctor/profile`) have dedicated account profile pages; verified Doctor credentials remain read-only on the profile API.
+- **File types & quotas**: Patients may upload private PDF, JPEG, or PNG files up to `2 MiB` per file (`10` files and `20 MiB` per patient; `100 MiB` global storage quota) via raw binary upload with `X-Document-Filename`.
+- **Appointment-scoped sharing**: Documents are private by default. Patients can opt in to share specific documents during booking or on active/upcoming appointments, and can revoke access at any time. Doctor access expires automatically when an appointment is completed, cancelled, marked no-show, or rescheduled.
+- **Security limitations**: Malware/antivirus scanning is **not** configured or performed on uploaded files. Downloads use `Content-Disposition: attachment` and `Cache-Control: no-store` (no inline PDF rendering), but once an authorized doctor downloads a file, MedReach cannot revoke or delete copies saved on the user's device.
 
 The main frontend routes are defined in `client/src/App.jsx`; API routers are mounted in `server/src/app.js`. Keep the production frontend page fallback in `server/src/middleware/frontend.js` aligned when routes change.
 

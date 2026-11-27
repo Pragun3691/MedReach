@@ -8,7 +8,7 @@ This route inventory is derived from `server/src/app.js`, `server/src/routes/`, 
 - **Authenticated:** a valid session for an enabled user is required; any role unless stated otherwise.
 - **Patient / Doctor / Admin:** authenticated user with the named role.
 - Role middleware is not the only access check: appointment services also require the authenticated Patient to own the appointment or the Doctor to be assigned to it. Availability and verification derive the Doctor ID from the session.
-- Doctor verification submission and Admin approve/reject require `X-CSRF-Token`, obtained from authenticated `GET /api/auth/csrf`. Other existing mutation routes do not all use this explicit CSRF middleware.
+- Doctor verification submission, Admin approve/reject, account profile updates, patient document upload/delete, and appointment document share/revoke require `X-CSRF-Token`, obtained from authenticated `GET /api/auth/csrf`. Other older mutation routes do not all use this explicit CSRF middleware.
 - Zod validation failures return HTTP 400. Unknown API routes return HTTP 404 JSON. Exact response fields are only described where directly evident from controllers; consult code for complete payloads.
 
 ## Health and discovery
@@ -91,6 +91,28 @@ Lifecycle time boundaries and transaction behavior are described in [Architectur
 |---|---|---|---|
 | GET | `/notifications` | Authenticated | `limit` defaults to 20 (range 1–50); `offset` defaults to 0. Lists only the current user's notifications. |
 | PATCH | `/notifications/:notificationId/read` | Authenticated | Marks only the current user's notification as read. |
+
+## Account profiles
+
+| Method | Path | Access | Input/behavior |
+|---|---|---|---|
+| GET | `/patients/me/profile` | Patient | Returns the authenticated Patient's own personal, health, and account metadata (`Cache-Control: no-store`). |
+| PATCH | `/patients/me/profile` | Patient + CSRF | Validates and updates allowed Patient personal/health fields. |
+| GET | `/doctors/me/profile` | Doctor | Returns the authenticated Doctor's account, safe practice fields, specializations, and read-only verification credentials (`Cache-Control: no-store`). |
+| PATCH | `/doctors/me/profile` | Doctor + CSRF | Updates `bio`, `clinicName`, `clinicCity`, `clinicDistrict`, and `defaultFee` (does not alter existing appointment `feeSnapshot` or verified credentials). |
+
+## Patient medical documents and appointment sharing
+
+| Method | Path | Access | Input/behavior |
+|---|---|---|---|
+| POST | `/documents` | Patient + CSRF | Raw binary upload (`application/pdf`, `image/jpeg`, `image/png`, or `application/octet-stream` verified by magic bytes; max `2 MiB`, `10` files / `20 MiB` per patient, `100 MiB` global; max `4` concurrent uploads). Percent-encoded filename via `X-Document-Filename`. |
+| GET | `/documents/me` | Patient | Lists the authenticated Patient's owned document metadata (`Cache-Control: no-store`). |
+| GET | `/documents/:documentId/download` | Patient | Downloads an owned document with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`. |
+| DELETE | `/documents/:documentId` | Patient + CSRF | Deletes an owned document and removes its appointment shares while preserving audit history. |
+| GET | `/appointments/:appointmentId/documents` | Patient or Doctor | Owning Patient sees shared documents (even after appointment ends); assigned Doctor sees shared metadata only while appointment is active (`booked`). |
+| POST | `/appointments/:appointmentId/documents/:documentId/share` | Patient + CSRF | Grants appointment-scoped consent for an owned document to the assigned Doctor on an eligible appointment. |
+| DELETE | `/appointments/:appointmentId/documents/:documentId/share` | Patient + CSRF | Revokes appointment-scoped access for the specified document. |
+| GET | `/appointments/:appointmentId/documents/:documentId/download` | Doctor | Downloads an explicitly shared document for an active (`booked`) assigned appointment (`Cache-Control: no-store`, `Content-Disposition: attachment`). |
 
 ## Other behavior
 
