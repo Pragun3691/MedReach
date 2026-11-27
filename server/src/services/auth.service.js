@@ -33,6 +33,9 @@ function translateRegistrationError(error) {
     if (error.constraint?.startsWith('doctor_verifications')) {
       throw new AppError(409, 'CREDENTIALS_IN_USE', 'These registration credentials cannot be submitted. Please check them or contact support.')
     }
+    if (error.constraint === 'users_mobile_number_unique_idx') {
+      throw new AppError(409, 'MOBILE_IN_USE', 'This mobile number is already associated with another account')
+    }
     throw new AppError(409, 'EMAIL_IN_USE', 'An account with this email already exists')
   }
 

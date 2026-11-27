@@ -341,3 +341,44 @@ export function getHomeDiscovery(signal) {
     doctors: doctors.items,
   }))
 }
+
+export function getVerificationStatus(signal) {
+  return requestJson('/api/auth/verification-status', { signal })
+}
+
+export function updateAccountContact(input) {
+  return csrfMutation('/api/auth/contact', input, 'PATCH')
+}
+
+export function requestEmailVerification() {
+  return csrfMutation('/api/auth/verify-email/request', {})
+}
+
+export function confirmEmailVerification(token) {
+  return requestJson('/api/auth/verify-email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}
+
+export function requestMobileOtp(mobileNumber) {
+  return csrfMutation('/api/auth/verify-mobile/request', mobileNumber ? { mobileNumber } : {})
+}
+
+export function confirmMobileOtp(otp) {
+  return csrfMutation('/api/auth/verify-mobile/confirm', { otp })
+}
+
+export function requestPasswordReset(email) {
+  return requestJson('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function resetPassword({ token, password }) {
+  return requestJson('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  })
+}

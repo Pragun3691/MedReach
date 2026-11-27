@@ -23,10 +23,10 @@ export function createAuthRepository(databaseProvider = getPool) {
     async createPatient(input) {
       return withTransaction(databaseProvider, async client => {
         const userResult = await client.query(
-          `INSERT INTO users (full_name, email, password_hash, role)
-           VALUES ($1, $2, $3, 'patient')
+          `INSERT INTO users (full_name, email, password_hash, role, mobile_number)
+           VALUES ($1, $2, $3, 'patient', $4)
            RETURNING ${safeUserColumns}`,
-          [input.fullName, input.email, input.passwordHash],
+          [input.fullName, input.email, input.passwordHash, input.mobileNumber ?? null],
         )
         const user = userResult.rows[0]
 
@@ -61,10 +61,10 @@ export function createAuthRepository(databaseProvider = getPool) {
         }
 
         const userResult = await client.query(
-          `INSERT INTO users (full_name, email, password_hash, role)
-           VALUES ($1, $2, $3, 'doctor')
+          `INSERT INTO users (full_name, email, password_hash, role, mobile_number)
+           VALUES ($1, $2, $3, 'doctor', $4)
            RETURNING ${safeUserColumns}`,
-          [input.fullName, input.email, input.passwordHash],
+          [input.fullName, input.email, input.passwordHash, input.mobileNumber ?? null],
         )
         const user = userResult.rows[0]
 

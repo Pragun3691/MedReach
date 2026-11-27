@@ -1,12 +1,19 @@
+import { accountVerificationService } from '../services/account-verification.service.js'
 import { destroySession, regenerateSession, saveSession } from '../session/session-lifecycle.js'
 import { sessionCookieName, sessionCookieOptions } from '../session/session.js'
 import {
   doctorRegistrationSchema,
+  forgotPasswordSchema,
   loginSchema,
   patientRegistrationSchema,
+  resetPasswordSchema,
+  updateContactSchema,
+  verifyEmailConfirmSchema,
+  verifyMobileConfirmSchema,
+  verifyMobileRequestSchema,
 } from '../validation/auth.schemas.js'
 
-export function createAuthController(service) {
+export function createAuthController(service, verification = accountVerificationService) {
   return {
     async registerPatient(request, response) {
       const input = patientRegistrationSchema.parse(request.body)
@@ -47,6 +54,52 @@ export function createAuthController(service) {
 
     async me(request, response) {
       response.status(200).json({ user: request.authUser })
+    },
+
+    async verificationStatus(request, response) {
+      const status = await verification.getStatus(request.authUser.id)
+      response.set('Cache-Control', 'no-store').status(200).json(status)
+    },
+
+    async updateContact(request, response) {
+      const input = updateContactSchema.parse(request.body)
+      const status = await verification.updateContact(request.authUser.id, input)
+      response.set('Cache-Control', 'no-store').status(200).json(status)
+    },
+
+    async requestEmailVerification(request, response) {
+      const result = await verification.requestEmailVerification(request.authUser.id)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async confirmEmailVerification(request, response) {
+      const { token } = verifyEmailConfirmSchema.parse(request.body)
+      const result = await verification.confirmEmailVerification(token)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async requestMobileOtp(request, response) {
+      const input = verifyMobileRequestSchema.parse(request.body ?? {})
+      const result = await verification.requestMobileOtp(request.authUser.id, input)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async confirmMobileOtp(request, response) {
+      const { otp } = verifyMobileConfirmSchema.parse(request.body)
+      const result = await verification.confirmMobileOtp(request.authUser.id, otp)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async forgotPassword(request, response) {
+      const { email } = forgotPasswordSchema.parse(request.body)
+      const result = await verification.requestPasswordReset(email)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async resetPassword(request, response) {
+      const input = resetPasswordSchema.parse(request.body)
+      const result = await verification.resetPassword(input)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
     },
   }
 }

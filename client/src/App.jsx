@@ -14,7 +14,10 @@ import { useLanguage } from './hooks/useLanguage.js'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
 import { DoctorAccountProfilePage } from './pages/DoctorAccountProfilePage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx'
 import { PatientProfilePage } from './pages/PatientProfilePage.jsx'
+import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx'
+import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -43,6 +46,9 @@ function App() {
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
       <Route path="/doctor/verification" element={<ProtectedRoute allowedRoles={['doctor']}><DoctorVerificationPage /></ProtectedRoute>} />
       <Route

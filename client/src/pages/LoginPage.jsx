@@ -185,6 +185,11 @@ export function LoginPage() {
               visible={passwordVisible}
               toggleLabels={{ show: t('auth.show'), hide: t('auth.hide') }}
             />
+            <div className="flex justify-end">
+              <Link className="text-xs font-semibold text-[#2C7A68] hover:underline" to="/forgot-password">
+                {t('recovery.forgotPasswordLink')}
+              </Link>
+            </div>
             <button
               className="auth-submit"
               disabled={submitting}
@@ -196,10 +201,10 @@ export function LoginPage() {
 
           <div
             className="mt-5 rounded-xl border border-dashed border-[#D9D1C5] bg-[#F8F6F1] px-4 py-3 text-xs leading-relaxed text-[#43545F]"
-            data-integration="google-signin forgot-password"
+            data-integration="google-signin"
           >
-            <p className="font-semibold text-[#0F2747]">{t('authFlow.reservedOptionsTitle')}</p>
-            <p className="mt-1">{t('authFlow.reservedOptionsCopy')}</p>
+            <p className="font-semibold text-[#0F2747]">{t('recovery.googleNoticeTitle')}</p>
+            <p className="mt-1">{t('recovery.googleNoticeCopy')}</p>
           </div>
 
           <p className="auth-switch">

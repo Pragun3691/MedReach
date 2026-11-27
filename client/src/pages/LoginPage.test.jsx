@@ -65,7 +65,8 @@ describe('LoginPage role tabs and onboarding integration', () => {
     expect(host.textContent).toContain('Doctor sign in')
     expect(host.querySelector('a[href="/register?role=doctor&returnTo=%2Fappointments%2F5"]')).not.toBeNull()
 
-    const reserved = host.querySelector('[data-integration="google-signin forgot-password"]')
+    expect(host.querySelector('a[href="/forgot-password"]')).not.toBeNull()
+    const reserved = host.querySelector('[data-integration="google-signin"]')
     expect(reserved).not.toBeNull()
     expect(reserved.querySelectorAll('button, a')).toHaveLength(0)
     expect(host.textContent).toContain('administrators also sign in here')
