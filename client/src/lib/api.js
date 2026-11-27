@@ -382,3 +382,22 @@ export function resetPassword({ token, password }) {
     body: JSON.stringify({ token, password }),
   })
 }
+
+export function getGoogleAuthConfig(signal) {
+  return requestJson('/api/auth/google/config', { signal })
+}
+
+export function signInWithGoogle(credential) {
+  return requestJson('/api/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ credential }),
+  })
+}
+
+export function linkGoogleAccount({ credential, currentPassword }) {
+  return csrfMutation('/api/auth/google/link', { credential, currentPassword })
+}
+
+export function completeGoogleOnboarding(input) {
+  return csrfMutation('/api/auth/google/complete-onboarding', input)
+}

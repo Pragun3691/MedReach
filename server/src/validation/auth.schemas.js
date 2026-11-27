@@ -93,3 +93,23 @@ export const resetPasswordSchema = z.object({
   token: z.string().trim().regex(/^[a-f0-9]{64}$/, 'Reset token is invalid'),
   password: passwordSchema,
 }).strict()
+
+export const googleSignInSchema = z.object({
+  credential: z.string().trim().min(1).max(8192),
+}).strict()
+
+export const googleLinkSchema = z.object({
+  credential: z.string().trim().min(1).max(8192),
+  currentPassword: loginPasswordSchema,
+}).strict()
+
+export const googleOnboardingSchema = z.object({
+  fullName: fullNameSchema,
+  mobileNumber: mobileNumberSchema,
+  dateOfBirth: calendarDateSchema
+    .refine(value => value >= '1900-01-01', 'Date of birth must be on or after 1900-01-01')
+    .refine(value => value <= currentDate(), 'Date of birth cannot be in the future'),
+  gender: z.enum(['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']),
+  city: z.string().trim().min(1).max(100),
+  district: z.string().trim().min(1).max(100),
+}).strict()

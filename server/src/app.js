@@ -18,6 +18,7 @@ import { createDoctorProfileRouter, createPatientProfileRouter } from './routes/
 import { createSessionMiddleware } from './session/session.js'
 import { accountVerificationService } from './services/account-verification.service.js'
 import { authService } from './services/auth.service.js'
+import { googleAuthService } from './services/google-auth.service.js'
 import { availabilityService } from './services/availability.service.js'
 import { appointmentService } from './services/appointment.service.js'
 import { documentService } from './services/document.service.js'
@@ -31,6 +32,7 @@ import { verificationService } from './services/verification.service.js'
 export function createApp({
   auth = authService,
   accountVerification = accountVerificationService,
+  googleAuth = googleAuthService,
   availability = availabilityService,
   appointments = appointmentService,
   documents = documentService,
@@ -55,7 +57,7 @@ export function createApp({
   app.use(express.json({ limit: '1mb' }))
 
   app.use('/api/health', healthRouter)
-  app.use('/api/auth', createAuthRouter(auth, authenticate, accountVerification, { rateLimits: authRateLimits }))
+  app.use('/api/auth', createAuthRouter(auth, authenticate, accountVerification, { rateLimits: authRateLimits, googleAuth }))
   app.use('/api/appointments', createAppointmentDocumentRouter(documents, authenticate))
   app.use('/api/appointments', createAppointmentRouter(appointments, authenticate))
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))

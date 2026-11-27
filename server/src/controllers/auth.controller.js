@@ -1,9 +1,14 @@
+import { randomBytes } from 'node:crypto'
 import { accountVerificationService } from '../services/account-verification.service.js'
+import { googleAuthService } from '../services/google-auth.service.js'
 import { destroySession, regenerateSession, saveSession } from '../session/session-lifecycle.js'
 import { sessionCookieName, sessionCookieOptions } from '../session/session.js'
 import {
   doctorRegistrationSchema,
   forgotPasswordSchema,
+  googleLinkSchema,
+  googleOnboardingSchema,
+  googleSignInSchema,
   loginSchema,
   patientRegistrationSchema,
   resetPasswordSchema,
@@ -13,7 +18,11 @@ import {
   verifyMobileRequestSchema,
 } from '../validation/auth.schemas.js'
 
-export function createAuthController(service, verification = accountVerificationService) {
+export function createAuthController(
+  service,
+  verification = accountVerificationService,
+  googleAuth = googleAuthService,
+) {
   return {
     async registerPatient(request, response) {
       const input = patientRegistrationSchema.parse(request.body)
@@ -99,6 +108,55 @@ export function createAuthController(service, verification = accountVerification
     async resetPassword(request, response) {
       const input = resetPasswordSchema.parse(request.body)
       const result = await verification.resetPassword(input)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async googleConfig(request, response) {
+      const config = googleAuth.getClientConfig()
+      if (!config.enabled) {
+        response.set('Cache-Control', 'no-store').status(200).json({ enabled: false, clientId: null })
+        return
+      }
+      const nonce = randomBytes(16).toString('hex')
+      request.session.googleAuthNonce = nonce
+      await saveSession(request)
+      response.set('Cache-Control', 'no-store').status(200).json({ ...config, nonce })
+    },
+
+    async googleSignIn(request, response) {
+      const { credential } = googleSignInSchema.parse(request.body)
+      const expectedNonce = request.session?.googleAuthNonce
+      if (request.session) {
+        delete request.session.googleAuthNonce
+      }
+
+      const result = await googleAuth.signInWithGoogle({ credential, expectedNonce })
+
+      await regenerateSession(request)
+      request.session.userId = result.user.id
+      await saveSession(request)
+
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async googleLink(request, response) {
+      const { credential, currentPassword } = googleLinkSchema.parse(request.body)
+      const expectedNonce = request.session?.googleAuthNonce
+      if (request.session) {
+        delete request.session.googleAuthNonce
+      }
+      const result = await googleAuth.linkExistingPatient({
+        userId: request.authUser.id,
+        credential,
+        currentPassword,
+        expectedNonce,
+      })
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async completeGoogleOnboarding(request, response) {
+      const input = googleOnboardingSchema.parse(request.body)
+      const result = await googleAuth.completeOnboarding(request.authUser.id, input)
       response.set('Cache-Control', 'no-store').status(200).json(result)
     },
   }

@@ -14,7 +14,14 @@ vi.mock('../components/PublicFooter.jsx', () => ({ PublicFooter: () => null }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const loginMock = vi.fn()
+const getGoogleAuthConfigMock = vi.fn()
+const signInWithGoogleMock = vi.fn()
 const roots = []
+
+vi.mock('../lib/api.js', () => ({
+  getGoogleAuthConfig: (...args) => getGoogleAuthConfigMock(...args),
+  signInWithGoogle: (...args) => signInWithGoogleMock(...args),
+}))
 
 async function renderLogin(initialEntry = '/login') {
   const host = document.createElement('div')
@@ -41,6 +48,7 @@ async function renderLogin(initialEntry = '/login') {
 beforeEach(() => {
   vi.resetAllMocks()
   window.localStorage.clear()
+  getGoogleAuthConfigMock.mockResolvedValue({ enabled: false, clientId: null })
 })
 
 afterEach(async () => {
@@ -95,5 +103,21 @@ describe('LoginPage role tabs and onboarding integration', () => {
     })
     expect(loginMock).toHaveBeenCalledWith({ email: 'asha@example.test', password: 'secure-password-123' })
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
+  it('shows Google sign-in container only on Patient tab when Google auth is enabled', async () => {
+    getGoogleAuthConfigMock.mockResolvedValueOnce({
+      enabled: true,
+      clientId: 'test-google-client-id',
+      nonce: 'nonce-123',
+    })
+
+    const host = await renderLogin()
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
+
+    const doctorTab = document.getElementById('login-tab-doctor')
+    await act(async () => doctorTab.click())
+    expect(host.querySelector('[data-testid="google-signin-container"]')).toBeNull()
   })
 })

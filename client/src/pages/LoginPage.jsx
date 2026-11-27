@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { FormField, inputClassName, PasswordField } from '../components/FormField.jsx'
 import { useAuth } from '../hooks/useAuth.js'
+import { getGoogleAuthConfig, signInWithGoogle } from '../lib/api.js'
 import { safeInternalReturnTo } from '../lib/navigation.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 
@@ -17,9 +18,10 @@ function validate(values, t) {
 
 export function LoginPage() {
   const { t } = useLanguage()
-  const { status, login } = useAuth()
+  const { status, login, refresh } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
+  const googleButtonRef = useRef(null)
   const params = new URLSearchParams(location.search)
   const returnTo = safeInternalReturnTo(params.get('returnTo'))
   const registered = params.get('registered')
@@ -30,10 +32,81 @@ export function LoginPage() {
   const [apiError, setApiError] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: null, nonce: null })
 
   useEffect(() => {
     if (status === 'authenticated') navigate(returnTo, { replace: true })
   }, [navigate, returnTo, status])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getGoogleAuthConfig(controller.signal)
+      .then(config => {
+        if (config?.enabled && config?.clientId) {
+          setGoogleConfig(config)
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (portal !== 'patient' || !googleConfig.enabled || !googleConfig.clientId || !googleButtonRef.current) {
+      return undefined
+    }
+
+    let cancelled = false
+
+    async function handleCredentialResponse(response) {
+      if (cancelled || !response?.credential) return
+      setSubmitting(true)
+      setApiError('')
+      try {
+        const result = await signInWithGoogle(response.credential)
+        await refresh?.()
+        if (result.status === 'ONBOARDING_REQUIRED') {
+          navigate('/profile', { replace: true })
+        } else {
+          navigate(returnTo, { replace: true })
+        }
+      } catch (error) {
+        setApiError(error.message || t('auth.signInError'))
+      } finally {
+        if (!cancelled) setSubmitting(false)
+      }
+    }
+
+    function renderGoogleButton() {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return
+      window.google.accounts.id.initialize({
+        client_id: googleConfig.clientId,
+        nonce: googleConfig.nonce ?? undefined,
+        callback: handleCredentialResponse,
+      })
+      googleButtonRef.current.replaceChildren()
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+      })
+    }
+
+    if (window.google?.accounts?.id) {
+      renderGoogleButton()
+      return () => { cancelled = true }
+    }
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.onload = renderGoogleButton
+    document.head.append(script)
+
+    return () => {
+      cancelled = true
+    }
+  }, [googleConfig.clientId, googleConfig.enabled, googleConfig.nonce, navigate, portal, refresh, returnTo, t])
 
   function switchPortal(nextPortal) {
     setPortal(nextPortal)
@@ -199,13 +272,17 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div
-            className="mt-5 rounded-xl border border-dashed border-[#D9D1C5] bg-[#F8F6F1] px-4 py-3 text-xs leading-relaxed text-[#43545F]"
-            data-integration="google-signin"
-          >
-            <p className="font-semibold text-[#0F2747]">{t('recovery.googleNoticeTitle')}</p>
-            <p className="mt-1">{t('recovery.googleNoticeCopy')}</p>
-          </div>
+          {portal === 'patient' && googleConfig.enabled ? (
+            <div className="mt-5 flex justify-center" data-testid="google-signin-container" ref={googleButtonRef} />
+          ) : (
+            <div
+              className="mt-5 rounded-xl border border-dashed border-[#D9D1C5] bg-[#F8F6F1] px-4 py-3 text-xs leading-relaxed text-[#43545F]"
+              data-integration="google-signin"
+            >
+              <p className="font-semibold text-[#0F2747]">{t('recovery.googleNoticeTitle')}</p>
+              <p className="mt-1">{t('recovery.googleNoticeCopy')}</p>
+            </div>
+          )}
 
           <p className="auth-switch">
             {t('auth.newUser')}{' '}

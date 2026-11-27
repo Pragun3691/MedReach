@@ -1,8 +1,10 @@
 import { Router } from 'express'
 import { createAuthController } from '../controllers/auth.controller.js'
+import { authorizeRoles } from '../middleware/authorize-roles.js'
 import { issueCsrfToken, requireCsrf } from '../middleware/csrf.js'
 import { createRateLimiter } from '../middleware/rate-limit.js'
 import { accountVerificationService } from '../services/account-verification.service.js'
+import { googleAuthService } from '../services/google-auth.service.js'
 
 function privateResponses(_request, response, next) {
   response.set('Cache-Control', 'no-store')
@@ -13,10 +15,10 @@ export function createAuthRouter(
   service,
   authenticate,
   verification = accountVerificationService,
-  { rateLimits = {} } = {},
+  { rateLimits = {}, googleAuth = googleAuthService } = {},
 ) {
   const router = Router()
-  const controller = createAuthController(service, verification)
+  const controller = createAuthController(service, verification, googleAuth)
 
   const loginLimiter = createRateLimiter({
     windowMs: 60_000,
@@ -61,6 +63,11 @@ export function createAuthRouter(
   router.post('/verify-mobile/confirm', privateResponses, authenticate, requireCsrf, verificationConfirmLimiter, controller.confirmMobileOtp)
   router.post('/forgot-password', privateResponses, recoveryLimiter, controller.forgotPassword)
   router.post('/reset-password', privateResponses, recoveryLimiter, controller.resetPassword)
+
+  router.get('/google/config', privateResponses, controller.googleConfig)
+  router.post('/google', privateResponses, loginLimiter, controller.googleSignIn)
+  router.post('/google/link', privateResponses, authenticate, authorizeRoles('patient'), requireCsrf, controller.googleLink)
+  router.post('/google/complete-onboarding', privateResponses, authenticate, authorizeRoles('patient'), requireCsrf, controller.completeGoogleOnboarding)
 
   return router
 }

@@ -12,6 +12,7 @@ const envSchema = z.object({
   JAAS_API_KEY_ID: z.string().optional(),
   JAAS_PRIVATE_KEY_BASE64: z.string().optional(),
   JAAS_TOKEN_TTL_SECONDS: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
 })
 
 export function parseEnvironment(values) {
