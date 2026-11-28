@@ -13,6 +13,7 @@ import { LoginPage } from './pages/LoginPage.jsx'
 import { NotificationsPage } from './pages/NotificationsPage.jsx'
 import { RegisterPage } from './pages/RegisterPage.jsx'
 import { useLanguage } from './hooks/useLanguage.js'
+import { AdminArticlesPage } from './pages/AdminArticlesPage.jsx'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 
@@ -44,6 +45,7 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
+      <Route path="/admin/articles" element={<ProtectedRoute allowedRoles={['admin']}><AdminArticlesPage /></ProtectedRoute>} />
       <Route path="/doctor/verification" element={<ProtectedRoute allowedRoles={['doctor']}><DoctorVerificationPage /></ProtectedRoute>} />
       <Route
         path="/appointments"

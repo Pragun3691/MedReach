@@ -48,6 +48,7 @@ describe('production frontend serving', () => {
     '/appointments', '/appointments/1', '/doctor/appointments', '/doctor/availability',
     '/doctor/articles', '/doctor/articles/', '/doctor/articles/new', '/doctor/articles/42', '/doctor/articles/42/',
     '/notifications', '/doctors/', '/doctor/verification', '/admin/doctor-verifications',
+    '/admin/articles', '/admin/articles/',
     '/doctor/verification/', '/admin/doctor-verifications/',
     '/doctor/verification?returnTo=availability', '/admin/doctor-verifications?status=pending',
   ])('serves the React shell for HTML navigation to %s', async pathname => {
