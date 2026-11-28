@@ -127,9 +127,33 @@ Business issues use HTTP 200 with `canPlaceOrder:false`: item codes are `MEDICIN
 
 Both reads use a repeatable-read, read-only transaction without row locks. Preview is advisory: it creates no orders, allocations, reservations or notifications and changes no stock or entitlement. Future order placement must revalidate products, stock, current prices, eligibility and monetary limits within its own transaction.
 
-### Proposed M3.2 locking strategy (not implemented)
+### Order placement (M3.2)
 
-Serialize checkout and both Patient/Admin cancellation paths on the owning patient row first. For an existing order, lock the order next; obtain its patient ID using a nonlocking lookup, then recheck after acquiring locks. Lock all affected medicines in numeric ID order, then completed prescription rows in FIFO completion-time/ID order, then allocation rows in ID order. Every allocation creation/release path must use this hierarchy and the patient lock; never acquire patient/order locks after medicine locks. Recheck idempotency under the patient lock. Advance medicine `updated_at` monotonically on every stock mutation using the existing `GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')` rule.
+`POST /api/marketplace/orders` requires an enabled authenticated Patient, the current session CSRF token, and strict JSON:
+
+```json
+{"idempotencyKey":"unique-checkout-request-uuid","expectedTotalAmount":"12.50","items":[{"medicineId":"12","quantity":5,"expectedUnitPrice":"2.50"}]}
+```
+
+Copy preview's `total` to `expectedTotalAmount` and each `unitPrice` to `expectedUnitPrice`. The server independently checks both against locked catalog prices. Keys are mandatory 16–100 character strings with no surrounding whitespace. Cart limits and ID validation match preview. Monetary strings are normalized to two decimal places before hashing; unknown fields, duplicate medicines and client-selected patient IDs are rejected.
+
+A new order returns HTTP 201; same-patient same-key same-payload replay returns HTTP 200. Both responses have `{ "order": { "id": "...", "status": "placed", "totalAmount": "12.50", "createdAt": "...", "items": [...] }, "idempotentReplay": false }` (true on replay). Items expose string IDs, quantity and historical name/Hindi name, manufacturer, strength, dosage form, selling unit, classification, unit price and line total. Clinical notes, prescription IDs, allocations, patient identity and payload hashes are excluded.
+
+The canonical SHA-256 payload sorts medicines numerically and normalizes prices/total. The key is scoped to the patient and excluded from the hash. Replay is checked before product, price, stock or prescription revalidation, so subsequent changes do not break a matching retry. Reusing a key with different contents returns HTTP 409 `IDEMPOTENCY_KEY_CONFLICT`.
+
+Other order conflicts use HTTP 409: `MEDICINE_UNAVAILABLE`, `INSUFFICIENT_STOCK`, `PRESCRIPTION_ELIGIBILITY_INSUFFICIENT`, `CHECKOUT_PRICE_CHANGED`, `MONETARY_OVERFLOW`. Validation uses HTTP 400 `VALIDATION_ERROR`; session, role and CSRF failures retain 401/403 contracts. Every response uses `Cache-Control: no-store`.
+
+Placement runs in one READ COMMITTED transaction on one client. It locks the enabled user/patient profile first, checks replay, locks all medicines in numeric ID order, then eligible completed prescription rows in numeric prescription ID order. It refreshes entitlement after locks, using a PostgreSQL timestamp taken after lock waits. Only the locked prescription set is used; a consultation completing concurrently can contribute on a subsequent request. FIFO business allocation uses completion time then prescription ID, independently of lock acquisition order. OTC items produce no allocations. All validation precedes writes; order, snapshots, allocations and monotonic inventory deduction then commit together. Any error rolls back the entire transaction and releases its client.
+
+### Lock hierarchy and future cancellation requirements
+
+Implemented checkout order is user/patient profile → sorted medicines → sorted prescription IDs. Same-patient checkout serializes before idempotency lookup; different patients serialize on shared medicine rows. Admin catalog updates take medicine locks and preserve optimistic timestamp checks. Clinical Save retains appointment/slot/block → consultation → sorted medicines; Finish takes clinical locks only. Checkout does not acquire clinical workspace locks after medicine locks. Completed prescription content is immutable.
+
+Future Patient/Admin cancellation must take the same owning-patient lock first, followed by the existing order, medicines in numeric order, prescription IDs in numeric order and allocation IDs in numeric order. It must recheck ownership/status after locking and advance stock timestamps monotonically. This remains a proposal until cancellation is implemented and tested; the tests present here do not establish deadlock freedom across future paths.
+
+### Earlier design context
+
+The original preview design proposed FIFO prescription locking. M3.2 instead uses numeric prescription ID locking and applies FIFO separately after locks, keeping lock acquisition deterministic. Every future allocation creation/release path must preserve the shared patient lock and medicine-first hierarchy. All inventory changes use `GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')`.
 
 Clinical Save retains appointment/slot/block → consultation → sorted medicine locks; Finish takes clinical locks only. Checkout should read only immutable completed prescription content and must not acquire clinical appointment/consultation locks after medicine locks. Admin catalog updates take medicine locks only and refresh references after waiting. This proposal needs transaction-level tests for checkout/cancellation, duplicate requests, allocation release and lock waits before acceptance; it is not a claim of deadlock freedom.
 
