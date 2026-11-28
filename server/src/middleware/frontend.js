@@ -7,7 +7,7 @@ const frontendDirectory = fileURLToPath(new URL('../../../client/dist/', import.
 const pageRoutes = [
   /^\/$/,
   /^\/(?:doctors|health-hub|login|register|appointments|notifications)\/?$/i,
-  /^\/(?:doctors|appointments)\/[^/.\\]+\/?$/i,
+  /^\/(?:doctors|health-hub|appointments)\/[^/.\\]+\/?$/i,
   /^\/doctor\/(?:appointments|availability|verification)\/?$/i,
   /^\/doctor\/articles(?:\/new|\/[^/.\\]+)?\/?$/i,
   /^\/admin\/(?:doctor-verifications|articles)\/?$/i,

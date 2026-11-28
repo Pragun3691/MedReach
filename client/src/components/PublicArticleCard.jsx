@@ -1,70 +1,19 @@
-const CATEGORY_VISUALS = {
-  'general-health': {
-    bgClass: 'bg-[#e6efe9]',
-    accentClass: 'text-[#1c5c4e]',
-  },
-  'nutrition-fitness': {
-    bgClass: 'bg-[#efe9dd]',
-    accentClass: 'text-[#6c4f1d]',
-  },
-  diabetes: {
-    bgClass: 'bg-[#e8edf5]',
-    accentClass: 'text-[#173960]',
-  },
-  'heart-health': {
-    bgClass: 'bg-[#f4e7e7]',
-    accentClass: 'text-[#7c2d2d]',
-  },
-  'mental-health': {
-    bgClass: 'bg-[#ebe8f3]',
-    accentClass: 'text-[#43336e]',
-  },
-  'womens-health': {
-    bgClass: 'bg-[#f3e9ef]',
-    accentClass: 'text-[#6b2d52]',
-  },
-  'child-health': {
-    bgClass: 'bg-[#e5f0f3]',
-    accentClass: 'text-[#1d5466]',
-  },
-  'skin-hair': {
-    bgClass: 'bg-[#f2ece4]',
-    accentClass: 'text-[#5e462d]',
-  },
-  'preventive-care': {
-    bgClass: 'bg-[#e7f0ea]',
-    accentClass: 'text-[#21593f]',
-  },
-  other: {
-    bgClass: 'bg-[#eceae4]',
-    accentClass: 'text-[#3f4a56]',
-  },
-}
+import { Link } from 'react-router-dom'
+import { formatArticleIstDate, getCategoryVisual } from '../lib/articlePresentation.js'
 
-function formatPublishedDate(value, interfaceLanguage) {
-  if (!value) return null
-  const locale = interfaceLanguage === 'hi' ? 'hi-IN' : 'en-IN'
-  return new Date(value).toLocaleDateString(locale, {
-    timeZone: 'Asia/Kolkata',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
-}
-
-export function PublicArticleCard({ article, interfaceLanguage, t }) {
-  const categorySlug = article.category?.slug ?? 'other'
-  const visual = CATEGORY_VISUALS[categorySlug] ?? CATEGORY_VISUALS.other
+export function PublicArticleCard({ article, interfaceLanguage, returnTo = '/health-hub', t }) {
+  const visual = getCategoryVisual(article.category?.slug)
   const categoryLabel = article.category
     ? (interfaceLanguage === 'hi' ? article.category.nameHi : article.category.nameEn)
     : t('healthHub.uncategorized')
   const articleLanguageLabel = article.language === 'hi'
     ? t('healthHub.articleLanguageHi')
     : t('healthHub.articleLanguageEn')
-  const publishedDate = formatPublishedDate(article.publishedAt, interfaceLanguage)
+  const publishedDate = formatArticleIstDate(article.publishedAt, interfaceLanguage)
   const authorName = article.author?.fullName || t('healthHub.verifiedDoctor')
   const qualification = article.author?.qualification?.trim() || ''
   const contentLang = article.language === 'hi' ? 'hi' : 'en'
+  const detailPath = `/health-hub/${article.id}`
 
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#d9d1c5] bg-white shadow-xs transition-shadow hover:shadow-md">
@@ -98,7 +47,13 @@ export function PublicArticleCard({ article, interfaceLanguage, t }) {
         </div>
 
         <h2 className="mt-3 break-words text-lg font-semibold leading-snug tracking-tight text-[#0f2747]" lang={contentLang}>
-          {article.title}
+          <Link
+            className="hover:text-[#2c7a68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68]"
+            state={{ returnTo }}
+            to={detailPath}
+          >
+            {article.title}
+          </Link>
         </h2>
 
         {article.summary && (
@@ -107,16 +62,26 @@ export function PublicArticleCard({ article, interfaceLanguage, t }) {
           </p>
         )}
 
-        <div className="mt-5 border-t border-slate-200/80 pt-3.5 text-xs text-slate-600">
-          <p className="break-words font-semibold text-slate-900">
-            {authorName}
-            {qualification ? ` · ${qualification}` : ''}
-          </p>
-          {publishedDate && (
-            <p className="mt-1 text-slate-500">
-              {t('healthHub.publishedOn', { date: publishedDate })}
+        <div className="mt-5 flex items-end justify-between gap-3 border-t border-slate-200/80 pt-3.5 text-xs text-slate-600">
+          <div className="min-w-0">
+            <p className="break-words font-semibold text-slate-900">
+              {authorName}
+              {qualification ? ` · ${qualification}` : ''}
             </p>
-          )}
+            {publishedDate && (
+              <p className="mt-1 text-slate-500">
+                {t('healthHub.publishedOn', { date: publishedDate })}
+              </p>
+            )}
+          </div>
+          <Link
+            aria-label={`${t('healthHub.readArticle')}: ${article.title}`}
+            className="shrink-0 font-semibold text-[#0f2747] hover:text-[#2c7a68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68]"
+            state={{ returnTo }}
+            to={detailPath}
+          >
+            {t('healthHub.readArticle')} <span aria-hidden="true">→</span>
+          </Link>
         </div>
       </div>
     </article>

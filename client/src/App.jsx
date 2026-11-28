@@ -18,6 +18,9 @@ import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 const HealthHubPage = lazy(() =>
   import('./pages/HealthHubPage.jsx').then(module => ({ default: module.HealthHubPage })),
 )
+const PublicArticleDetailPage = lazy(() =>
+  import('./pages/PublicArticleDetailPage.jsx').then(module => ({ default: module.PublicArticleDetailPage })),
+)
 const DoctorArticlesPage = lazy(() =>
   import('./pages/DoctorArticlesPage.jsx').then(module => ({ default: module.DoctorArticlesPage })),
 )
@@ -73,6 +76,7 @@ function App() {
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
       <Route path="/health-hub" element={<Suspense fallback={<RouteLoadingFallback />}><HealthHubPage /></Suspense>} />
+      <Route path="/health-hub/:id" element={<Suspense fallback={<RouteLoadingFallback />}><PublicArticleDetailPage /></Suspense>} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />

@@ -461,6 +461,7 @@ export function HealthHubPage() {
                       article={article}
                       interfaceLanguage={interfaceLanguage}
                       key={article.id}
+                      returnTo={`/health-hub${location.search}`}
                       t={t}
                     />
                   ))}
