@@ -220,6 +220,35 @@ export function bookAppointment(slotId) {
   })
 }
 
+export function getPaymentConfig(signal) {
+  return requestJson('/api/payments/config', { signal })
+}
+
+export function createPaymentOrder(slotId, idempotencyKey) {
+  return requestJson('/api/payments/orders', {
+    method: 'POST',
+    body: JSON.stringify({ slotId, ...(idempotencyKey ? { idempotencyKey } : {}) }),
+  })
+}
+
+export function verifyPayment(payload) {
+  return requestJson('/api/payments/verify', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function cancelCheckoutPayment(paymentId) {
+  return requestJson(`/api/payments/${paymentId}/cancel-checkout`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export function listMyPayments(signal) {
+  return requestJson('/api/payments/me', { signal })
+}
+
 export function listPatientAppointments(signal) {
   return requestJson('/api/appointments/me', { signal })
 }

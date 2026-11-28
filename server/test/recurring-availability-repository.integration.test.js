@@ -12,6 +12,7 @@ import { up as upSearchAliases } from '../migrations/1790000000000_add_search_al
 import { up as upRecurringAvailability } from '../migrations/1790100000000_add-recurring-availability-rules.js'
 import { up as upAvailabilityExceptions } from '../migrations/1790200000000_add-availability-exceptions.js'
 import { up as upAvailabilityExceptionGroups } from '../migrations/1790300000000_add-availability-exception-groups.js'
+import { up as upBookingPayments } from '../migrations/1792100000000_add-booking-payments.js'
 import {
   AvailabilityDataError,
   createAvailabilityRepository,
@@ -280,6 +281,7 @@ describeWithPostgres('recurring availability repository', () => {
         upRecurringAvailability,
         upAvailabilityExceptions,
         upAvailabilityExceptionGroups,
+        upBookingPayments,
       ]) {
         await client.query(migrationSql(migration))
       }

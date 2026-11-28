@@ -5,10 +5,15 @@ import { useModalDialog } from '../hooks/useModalDialog.js'
 import { formatAppointmentDate, formatAppointmentTime, formatFee } from '../lib/appointment-format.js'
 import {
   bookAppointment,
+  cancelCheckoutPayment,
+  createPaymentOrder,
+  getPaymentConfig,
   listMyDocuments,
   rescheduleAppointment,
   shareAppointmentDocument,
+  verifyPayment,
 } from '../lib/api.js'
+import { loadRazorpayCheckout } from '../lib/razorpay.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { specializationDisplayName } from '../i18n/messages.js'
 
@@ -41,6 +46,9 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const [selectedDocIds, setSelectedDocIds] = useState([])
   const [confirmedAppointmentId, setConfirmedAppointmentId] = useState(null)
   const [failedShares, setFailedShares] = useState([])
+  const [paymentConfigState, setPaymentConfigState] = useState({ key: null, enabled: false, mode: 'test', keyId: null })
+  const [paymentStage, setPaymentStage] = useState('idle') // idle | creating | checkout | verifying
+  const idempotencyKeyRef = useRef('')
 
   const returnTo = useMemo(() => {
     const params = new URLSearchParams({ date: slot.date, slot: String(slot.id) })
@@ -51,7 +59,37 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const registerUrl = `/register?${new URLSearchParams({ role: 'patient', returnTo }).toString()}`
   const patientCanConfirm = status === 'authenticated' && currentUser?.role === 'patient'
   const restrictedRole = status === 'authenticated' && currentUser?.role !== 'patient'
+  const isPaidBooking = !rescheduleFrom && Number(slot.fee) > 0
   const docsKey = patientCanConfirm ? `patient:${currentUser.id}` : null
+  const paymentConfigKey = patientCanConfirm && isPaidBooking ? `paycfg:${currentUser.id}:${slot.id}` : null
+
+  useEffect(() => {
+    if (!paymentConfigKey || typeof getPaymentConfig !== 'function') return undefined
+    const controller = new AbortController()
+    const currentKey = paymentConfigKey
+    getPaymentConfig(controller.signal)
+      .then(cfg => {
+        setPaymentConfigState({
+          key: currentKey,
+          enabled: Boolean(cfg?.enabled),
+          mode: cfg?.mode ?? 'test',
+          keyId: cfg?.keyId ?? null,
+        })
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError') {
+          setPaymentConfigState({ key: currentKey, enabled: false, mode: 'test', keyId: null })
+        }
+      })
+    return () => controller.abort()
+  }, [paymentConfigKey])
+
+  const paymentConfig = {
+    loading: Boolean(paymentConfigKey) && paymentConfigState.key !== paymentConfigKey,
+    enabled: paymentConfigState.key === paymentConfigKey && paymentConfigState.enabled,
+    mode: paymentConfigState.mode,
+    keyId: paymentConfigState.keyId,
+  }
 
   useEffect(() => {
     if (!docsKey) return undefined
@@ -104,8 +142,141 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
     return failed
   }
 
+  async function finishDocumentSharing(appointmentId) {
+    const idsToShare = failedShares.length > 0
+      ? failedShares.map(item => item.id)
+      : selectedDocIds
+
+    if (idsToShare.length === 0) {
+      navigate(`/appointments/${appointmentId}`)
+      return
+    }
+
+    const remainingFailures = await shareSelected(appointmentId, idsToShare)
+    if (remainingFailures.length === 0) {
+      navigate(`/appointments/${appointmentId}`)
+      return
+    }
+
+    setFailedShares(remainingFailures)
+    submittingRef.current = false
+    setPending(false)
+    setPaymentStage('idle')
+  }
+
+  async function startPaidCheckout() {
+    if (submittingRef.current || pending || !paymentConfig.enabled) return
+    submittingRef.current = true
+    setPending(true)
+    setPaymentStage('creating')
+    setError('')
+
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = typeof crypto?.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `pay_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    }
+
+    let orderData
+    try {
+      orderData = await createPaymentOrder(slot.id, idempotencyKeyRef.current)
+    } catch (orderError) {
+      if (orderError.code === 'SLOT_UNAVAILABLE') {
+        setError(t('booking.slotTaken'))
+        onUnavailable()
+      } else if (orderError.code === 'PAYMENT_PROVIDER_UNAVAILABLE' || orderError.code === 'PAYMENT_LIVE_MODE_DISABLED') {
+        setError(t('payment.providerUnavailable'))
+      } else {
+        setError(orderError.message || t('payment.paymentFailed'))
+      }
+      idempotencyKeyRef.current = ''
+      submittingRef.current = false
+      setPending(false)
+      setPaymentStage('idle')
+      return
+    }
+
+    let RazorpayCtor
+    try {
+      RazorpayCtor = await loadRazorpayCheckout()
+    } catch {
+      await cancelCheckoutPayment(orderData.payment.id).catch(() => {})
+      idempotencyKeyRef.current = ''
+      setError(t('payment.scriptLoadFailed'))
+      submittingRef.current = false
+      setPending(false)
+      setPaymentStage('idle')
+      return
+    }
+
+    setPaymentStage('checkout')
+    const rzp = new RazorpayCtor({
+      key: orderData.checkout.keyId,
+      amount: orderData.checkout.amountPaise,
+      currency: orderData.checkout.currency,
+      name: 'MedReach',
+      description: `${doctor.fullName} · ${t('booking.duration')}`,
+      order_id: orderData.checkout.orderId,
+      prefill: {
+        name: currentUser?.fullName ?? '',
+        email: currentUser?.email ?? '',
+      },
+      theme: { color: '#2C7A68' },
+      modal: {
+        ondismiss: async () => {
+          await cancelCheckoutPayment(orderData.payment.id).catch(() => {})
+          idempotencyKeyRef.current = ''
+          setError(t('payment.checkoutCancelled'))
+          submittingRef.current = false
+          setPending(false)
+          setPaymentStage('idle')
+        },
+      },
+      handler: async response => {
+        setPaymentStage('verifying')
+        try {
+          const verified = await verifyPayment({
+            razorpayOrderId: response.razorpay_order_id,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpaySignature: response.razorpay_signature,
+          })
+          setConfirmedAppointmentId(verified.appointmentId)
+          window.dispatchEvent(new Event('medreach:notifications-changed'))
+          await finishDocumentSharing(verified.appointmentId)
+        } catch (verifyError) {
+          if (verifyError.code === 'SLOT_UNAVAILABLE_REFUND_REQUIRED') {
+            setError(t('payment.latePaymentRefund'))
+          } else {
+            setError(verifyError.message || t('payment.paymentFailed'))
+          }
+          idempotencyKeyRef.current = ''
+          submittingRef.current = false
+          setPending(false)
+          setPaymentStage('idle')
+        }
+      },
+    })
+
+    if (typeof rzp.on === 'function') {
+      rzp.on('payment.failed', () => {
+        cancelCheckoutPayment(orderData.payment.id).catch(() => {})
+        idempotencyKeyRef.current = ''
+        setError(t('payment.paymentFailed'))
+        submittingRef.current = false
+        setPending(false)
+        setPaymentStage('idle')
+      })
+    }
+
+    rzp.open()
+  }
+
   async function confirmAppointment() {
     if (submittingRef.current || pending) return
+    if (isPaidBooking && !confirmedAppointmentId) {
+      await startPaidCheckout()
+      return
+    }
     submittingRef.current = true
     setPending(true)
     setError('')
@@ -121,24 +292,7 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
         window.dispatchEvent(new Event('medreach:notifications-changed'))
       }
 
-      const idsToShare = failedShares.length > 0
-        ? failedShares.map(item => item.id)
-        : selectedDocIds
-
-      if (idsToShare.length === 0) {
-        navigate(`/appointments/${appointmentId}`)
-        return
-      }
-
-      const remainingFailures = await shareSelected(appointmentId, idsToShare)
-      if (remainingFailures.length === 0) {
-        navigate(`/appointments/${appointmentId}`)
-        return
-      }
-
-      setFailedShares(remainingFailures)
-      submittingRef.current = false
-      setPending(false)
+      await finishDocumentSharing(appointmentId)
     } catch (submitError) {
       if (submitError.code === 'SLOT_UNAVAILABLE') {
         setError(t('booking.slotTaken'))
@@ -232,15 +386,56 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
               </Link>
             </div>
 
-            <p className="booking-dialog__copy">
-              {rescheduleFrom
-                ? t('booking.currentStays')
-                : t('booking.reservedAfter')}
-              {' '}{t('booking.noPayment')}
-            </p>
+            {isPaidBooking ? (
+              <div className="mt-4 rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[#0F2747]">{t('payment.breakdownTitle')}</h3>
+                  <span className="rounded-full bg-[#E4EFE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#174E43]">
+                    {t('payment.testModeBadge')}
+                  </span>
+                </div>
+                <dl className="mt-2 space-y-1 text-xs text-[#43545F]">
+                  <div className="flex justify-between">
+                    <dt>{t('payment.consultationFee')}</dt>
+                    <dd className="font-medium text-[#0F2747]">{formatFee(slot.fee, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between border-t border-[#E5DEC9] pt-1.5 text-sm font-semibold text-[#0F2747]">
+                    <dt>{t('payment.totalPayable')}</dt>
+                    <dd>{formatFee(slot.fee, locale)}</dd>
+                  </div>
+                </dl>
+                {!paymentConfig.loading && !paymentConfig.enabled && (
+                  <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                    {t('payment.providerUnavailable')}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="booking-dialog__copy">
+                {rescheduleFrom
+                  ? t('booking.currentStays')
+                  : t('booking.reservedAfter')}
+                {' '}{t('booking.noPayment')}
+              </p>
+            )}
             {error && <p className="booking-dialog__error" role="alert">{error}</p>}
-            <button className="booking-dialog__primary" disabled={pending} onClick={confirmAppointment} type="button">
-              {pending ? t('booking.confirming') : rescheduleFrom ? t('booking.confirmNewTime') : t('booking.confirm')}
+            <button
+              className="booking-dialog__primary"
+              disabled={pending || (isPaidBooking && (paymentConfig.loading || !paymentConfig.enabled))}
+              onClick={confirmAppointment}
+              type="button"
+            >
+              {isPaidBooking
+                ? paymentStage === 'creating'
+                  ? t('payment.creatingOrder')
+                  : paymentStage === 'verifying'
+                    ? t('payment.verifying')
+                    : t('payment.payAndBook', { fee: formatFee(slot.fee, locale) })
+                : pending
+                  ? t('booking.confirming')
+                  : rescheduleFrom
+                    ? t('booking.confirmNewTime')
+                    : t('booking.confirm')}
             </button>
           </>
         )}

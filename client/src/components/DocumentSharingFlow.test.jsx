@@ -15,6 +15,7 @@ const authState = vi.hoisted(() => ({
 const apiMocks = vi.hoisted(() => ({
   bookAppointment: vi.fn(),
   rescheduleAppointment: vi.fn(),
+  getPaymentConfig: vi.fn(),
   listMyDocuments: vi.fn(),
   listAppointmentDocuments: vi.fn(),
   shareAppointmentDocument: vi.fn(),
@@ -40,7 +41,7 @@ const sampleSlot = {
   id: 300,
   date: '2026-12-01',
   startAt: '2026-12-01T10:00:00.000Z',
-  fee: 500,
+  fee: 0,
 }
 const sampleDocs = [
   { id: 1, filename: 'lab-report.pdf', mimeType: 'application/pdf', byteSize: 2048, createdAt: '2026-11-27T10:00:00.000Z' },
