@@ -491,4 +491,30 @@ describe('DoctorArticlesPage', () => {
     await act(async () => root.unmount())
     expect(capturedSignal.aborted).toBe(true)
   })
+
+  it('loads lazy DoctorArticlesPage through App for authenticated doctors and blocks unauthorized roles without API calls', async () => {
+    articleApiMock.listDoctorArticles.mockResolvedValueOnce({ items: [], hasMore: false })
+
+    const unauthorized = await renderAppAt('/doctor/articles', {
+      id: 2,
+      fullName: 'Patient User',
+      role: 'patient',
+      isEnabled: true,
+    })
+    expect(unauthorized.host.textContent).not.toContain('My Health Articles')
+    expect(articleApiMock.listDoctorArticles).not.toHaveBeenCalled()
+    await act(async () => unauthorized.root.unmount())
+
+    const { host, root } = await renderAppAt('/doctor/articles', {
+      id: 3,
+      fullName: 'Dr. Asha Rao',
+      role: 'doctor',
+      isEnabled: true,
+    })
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('My Health Articles')
+    })
+    expect(articleApiMock.listDoctorArticles).toHaveBeenCalledTimes(1)
+    await act(async () => root.unmount())
+  })
 })

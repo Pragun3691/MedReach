@@ -380,6 +380,8 @@ describe('AdminArticlesPage', () => {
       await Promise.resolve()
     })
     expect(appHost.textContent).not.toContain('Health Article Moderation')
+    expect(articleApiMock.listAdminArticles).toHaveBeenCalledTimes(1)
+    expect(articleApiMock.getAdminArticle).toHaveBeenCalledTimes(1)
 
     // Admin can access /admin/articles and sees Article Moderation link.
     authState.value = {

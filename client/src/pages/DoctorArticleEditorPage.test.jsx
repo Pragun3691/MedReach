@@ -37,8 +37,8 @@ function createDeferred() {
 }
 
 const CATEGORIES = [
-  { id: 1, slug: 'nutrition', nameEn: 'Nutrition', nameHi: 'पोषण', displayOrder: 1 },
-  { id: 2, slug: 'heart-care', nameEn: 'Heart Care', nameHi: 'हृदय देखभाल', displayOrder: 2 },
+  { id: 1, slug: 'nutrition-fitness', nameEn: 'Nutrition & Fitness', nameHi: 'पोषण और फिटनेस', displayOrder: 1 },
+  { id: 2, slug: 'heart-health', nameEn: 'Heart Health', nameHi: 'हृदय स्वास्थ्य', displayOrder: 2 },
 ]
 
 const VALID_BODY = 'Regular brisk walking and balanced meals support cardiovascular health over time.'
@@ -141,7 +141,7 @@ describe('DoctorArticleEditorPage', () => {
 
     const { host, root } = await renderEditor('/doctor/articles/new')
     expect(host.querySelector('h1')?.textContent).toBe('New Health Article')
-    expect(host.querySelector('#article-category')?.textContent).toContain('Nutrition')
+    expect(host.querySelector('#article-category')?.textContent).toContain('Nutrition & Fitness')
 
     await act(async () => {
       setFormValue(host.querySelector('#article-title'), 'Early Draft')
@@ -549,6 +549,9 @@ describe('DoctorArticleEditorPage', () => {
     await act(async () => switchRoot.unmount())
 
     // Protected route check in App: patient cannot access /doctor/articles/new
+    articleApiMock.listDoctorArticles.mockClear()
+    articleApiMock.listArticleCategories.mockClear()
+    articleApiMock.getDoctorArticle.mockClear()
     authState.value = {
       status: 'authenticated',
       currentUser: { id: 2, fullName: 'Patient User', role: 'patient', isEnabled: true },
@@ -568,6 +571,9 @@ describe('DoctorArticleEditorPage', () => {
       await Promise.resolve()
     })
     expect(appHost.textContent).not.toContain('New Health Article')
+    expect(articleApiMock.listDoctorArticles).not.toHaveBeenCalled()
+    expect(articleApiMock.listArticleCategories).not.toHaveBeenCalled()
+    expect(articleApiMock.getDoctorArticle).not.toHaveBeenCalled()
     await act(async () => appRoot.unmount())
   })
 
@@ -863,7 +869,7 @@ describe('DoctorArticleEditorPage', () => {
       await Promise.resolve()
     })
 
-    expect(host.querySelector('#article-category')?.textContent).toContain('Nutrition')
+    expect(host.querySelector('#article-category')?.textContent).toContain('Nutrition & Fitness')
     await act(async () => root.unmount())
   })
 
@@ -1080,5 +1086,60 @@ describe('DoctorArticleEditorPage', () => {
     })
     expect(host.querySelector('[data-testid="location"]')?.textContent).toBe('/doctor/articles')
     await act(async () => root.unmount())
+  })
+
+  it('loads lazy DoctorArticleEditorPage through App for direct /doctor/articles/new and /doctor/articles/:id routes', async () => {
+    articleApiMock.listArticleCategories.mockResolvedValue({ items: CATEGORIES })
+    articleApiMock.listDoctorArticles.mockResolvedValueOnce({ items: [], hasMore: false })
+    articleApiMock.getDoctorArticle.mockResolvedValueOnce({
+      article: makeArticle({ id: 77, title: 'Direct Lazy Edit', status: 'draft', version: 1 }),
+    })
+
+    authState.value = {
+      status: 'authenticated',
+      currentUser: { id: 3, fullName: 'Dr. Asha Rao', role: 'doctor', isEnabled: true },
+      logout: vi.fn(),
+    }
+
+    const newHost = document.createElement('div')
+    document.body.append(newHost)
+    const newRoot = createRoot(newHost)
+    await act(async () => {
+      newRoot.render(
+        <LanguageProvider>
+          <MemoryRouter initialEntries={['/doctor/articles/new']}>
+            <App />
+          </MemoryRouter>
+        </LanguageProvider>,
+      )
+    })
+    await vi.waitFor(() => {
+      expect(newHost.querySelector('#article-title')).not.toBeNull()
+      expect(newHost.querySelector('#article-category')?.textContent).toContain('Heart Health')
+    })
+    expect(newHost.textContent).toContain('New Health Article')
+    expect(newHost.querySelector('#article-category')?.textContent).toContain('Nutrition & Fitness')
+    expect(newHost.querySelector('#article-summary')).not.toBeNull()
+    expect(newHost.querySelector('#article-body')).not.toBeNull()
+    expect(findButton(newHost, 'Save draft')).toBeDefined()
+    await act(async () => newRoot.unmount())
+
+    const editHost = document.createElement('div')
+    document.body.append(editHost)
+    const editRoot = createRoot(editHost)
+    await act(async () => {
+      editRoot.render(
+        <LanguageProvider>
+          <MemoryRouter initialEntries={['/doctor/articles/77']}>
+            <App />
+          </MemoryRouter>
+        </LanguageProvider>,
+      )
+    })
+    await vi.waitFor(() => {
+      expect(editHost.querySelector('#article-title')?.value).toBe('Direct Lazy Edit')
+    })
+    expect(editHost.querySelector('#article-category')?.textContent).toContain('Heart Health')
+    await act(async () => editRoot.unmount())
   })
 })
