@@ -1,4 +1,4 @@
-async function requestJson(path, { signal, ...options } = {}) {
+export async function requestJson(path, { signal, ...options } = {}) {
   const response = await fetch(path, {
     ...options,
     signal,
