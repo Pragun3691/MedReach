@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { formatArticleIstDate, getCategoryVisual } from '../lib/articlePresentation.js'
 
-export function PublicArticleCard({ article, interfaceLanguage, returnTo = '/health-hub', t }) {
+export function PublicArticleCard({ article, headingLevel = 2, interfaceLanguage, returnTo = '/health-hub', t }) {
+  const HeadingTag = headingLevel === 3 ? 'h3' : 'h2'
   const visual = getCategoryVisual(article.category?.slug)
   const categoryLabel = article.category
     ? (interfaceLanguage === 'hi' ? article.category.nameHi : article.category.nameEn)
@@ -46,7 +47,7 @@ export function PublicArticleCard({ article, interfaceLanguage, returnTo = '/hea
           </span>
         </div>
 
-        <h2 className="mt-3 break-words text-lg font-semibold leading-snug tracking-tight text-[#0f2747]" lang={contentLang}>
+        <HeadingTag className="mt-3 break-words text-lg font-semibold leading-snug tracking-tight text-[#0f2747]" lang={contentLang}>
           <Link
             className="hover:text-[#2c7a68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68]"
             state={{ returnTo }}
@@ -54,7 +55,7 @@ export function PublicArticleCard({ article, interfaceLanguage, returnTo = '/hea
           >
             {article.title}
           </Link>
-        </h2>
+        </HeadingTag>
 
         {article.summary && (
           <p className="mt-2 flex-1 break-words text-sm leading-6 text-slate-600" lang={contentLang}>
