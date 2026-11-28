@@ -3,6 +3,7 @@ import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 import { AppointmentDetailPage } from './pages/AppointmentDetailPage.jsx'
 import { AppointmentsPage } from './pages/AppointmentsPage.jsx'
 import { DoctorAppointmentsPage } from './pages/DoctorAppointmentsPage.jsx'
+import { DoctorArticlesPage } from './pages/DoctorArticlesPage.jsx'
 import { DoctorAvailabilityPage } from './pages/DoctorAvailabilityPage.jsx'
 import { DoctorProfilePage } from './pages/DoctorProfilePage.jsx'
 import { DoctorResultsPage } from './pages/DoctorResultsPage.jsx'
@@ -58,6 +59,10 @@ function App() {
       <Route
         path="/doctor/availability"
         element={<ProtectedRoute allowedRoles={['doctor']}><DoctorAvailabilityPage /></ProtectedRoute>}
+      />
+      <Route
+        path="/doctor/articles"
+        element={<ProtectedRoute allowedRoles={['doctor']}><DoctorArticlesPage /></ProtectedRoute>}
       />
       <Route
         path="/notifications"

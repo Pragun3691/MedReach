@@ -8,7 +8,7 @@ const pageRoutes = [
   /^\/$/,
   /^\/(?:doctors|login|register|appointments|notifications)\/?$/i,
   /^\/(?:doctors|appointments)\/[^/.\\]+\/?$/i,
-  /^\/doctor\/(?:appointments|availability|verification)\/?$/i,
+  /^\/doctor\/(?:appointments|availability|articles|verification)\/?$/i,
   /^\/admin\/doctor-verifications\/?$/i,
 ]
 
