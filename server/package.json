@@ -30,8 +30,10 @@
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "jose": "^6.2.12",
+    "multer": "2.5.0",
     "node-pg-migrate": "^9.0.0",
     "pg": "^8.23.0",
+    "sharp": "0.35.5",
     "zod": "^4.5.4"
   }
 }

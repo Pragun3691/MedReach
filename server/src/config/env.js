@@ -12,6 +12,8 @@ const envSchema = z.object({
   JAAS_API_KEY_ID: z.string().optional(),
   JAAS_PRIVATE_KEY_BASE64: z.string().optional(),
   JAAS_TOKEN_TTL_SECONDS: z.string().optional(),
+  ARTICLE_COVER_STORAGE_DRIVER: z.enum(['local', 'memory']).optional(),
+  ARTICLE_COVER_LOCAL_DIR: z.string().min(1).optional(),
 })
 
 export function parseEnvironment(values) {
