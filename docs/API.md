@@ -110,6 +110,29 @@ All medicine endpoints require authentication and return `Cache-Control: no-stor
 
 Medicine updates lock the row and advance `updated_at` to at least its previous value plus one microsecond, preserving the six-digit timestamp token without JavaScript Date conversion. Future checkout/cancellation stock mutations must also advance this token. A stale token returns `409 MEDICINE_UPDATE_CONFLICT`.
 
+## Marketplace eligibility and preview (demonstration only)
+
+Both endpoints are Patient-only and return `Cache-Control: no-store`, including validation and authorization errors.
+
+- `GET /api/marketplace/eligibility?medicineIds=12,13&appointmentId=42`: `medicineIds` is a required comma-separated list of 1–50 unique canonical bigint strings. `appointmentId` is optional and never overrides authenticated patient ownership. Unknown query fields are rejected.
+- `POST /api/marketplace/checkout/preview`: requires session `X-CSRF-Token`. Strict body: `{"items":[{"medicineId":"12","quantity":5}]}`. Accepts 1–50 unique items, each quantity an integer 1–1000; client prices and unknown fields are rejected.
+
+Eligibility response example: `{"evaluatedAt":"2030-02-01T00:00:00.000Z","items":[{"medicineId":"12","available":true,"stockQuantity":20,"requiresPrescription":true,"remainingQuantity":"8","prescriptions":[{"prescriptionItemId":"81","completedAt":"2030-01-20T00:00:00.000000Z","expiresAt":"2030-02-19T00:00:00.000000Z","remainingQuantity":"8"}]}]}`.
+
+Only the owning patient's completed consultations count. A linked active prescription-only medicine is valid for exactly 720 hours after completion, with an exclusive expiry boundary. Unreleased allocations are subtracted and remaining quantities clamped to zero. Exhausted/expired prescriptions are omitted. Entries are ordered FIFO by completion time then numeric prescription-item ID. Manual entries never authorize purchases. OTC items return `requiresPrescription:false`, `remainingQuantity:null`, and no prescriptions. Missing products have null classification and stock; inactive products have no entitlement.
+
+Preview response example: `{"evaluatedAt":"2030-02-01T00:00:00.000Z","advisory":true,"canPlaceOrder":true,"items":[{"medicineId":"12","quantity":5,"unitPrice":"2.50","lineTotal":"12.50","issues":[]}],"total":"12.50","issues":[]}`.
+
+Business issues use HTTP 200 with `canPlaceOrder:false`: item codes are `MEDICINE_UNAVAILABLE`, `INSUFFICIENT_STOCK`, `PRESCRIPTION_ELIGIBILITY_INSUFFICIENT` and `MONETARY_OVERFLOW`. Aggregate overflow uses cart `issues:["MONETARY_OVERFLOW"]`; unavailable/overflowing lines have null line totals and the cart total is null. Totals otherwise include all priceable lines even when stock/entitlement is insufficient. Malformed requests return HTTP 400 `VALIDATION_ERROR`; auth/RBAC/CSRF retain their existing 401/403 contracts.
+
+Both reads use a repeatable-read, read-only transaction without row locks. Preview is advisory: it creates no orders, allocations, reservations or notifications and changes no stock or entitlement. Future order placement must revalidate products, stock, current prices, eligibility and monetary limits within its own transaction.
+
+### Proposed M3.2 locking strategy (not implemented)
+
+Serialize checkout and both Patient/Admin cancellation paths on the owning patient row first. For an existing order, lock the order next; obtain its patient ID using a nonlocking lookup, then recheck after acquiring locks. Lock all affected medicines in numeric ID order, then completed prescription rows in FIFO completion-time/ID order, then allocation rows in ID order. Every allocation creation/release path must use this hierarchy and the patient lock; never acquire patient/order locks after medicine locks. Recheck idempotency under the patient lock. Advance medicine `updated_at` monotonically on every stock mutation using the existing `GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')` rule.
+
+Clinical Save retains appointment/slot/block → consultation → sorted medicine locks; Finish takes clinical locks only. Checkout should read only immutable completed prescription content and must not acquire clinical appointment/consultation locks after medicine locks. Admin catalog updates take medicine locks only and refresh references after waiting. This proposal needs transaction-level tests for checkout/cancellation, duplicate requests, allocation release and lock waits before acceptance; it is not a claim of deadlock freedom.
+
 ## Other behavior
 
 - Routers are mounted in `server/src/app.js`; route-specific role checks are in `server/src/routes/`.
