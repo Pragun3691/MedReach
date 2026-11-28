@@ -6,7 +6,7 @@ const frontendDirectory = fileURLToPath(new URL('../../../client/dist/', import.
 // Keep these page routes aligned with client/src/App.jsx. Asset paths never match.
 const pageRoutes = [
   /^\/$/,
-  /^\/(?:doctors|login|register|appointments|notifications)\/?$/i,
+  /^\/(?:doctors|health-hub|login|register|appointments|notifications)\/?$/i,
   /^\/(?:doctors|appointments)\/[^/.\\]+\/?$/i,
   /^\/doctor\/(?:appointments|availability|verification)\/?$/i,
   /^\/doctor\/articles(?:\/new|\/[^/.\\]+)?\/?$/i,

@@ -15,6 +15,9 @@ import { useLanguage } from './hooks/useLanguage.js'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 
+const HealthHubPage = lazy(() =>
+  import('./pages/HealthHubPage.jsx').then(module => ({ default: module.HealthHubPage })),
+)
 const DoctorArticlesPage = lazy(() =>
   import('./pages/DoctorArticlesPage.jsx').then(module => ({ default: module.DoctorArticlesPage })),
 )
@@ -69,6 +72,7 @@ function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
+      <Route path="/health-hub" element={<Suspense fallback={<RouteLoadingFallback />}><HealthHubPage /></Suspense>} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
