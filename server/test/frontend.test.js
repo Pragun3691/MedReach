@@ -46,7 +46,7 @@ describe('production frontend serving', () => {
   it.each([
     '/', '/doctors', '/doctors/1?date=2026-10-08', '/login', '/register',
     '/appointments', '/appointments/1', '/doctor/appointments', '/doctor/availability',
-    '/doctor/articles', '/doctor/articles/',
+    '/doctor/articles', '/doctor/articles/', '/doctor/articles/new', '/doctor/articles/42', '/doctor/articles/42/',
     '/notifications', '/doctors/', '/doctor/verification', '/admin/doctor-verifications',
     '/doctor/verification/', '/admin/doctor-verifications/',
     '/doctor/verification?returnTo=availability', '/admin/doctor-verifications?status=pending',

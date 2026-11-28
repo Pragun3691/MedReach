@@ -83,6 +83,7 @@ export function DoctorArticlesPage() {
   const [items, setItems] = useState([])
   const [nextOffset, setNextOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
+  const [eligibilityVerified, setEligibilityVerified] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState(null)
@@ -108,6 +109,7 @@ export function DoctorArticlesPage() {
     setItems([])
     setNextOffset(0)
     setHasMore(false)
+    setEligibilityVerified(false)
     setError(null)
     setLoading(true)
     setLoadingMore(false)
@@ -131,6 +133,7 @@ export function DoctorArticlesPage() {
         setItems(deduplicateArticles([], rawItems))
         setNextOffset(rawItems.length)
         setHasMore(Boolean(data.hasMore))
+        setEligibilityVerified(true)
         setError(null)
         setLoading(false)
       })
@@ -139,6 +142,9 @@ export function DoctorArticlesPage() {
         setItems([])
         setNextOffset(0)
         setHasMore(false)
+        if (isAuthorizationOrEligibilityError(err)) {
+          setEligibilityVerified(false)
+        }
         setError(err)
         setLoading(false)
       })
@@ -181,6 +187,7 @@ export function DoctorArticlesPage() {
           setItems([])
           setNextOffset(0)
           setHasMore(false)
+          setEligibilityVerified(false)
         }
         setError(err)
         setLoadingMore(false)
@@ -191,6 +198,7 @@ export function DoctorArticlesPage() {
   const isAccountDisabled = error?.code === 'ACCOUNT_DISABLED'
   const isAuthError = error?.status === 401 || error?.code === 'AUTHENTICATION_REQUIRED'
   const isRoleForbidden = error?.status === 403 && !isDoctorNotApproved && !isAccountDisabled
+  const canCreateArticle = eligibilityVerified && !loading && !isDoctorNotApproved && !isAccountDisabled && !isAuthError && !isRoleForbidden
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f8f6f1] text-slate-900">
@@ -206,16 +214,14 @@ export function DoctorArticlesPage() {
             </p>
           </div>
 
-          <button
-            aria-disabled="true"
-            className="inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center rounded-lg bg-[#0f2747]/45 px-4 py-2.5 text-sm font-semibold text-white"
-            data-target-href="/doctor/articles/new"
-            disabled
-            title="Article editor is coming in the next phase"
-            type="button"
-          >
-            New article (Coming soon)
-          </button>
+          {canCreateArticle && (
+            <Link
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-[#0f2747] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#173960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] focus-visible:ring-offset-2"
+              to="/doctor/articles/new"
+            >
+              New article
+            </Link>
+          )}
         </div>
 
         <div
@@ -381,16 +387,12 @@ export function DoctorArticlesPage() {
                     </div>
 
                     <div className="shrink-0">
-                      <button
-                        aria-disabled="true"
-                        className="inline-flex min-h-10 w-full cursor-not-allowed items-center justify-center rounded-lg border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-500 sm:w-auto"
-                        data-target-href={`/doctor/articles/${article.id}`}
-                        disabled
-                        title="Article editor is coming in the next phase"
-                        type="button"
+                      <Link
+                        className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-[#0f2747]/25 bg-white px-4 py-2 text-sm font-semibold text-[#0f2747] hover:border-[#0f2747] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] focus-visible:ring-offset-2 sm:w-auto"
+                        to={`/doctor/articles/${article.id}`}
                       >
                         {actionLabel}
-                      </button>
+                      </Link>
                     </div>
                   </div>
                 </article>

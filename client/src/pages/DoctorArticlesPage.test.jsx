@@ -110,6 +110,7 @@ describe('DoctorArticlesPage', () => {
 
     const { host, root } = await renderPage()
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Loading your health articles')
+    expect(host.querySelector('a[href="/doctor/articles/new"]')).toBeNull()
 
     await act(async () => {
       deferred.resolve({
@@ -147,20 +148,19 @@ describe('DoctorArticlesPage', () => {
     expect(host.textContent).toContain('Rejection feedback: Please cite clinical guidelines.')
     expect(host.textContent).toContain('Edited after publish')
 
-    const newButton = host.querySelector('button[data-target-href="/doctor/articles/new"]')
-    expect(newButton?.disabled).toBe(true)
+    const newLink = host.querySelector('a[href="/doctor/articles/new"]')
+    expect(newLink?.textContent).toBe('New article')
 
-    const actionLabels = [...host.querySelectorAll('article button[data-target-href]')].map(btn => ({
-      href: btn.getAttribute('data-target-href'),
-      text: btn.textContent,
-      disabled: btn.disabled,
+    const actionLinks = [...host.querySelectorAll('article a[href]')].map(link => ({
+      href: link.getAttribute('href'),
+      text: link.textContent,
     }))
-    expect(actionLabels).toEqual([
-      { href: '/doctor/articles/1', text: 'Continue writing', disabled: true },
-      { href: '/doctor/articles/2', text: 'Revise article', disabled: true },
-      { href: '/doctor/articles/3', text: 'View article', disabled: true },
-      { href: '/doctor/articles/4', text: 'Edit article', disabled: true },
-      { href: '/doctor/articles/5', text: 'View article', disabled: true },
+    expect(actionLinks).toEqual([
+      { href: '/doctor/articles/1', text: 'Continue writing' },
+      { href: '/doctor/articles/2', text: 'Revise article' },
+      { href: '/doctor/articles/3', text: 'View article' },
+      { href: '/doctor/articles/4', text: 'Edit article' },
+      { href: '/doctor/articles/5', text: 'View article' },
     ])
 
     await act(async () => root.unmount())
@@ -280,6 +280,7 @@ describe('DoctorArticlesPage', () => {
 
     const { host, root } = await renderPage()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Network error')
+    expect(host.querySelector('a[href="/doctor/articles/new"]')).toBeNull()
 
     const retryBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Try again')
     await act(async () => {
@@ -295,6 +296,7 @@ describe('DoctorArticlesPage', () => {
     })
 
     expect(host.textContent).not.toContain('Loaded After Retry')
+    expect(host.querySelector('a[href="/doctor/articles/new"]')).toBeNull()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Verification approval required')
     expect(host.querySelector('a[href="/doctor/verification"]')).not.toBeNull()
     await act(async () => root.unmount())
