@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DateOfBirthField } from '../components/DateOfBirthField.jsx'
+import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx'
 import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
-import { validateDateOfBirthValue } from '../lib/dateOfBirth.js'
 import { PatientDocumentsSection } from '../components/PatientDocumentsSection.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { getMyPatientProfile, updateMyPatientProfile } from '../lib/api.js'
+import { getGoogleAuthConfig, getMyPatientProfile, linkGoogleAccount, updateMyPatientProfile } from '../lib/api.js'
+import { validateDateOfBirthValue } from '../lib/dateOfBirth.js'
+import { mapGoogleAuthError } from '../lib/googleAuthErrors.js'
 
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
@@ -61,6 +63,22 @@ export function PatientProfilePage() {
   const [dobIncomplete, setDobIncomplete] = useState(false)
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: null, nonce: null })
+  const [linkPassword, setLinkPassword] = useState('')
+  const [linkingGoogle, setLinkingGoogle] = useState(false)
+  const [linkFeedback, setLinkFeedback] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.resolve(getGoogleAuthConfig?.(controller.signal))
+      .then(config => {
+        if (config?.enabled && config?.clientId) {
+          setGoogleConfig(config)
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   const requestKey = String(requestVersion)
   const retry = useCallback(() => setRequestVersion(value => value + 1), [])
@@ -495,6 +513,87 @@ export function PatientProfilePage() {
                       <dd className="mt-1 font-medium text-[#0F2747]">{formatDate(profile.createdAt, locale)}</dd>
                     </div>
                   </dl>
+                  {(profile.googleLinked || googleConfig.enabled) && (
+                    <div className="mt-6 border-t border-[#EAE5DA] pt-5" data-testid="google-link-section">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold text-[#0F2747]">{t('googleAuth.linkHeading')}</h3>
+                        {profile.googleLinked && (
+                          <span className="rounded-full bg-[#E4EFE9] px-3 py-1 text-xs font-semibold text-[#174E43]" data-testid="google-connected-badge">
+                            {t('googleAuth.connectedBadge')}
+                          </span>
+                        )}
+                      </div>
+                      {linkFeedback && (
+                        <p
+                          className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${linkFeedback.type === 'success' ? 'bg-[#E4EFE9] text-[#174E43]' : 'bg-red-50 text-red-700'}`}
+                          role={linkFeedback.type === 'error' ? 'alert' : 'status'}
+                        >
+                          {linkFeedback.text}
+                        </p>
+                      )}
+                      {profile.googleLinked ? (
+                        <p className="mt-2 text-xs leading-relaxed text-[#43545F]">
+                          {t('googleAuth.connectedCopy')}
+                          {profile.googleEmail ? ` (${profile.googleEmail})` : ''}
+                        </p>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-xs leading-relaxed text-[#43545F]">{t('googleAuth.linkCopy')}</p>
+                          <div className="mt-3 max-w-sm space-y-3">
+                            <label className="block">
+                              <span className="text-xs font-semibold text-[#0F2747]">{t('googleAuth.currentPasswordLabel')}</span>
+                              <input
+                                autoComplete="current-password"
+                                className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
+                                disabled={linkingGoogle}
+                                id="patient-google-link-password"
+                                onChange={event => {
+                                  setLinkPassword(event.target.value)
+                                  setLinkFeedback(null)
+                                }}
+                                type="password"
+                                value={linkPassword}
+                              />
+                            </label>
+                            {linkPassword.length > 0 ? (
+                              <GoogleSignInButton
+                                config={googleConfig}
+                                disabled={linkingGoogle}
+                                onCredential={async credential => {
+                                  setLinkingGoogle(true)
+                                  setLinkFeedback(null)
+                                  try {
+                                    await linkGoogleAccount({ credential, currentPassword: linkPassword })
+                                    setLinkPassword('')
+                                    setLinkFeedback({ type: 'success', text: t('googleAuth.linkSuccess') })
+                                    setState(current => current.profile ? {
+                                      ...current,
+                                      profile: { ...current.profile, googleLinked: true },
+                                    } : current)
+                                    setRequestVersion(value => value + 1)
+                                  } catch (error) {
+                                    setLinkFeedback({ type: 'error', text: mapGoogleAuthError(error, t) })
+                                    try {
+                                      const refreshed = await getGoogleAuthConfig?.()
+                                      if (refreshed?.enabled && refreshed?.clientId) setGoogleConfig(refreshed)
+                                    } catch {
+                                      // Ignore refresh error.
+                                    }
+                                  } finally {
+                                    setLinkingGoogle(false)
+                                  }
+                                }}
+                                onError={message => setLinkFeedback({ type: 'error', text: message })}
+                                testId="google-link-container"
+                              />
+                            ) : (
+                              <p className="text-xs text-[#5B6B76]">{t('googleAuth.currentPasswordRequired')}</p>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </section>
               </div>
             </div>

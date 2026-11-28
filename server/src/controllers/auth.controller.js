@@ -18,6 +18,66 @@ import {
   verifyMobileRequestSchema,
 } from '../validation/auth.schemas.js'
 
+const googleNonceTtlMs = 15 * 60 * 1000
+const maxSessionGoogleNonces = 5
+const maxClaimedGoogleNonces = 10_000
+const claimedGoogleNonces = new Map()
+
+function pruneExpiredClaims(now) {
+  for (const [nonce, expiresAt] of claimedGoogleNonces.entries()) {
+    if (expiresAt <= now) {
+      claimedGoogleNonces.delete(nonce)
+    }
+  }
+  while (claimedGoogleNonces.size >= maxClaimedGoogleNonces) {
+    const oldestKey = claimedGoogleNonces.keys().next().value
+    if (oldestKey === undefined) break
+    claimedGoogleNonces.delete(oldestKey)
+  }
+}
+
+function issueSessionGoogleNonce(session) {
+  const now = Date.now()
+  const existing = Array.isArray(session.googleAuthNonces)
+    ? session.googleAuthNonces.filter(item => item && typeof item.nonce === 'string' && item.expiresAt > now)
+    : []
+  const nonce = randomBytes(16).toString('hex')
+  session.googleAuthNonces = [...existing.slice(-(maxSessionGoogleNonces - 1)), { nonce, expiresAt: now + googleNonceTtlMs }]
+  return nonce
+}
+
+function claimMatchingSessionNonce(session, credential) {
+  const now = Date.now()
+  pruneExpiredClaims(now)
+
+  const parts = typeof credential === 'string' ? credential.split('.') : []
+  if (parts.length !== 3) return null
+
+  let tokenNonce = null
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    if (typeof payload?.nonce === 'string' && payload.nonce) {
+      tokenNonce = payload.nonce
+    }
+  } catch {
+    return null
+  }
+
+  if (!tokenNonce || claimedGoogleNonces.has(tokenNonce)) {
+    return null
+  }
+
+  const nonces = Array.isArray(session?.googleAuthNonces) ? session.googleAuthNonces : []
+  const matchIndex = nonces.findIndex(item => item?.nonce === tokenNonce && item.expiresAt > now)
+  if (matchIndex === -1) {
+    return null
+  }
+
+  claimedGoogleNonces.set(tokenNonce, now + googleNonceTtlMs)
+  session.googleAuthNonces = nonces.filter((_, index) => index !== matchIndex)
+  return tokenNonce
+}
+
 export function createAuthController(
   service,
   verification = accountVerificationService,
@@ -117,17 +177,16 @@ export function createAuthController(
         response.set('Cache-Control', 'no-store').status(200).json({ enabled: false, clientId: null })
         return
       }
-      const nonce = randomBytes(16).toString('hex')
-      request.session.googleAuthNonce = nonce
+      const nonce = issueSessionGoogleNonce(request.session)
       await saveSession(request)
       response.set('Cache-Control', 'no-store').status(200).json({ ...config, nonce })
     },
 
     async googleSignIn(request, response) {
       const { credential } = googleSignInSchema.parse(request.body)
-      const expectedNonce = request.session?.googleAuthNonce
-      if (request.session) {
-        delete request.session.googleAuthNonce
+      const expectedNonce = claimMatchingSessionNonce(request.session, credential)
+      if (expectedNonce && request.session) {
+        await saveSession(request)
       }
 
       const result = await googleAuth.signInWithGoogle({ credential, expectedNonce })
@@ -141,9 +200,9 @@ export function createAuthController(
 
     async googleLink(request, response) {
       const { credential, currentPassword } = googleLinkSchema.parse(request.body)
-      const expectedNonce = request.session?.googleAuthNonce
-      if (request.session) {
-        delete request.session.googleAuthNonce
+      const expectedNonce = claimMatchingSessionNonce(request.session, credential)
+      if (expectedNonce && request.session) {
+        await saveSession(request)
       }
       const result = await googleAuth.linkExistingPatient({
         userId: request.authUser.id,

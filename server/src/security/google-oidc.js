@@ -12,7 +12,7 @@ export function createGoogleIdTokenVerifier({
     isConfigured: Boolean(clientId),
     clientId: clientId || null,
 
-    async verifyIdToken(idToken, { expectedNonce } = {}) {
+    async verifyIdToken(idToken, { expectedNonce, requireNonce = false } = {}) {
       if (!clientId) {
         throw new AppError(503, 'GOOGLE_AUTH_UNAVAILABLE', 'Google sign-in is not configured on this server')
       }
@@ -41,7 +41,7 @@ export function createGoogleIdTokenVerifier({
         throw new AppError(401, 'GOOGLE_EMAIL_UNVERIFIED', 'A verified Google email address is required')
       }
 
-      if (expectedNonce && payload.nonce !== expectedNonce) {
+      if ((requireNonce || expectedNonce) && (!expectedNonce || payload.nonce !== expectedNonce)) {
         throw new AppError(401, 'GOOGLE_NONCE_INVALID', 'Google sign-in state could not be verified. Please try again.')
       }
 

@@ -138,6 +138,7 @@ describe('authentication API', () => {
       email: 'ananya.rao@example.com',
       role: 'patient',
       isEnabled: true,
+      onboardingRequired: false,
     })
     expect(repository.patientProfiles.get(1)).toEqual({
       dateOfBirth: '1995-06-14',

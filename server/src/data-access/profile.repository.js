@@ -32,9 +32,12 @@ async function queryPatientProfile(queryable, userId) {
        p.district,
        p.blood_group,
        p.allergies,
-       p.updated_at
+       p.updated_at,
+       (gi.id IS NOT NULL) AS google_linked,
+       gi.provider_email AS google_email
      FROM users u
      JOIN patient_profiles p ON p.user_id = u.id
+     LEFT JOIN user_external_identities gi ON gi.user_id = u.id AND gi.provider = 'google'
      WHERE u.id = $1 AND u.role = 'patient'`,
     [userId],
   )

@@ -5,7 +5,7 @@ import { translateMessage } from '../i18n/messages.js'
 import { safeInternalReturnTo } from '../lib/navigation.js'
 import { PublicHeader } from './PublicHeader.jsx'
 
-export function ProtectedRoute({ allowedRoles, children }) {
+export function ProtectedRoute({ allowedRoles, allowIncompleteOnboarding = false, children }) {
   const { status, currentUser, sessionError, refresh } = useAuth()
   const languageState = useLanguage()
   const location = useLocation()
@@ -55,6 +55,11 @@ export function ProtectedRoute({ allowedRoles, children }) {
         </main>
       </div>
     )
+  }
+
+  if (currentUser?.role === 'patient' && currentUser?.onboardingRequired && !allowIncompleteOnboarding) {
+    const returnTo = safeInternalReturnTo(`${location.pathname}${location.search}`, '/')
+    return <Navigate replace to={`/google/onboarding?${new URLSearchParams({ returnTo }).toString()}`} />
   }
 
   return children

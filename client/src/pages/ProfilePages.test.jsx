@@ -14,6 +14,8 @@ const api = vi.hoisted(() => ({
   updateMyPatientProfile: vi.fn(),
   getMyDoctorProfile: vi.fn(),
   updateMyDoctorProfile: vi.fn(),
+  getGoogleAuthConfig: vi.fn(),
+  linkGoogleAccount: vi.fn(),
 }))
 
 vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: auth.refresh }) }))
@@ -118,6 +120,43 @@ describe('PatientProfilePage', () => {
     expect(auth.refresh).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('Your profile has been updated.')
     expect(host.querySelector('#patient-profile-fullName')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('requires current password before showing Google linking control on PatientProfilePage', async () => {
+    api.getMyPatientProfile.mockResolvedValue({ profile: samplePatient })
+    api.getGoogleAuthConfig.mockResolvedValue({
+      enabled: true,
+      clientId: 'test-google-client-id',
+      nonce: 'nonce-link',
+    })
+    const { host, root } = await renderComponent(<PatientProfilePage />)
+    await act(async () => { await Promise.resolve() })
+
+    expect(host.querySelector('[data-testid="google-link-section"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="google-link-container"]')).toBeNull()
+
+    await act(async () => setInputValue(document.getElementById('patient-google-link-password'), 'MyCurrentPassword2026'))
+    expect(host.querySelector('[data-testid="google-link-container"]')).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('displays persistent Google Connected status and hides linking form when already linked', async () => {
+    api.getMyPatientProfile.mockResolvedValue({
+      profile: { ...samplePatient, googleLinked: true, googleEmail: 'asha.google@gmail.com' },
+    })
+    api.getGoogleAuthConfig.mockResolvedValue({
+      enabled: true,
+      clientId: 'test-google-client-id',
+      nonce: 'nonce-linked',
+    })
+    const { host, root } = await renderComponent(<PatientProfilePage />)
+    await act(async () => { await Promise.resolve() })
+
+    expect(host.querySelector('[data-testid="google-connected-badge"]').textContent).toContain('Google Connected')
+    expect(host.textContent).toContain('asha.google@gmail.com')
+    expect(document.getElementById('patient-google-link-password')).toBeNull()
+    expect(host.querySelector('[data-testid="google-link-container"]')).toBeNull()
     await act(async () => root.unmount())
   })
 

@@ -15,6 +15,8 @@ function mapPatientProfile(row) {
     district: row.district ?? null,
     bloodGroup: row.blood_group ?? null,
     allergies: row.allergies ?? null,
+    googleLinked: Boolean(row.google_linked),
+    googleEmail: row.google_email ?? null,
     updatedAt: row.updated_at,
   }
 }

@@ -116,7 +116,10 @@ export const googleOnboardingSchema = z.object({
   dateOfBirth: calendarDateSchema
     .refine(value => value >= '1900-01-01', 'Date of birth must be on or after 1900-01-01')
     .refine(value => value <= currentDate(), 'Date of birth cannot be in the future'),
-  gender: z.enum(['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']),
-  city: z.string().trim().min(1).max(100),
+  gender: z.enum(['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']).optional(),
+  state: optionalIndianStateSchema,
+  city: optionalText(100),
   district: z.string().trim().min(1).max(100),
-}).strict()
+}).strict().superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.state, district: value.district, districtField: 'district' }, ctx)
+})

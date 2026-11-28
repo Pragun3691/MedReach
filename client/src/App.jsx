@@ -15,6 +15,7 @@ import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPa
 import { DoctorAccountProfilePage } from './pages/DoctorAccountProfilePage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx'
+import { GoogleOnboardingPage } from './pages/GoogleOnboardingPage.jsx'
 import { PatientProfilePage } from './pages/PatientProfilePage.jsx'
 import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
@@ -49,6 +50,10 @@ function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route
+        path="/google/onboarding"
+        element={<ProtectedRoute allowedRoles={['patient']} allowIncompleteOnboarding><GoogleOnboardingPage /></ProtectedRoute>}
+      />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
       <Route path="/doctor/verification" element={<ProtectedRoute allowedRoles={['doctor']}><DoctorVerificationPage /></ProtectedRoute>} />
       <Route

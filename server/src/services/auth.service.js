@@ -25,6 +25,7 @@ function mapPublicUser(row) {
     email: row.email,
     role: row.role,
     isEnabled: row.is_enabled,
+    onboardingRequired: Boolean(row.onboarding_required),
   }
 }
 

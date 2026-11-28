@@ -1,6 +1,6 @@
 import { getPool } from '../db/pool.js'
 
-const safeUserColumns = 'id, full_name, email, role, is_enabled'
+const safeUserColumns = 'id, full_name, email, role, is_enabled, onboarding_required'
 
 async function withTransaction(databaseProvider, work) {
   const client = await databaseProvider().connect()

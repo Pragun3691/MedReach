@@ -27,7 +27,7 @@ export function createGoogleAuthService({
     },
 
     async signInWithGoogle({ credential, expectedNonce }) {
-      const identity = await verifier.verifyIdToken(credential, { expectedNonce })
+      const identity = await verifier.verifyIdToken(credential, { expectedNonce, requireNonce: true })
       const result = await repository.findOrCreatePatientByGoogleIdentity(identity)
 
       if (result.outcome === 'EMAIL_EXISTS_UNLINKED') {
@@ -69,7 +69,7 @@ export function createGoogleAuthService({
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect')
       }
 
-      const identity = await verifier.verifyIdToken(credential, { expectedNonce })
+      const identity = await verifier.verifyIdToken(credential, { expectedNonce, requireNonce: true })
       const linkResult = await repository.linkGoogleIdentity({
         userId: user.id,
         subject: identity.subject,

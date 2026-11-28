@@ -117,7 +117,7 @@ export function createGoogleAuthRepository(databaseProvider = getPool) {
       })
     },
 
-    async completePatientOnboarding({ userId, fullName, dateOfBirth, gender, city, district, mobileNumber }) {
+    async completePatientOnboarding({ userId, fullName, dateOfBirth, gender, state, city, district, mobileNumber }) {
       return withTransaction(databaseProvider, async client => {
         const userResult = await client.query(
           `SELECT id, role, is_enabled, mobile_number
@@ -147,10 +147,11 @@ export function createGoogleAuthRepository(databaseProvider = getPool) {
           `UPDATE patient_profiles
            SET date_of_birth = $2,
                gender = $3,
-               city = $4,
-               district = $5
+               state = $4,
+               city = $5,
+               district = $6
            WHERE user_id = $1`,
-          [userId, dateOfBirth, gender, city, district],
+          [userId, dateOfBirth, gender ?? null, state ?? null, city ?? null, district],
         )
 
         return updatedUser.rows[0]

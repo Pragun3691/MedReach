@@ -11,8 +11,11 @@ const api = vi.hoisted(() => ({
   listSpecializations: vi.fn(),
   registerPatientAccount: vi.fn(),
   registerDoctorAccount: vi.fn(),
+  getGoogleAuthConfig: vi.fn(),
+  signInWithGoogle: vi.fn(),
 }))
 vi.mock('../lib/api.js', () => api)
+vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: vi.fn() }) }))
 vi.mock('../components/PublicHeader.jsx', () => ({ PublicHeader: () => null }))
 vi.mock('../components/PublicFooter.jsx', () => ({ PublicFooter: () => null }))
 
@@ -451,6 +454,21 @@ describe('Multi-step Patient & Doctor registration regression suite', () => {
     expect(field('fullName').value).toBe(account.fullName)
     await clickNext(host)
     expect(field('email').value).toBe(account.email)
+  })
+
+  it('shows Google sign-in on Patient Step 1 only when enabled and hides it for Doctor registration', async () => {
+    api.getGoogleAuthConfig.mockResolvedValue({
+      enabled: true,
+      clientId: 'test-google-client-id',
+      nonce: 'nonce-reg',
+    })
+    const host = await renderPage('patient')
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
+
+    const doctorTab = [...host.querySelectorAll('[role="tab"], a')].find(el => el.getAttribute('href')?.includes('role=doctor'))
+    await click(doctorTab)
+    expect(host.querySelector('[data-testid="google-signin-container"]')).toBeNull()
   })
 
   it('supports Hindi labels and error messages on patient registration', async () => {

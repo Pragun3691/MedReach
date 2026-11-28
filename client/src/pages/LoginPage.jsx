@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { FormField, inputClassName, PasswordField } from '../components/FormField.jsx'
+import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { getGoogleAuthConfig, signInWithGoogle } from '../lib/api.js'
+import { mapGoogleAuthError } from '../lib/googleAuthErrors.js'
 import { isReturnToAllowedForRole, roleAwareReturnTo, safeInternalReturnTo } from '../lib/navigation.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { messages } from '../i18n/messages.js'
@@ -22,7 +24,6 @@ export function LoginPage() {
   const { status, currentUser, login, refresh } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const googleButtonRef = useRef(null)
   const params = new URLSearchParams(location.search)
   const returnTo = safeInternalReturnTo(params.get('returnTo'))
   const registered = params.get('registered')
@@ -37,9 +38,27 @@ export function LoginPage() {
 
   useEffect(() => {
     if (status === 'authenticated' && currentUser) {
+      if (currentUser.role === 'patient' && currentUser.onboardingRequired) {
+        const onboardingQuery = isReturnToAllowedForRole(returnTo, 'patient') && returnTo !== '/'
+          ? `?${new URLSearchParams({ returnTo }).toString()}`
+          : ''
+        navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+        return
+      }
       navigate(roleAwareReturnTo(returnTo, currentUser.role), { replace: true })
     }
   }, [currentUser, navigate, returnTo, status])
+
+  const refreshGoogleConfig = async () => {
+    try {
+      const config = await getGoogleAuthConfig()
+      if (config?.enabled && config?.clientId) {
+        setGoogleConfig(config)
+      }
+    } catch {
+      // Ignore refresh failure if Google auth is unavailable.
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,63 +72,28 @@ export function LoginPage() {
     return () => controller.abort()
   }, [])
 
-  useEffect(() => {
-    if (portal !== 'patient' || !googleConfig.enabled || !googleConfig.clientId || !googleButtonRef.current) {
-      return undefined
-    }
-
-    let cancelled = false
-
-    async function handleCredentialResponse(response) {
-      if (cancelled || !response?.credential) return
-      setSubmitting(true)
-      setApiError('')
-      try {
-        const result = await signInWithGoogle(response.credential)
-        await refresh?.()
-        if (result.status === 'ONBOARDING_REQUIRED') {
-          navigate('/profile', { replace: true })
-        } else {
-          navigate(returnTo, { replace: true })
-        }
-      } catch (error) {
-        setApiError(error.message || t('auth.signInError'))
-      } finally {
-        if (!cancelled) setSubmitting(false)
+  async function handleGoogleCredential(credential) {
+    if (submitting) return
+    setSubmitting(true)
+    setApiError('')
+    try {
+      const result = await signInWithGoogle(credential)
+      await refresh?.()
+      if (result.status === 'ONBOARDING_REQUIRED') {
+        const onboardingQuery = isReturnToAllowedForRole(returnTo, 'patient') && returnTo !== '/'
+          ? `?${new URLSearchParams({ returnTo }).toString()}`
+          : ''
+        navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+      } else {
+        navigate(roleAwareReturnTo(returnTo, 'patient'), { replace: true })
       }
+    } catch (error) {
+      setApiError(mapGoogleAuthError(error, t))
+      await refreshGoogleConfig()
+    } finally {
+      setSubmitting(false)
     }
-
-    function renderGoogleButton() {
-      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) return
-      window.google.accounts.id.initialize({
-        client_id: googleConfig.clientId,
-        nonce: googleConfig.nonce ?? undefined,
-        callback: handleCredentialResponse,
-      })
-      googleButtonRef.current.replaceChildren()
-      window.google.accounts.id.renderButton(googleButtonRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: 320,
-      })
-    }
-
-    if (window.google?.accounts?.id) {
-      renderGoogleButton()
-      return () => { cancelled = true }
-    }
-
-    const script = document.createElement('script')
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.async = true
-    script.defer = true
-    script.onload = renderGoogleButton
-    document.head.append(script)
-
-    return () => {
-      cancelled = true
-    }
-  }, [googleConfig.clientId, googleConfig.enabled, googleConfig.nonce, navigate, portal, refresh, returnTo, t])
+  }
 
   function switchPortal(nextPortal) {
     setPortal(nextPortal)
@@ -287,7 +271,19 @@ export function LoginPage() {
           </form>
 
           {portal === 'patient' && googleConfig.enabled && (
-            <div className="mt-5 flex justify-center" data-testid="google-signin-container" ref={googleButtonRef} />
+            <div className="mt-5 space-y-3">
+              <div className="flex items-center gap-3 text-xs text-[#5B6B76]">
+                <span className="h-px flex-1 bg-[#E5DEC9]" />
+                <span>{t('googleAuth.orDivider')}</span>
+                <span className="h-px flex-1 bg-[#E5DEC9]" />
+              </div>
+              <GoogleSignInButton
+                config={googleConfig}
+                disabled={submitting}
+                onCredential={handleGoogleCredential}
+                onError={setApiError}
+              />
+            </div>
           )}
 
           <p className="mt-5 border-t border-[#EAE5DA] pt-4 text-sm text-[#43545F]">

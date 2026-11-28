@@ -3,12 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { DateOfBirthField } from '../components/DateOfBirthField.jsx'
 import { FormField, inputClassName, PasswordField } from '../components/FormField.jsx'
+import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx'
 import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
-import { validateDateOfBirthValue } from '../lib/dateOfBirth.js'
+import { useAuth } from '../hooks/useAuth.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { messages, specializationDisplayName } from '../i18n/messages.js'
-import { listSpecializations, registerDoctorAccount, registerPatientAccount } from '../lib/api.js'
-import { isReturnToAllowedForRole, safeInternalReturnTo } from '../lib/navigation.js'
+import { getGoogleAuthConfig, listSpecializations, registerDoctorAccount, registerPatientAccount, signInWithGoogle } from '../lib/api.js'
+import { validateDateOfBirthValue } from '../lib/dateOfBirth.js'
+import { mapGoogleAuthError } from '../lib/googleAuthErrors.js'
+import { isReturnToAllowedForRole, roleAwareReturnTo, safeInternalReturnTo } from '../lib/navigation.js'
 import { validateCredentials } from '../lib/verification.js'
 
 const initialPatient = {
@@ -113,6 +116,7 @@ function findEarliestStepWithError(stepMap, fieldErrors) {
 
 export function RegisterPage() {
   const { language, t } = useLanguage()
+  const authContext = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const role = searchParams.get('role') === 'doctor' ? 'doctor' : 'patient'
@@ -132,6 +136,19 @@ export function RegisterPage() {
   const submissionPending = useRef(false)
   const [specializations, setSpecializations] = useState([])
   const [specializationError, setSpecializationError] = useState('')
+  const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: null, nonce: null })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.resolve(getGoogleAuthConfig?.(controller.signal))
+      .then(config => {
+        if (config?.enabled && config?.clientId) {
+          setGoogleConfig(config)
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -348,6 +365,32 @@ export function RegisterPage() {
 
   const roleReturnTo = isReturnToAllowedForRole(returnTo, role) && returnTo !== '/' ? returnTo : null
   const loginUrl = `/login?${new URLSearchParams({ role, ...(roleReturnTo ? { returnTo: roleReturnTo } : {}) }).toString()}`
+
+  async function handleGoogleCredential(credential) {
+    if (submitting) return
+    setSubmitting(true)
+    setApiError('')
+    try {
+      const result = await signInWithGoogle(credential)
+      await authContext?.refresh?.()
+      if (result.status === 'ONBOARDING_REQUIRED') {
+        const onboardingQuery = roleReturnTo ? `?${new URLSearchParams({ returnTo: roleReturnTo }).toString()}` : ''
+        navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+      } else {
+        navigate(roleAwareReturnTo(returnTo, 'patient'), { replace: true })
+      }
+    } catch (error) {
+      setApiError(mapGoogleAuthError(error, t))
+      try {
+        const refreshed = await getGoogleAuthConfig?.()
+        if (refreshed?.enabled && refreshed?.clientId) setGoogleConfig(refreshed)
+      } catch {
+        // Ignore refresh error.
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
   const doctorParams = new URLSearchParams({ role: 'doctor' })
   if (isReturnToAllowedForRole(returnTo, 'doctor') && returnTo !== '/') doctorParams.set('returnTo', returnTo)
   const doctorRegisterUrl = `/register?${doctorParams.toString()}`
@@ -875,6 +918,22 @@ export function RegisterPage() {
         </form>
 
         <div className="mt-5 border-t border-[#EAE5DA] pt-4 text-sm text-[#43545F]">
+          {role === 'patient' && currentStep === 1 && googleConfig.enabled && (
+            <div className="mb-5 space-y-3">
+              <div className="flex items-center gap-3 text-xs text-[#5B6B76]">
+                <span className="h-px flex-1 bg-[#E5DEC9]" />
+                <span>{t('googleAuth.orDivider')}</span>
+                <span className="h-px flex-1 bg-[#E5DEC9]" />
+              </div>
+              <GoogleSignInButton
+                config={googleConfig}
+                disabled={submitting}
+                onCredential={handleGoogleCredential}
+                onError={setApiError}
+                text="signup_with"
+              />
+            </div>
+          )}
           <p>
             {t('auth.already')}{' '}
             <Link className="font-semibold text-[#2C7A68] hover:underline" to={loginUrl}>{t('auth.signIn')}</Link>

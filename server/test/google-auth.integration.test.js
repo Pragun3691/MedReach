@@ -295,4 +295,138 @@ describe.skipIf(!hasDatabase)('Google Patient sign-in, linking, and onboarding i
     expect(disabledRes.status).toBe(403)
     expect(disabledRes.body.error.code).toBe('ACCOUNT_DISABLED')
   })
+
+  it('prevents nonce replay and blocks incomplete Google onboarding accounts from protected patient APIs', async () => {
+    // Missing session nonce is rejected
+    const noNonceAgent = request.agent(app)
+    const unlinkedToken = await issueGoogleToken({
+      sub: 'sub-no-nonce',
+      email: 'nononce@gmail.com',
+      nonce: 'forged-nonce',
+    })
+    const noNonceRes = await noNonceAgent.post('/api/auth/google').send({ credential: unlinkedToken })
+    expect(noNonceRes.status).toBe(401)
+    expect(noNonceRes.body.error.code).toBe('GOOGLE_NONCE_INVALID')
+
+    // Valid nonce is single-use (replay fails)
+    const agent = request.agent(app)
+    const cfg = await agent.get('/api/auth/google/config').expect(200)
+    const token = await issueGoogleToken({
+      sub: 'sub-onboard-guard',
+      email: 'onboard.guard@gmail.com',
+      nonce: cfg.body.nonce,
+    })
+    const signInRes = await agent.post('/api/auth/google').send({ credential: token }).expect(200)
+    expect(signInRes.body.status).toBe('ONBOARDING_REQUIRED')
+
+    // Replaying same token/nonce in a second request is rejected
+    const replayAgent = request.agent(app)
+    const replayRes = await replayAgent.post('/api/auth/google').send({ credential: token })
+    expect(replayRes.status).toBe(401)
+    expect(replayRes.body.error.code).toBe('GOOGLE_NONCE_INVALID')
+
+    // Incomplete Google patient is blocked from appointments, documents, and profile updates
+    const csrfRes = await agent.get('/api/auth/csrf').expect(200)
+    const csrf = csrfRes.body.csrfToken
+
+    const apptList = await agent.get('/api/appointments/me')
+    expect(apptList.status).toBe(403)
+    expect(apptList.body.error.code).toBe('ONBOARDING_REQUIRED')
+
+    const bookRes = await agent.post('/api/appointments').set('X-CSRF-Token', csrf).send({ blockId: 1 })
+    expect(bookRes.status).toBe(403)
+    expect(bookRes.body.error.code).toBe('ONBOARDING_REQUIRED')
+
+    const docsList = await agent.get('/api/documents')
+    expect(docsList.status).toBe(403)
+    expect(docsList.body.error.code).toBe('ONBOARDING_REQUIRED')
+
+    const profilePatch = await agent.patch('/api/patients/me/profile').set('X-CSRF-Token', csrf).send({ city: 'Pune' })
+    expect(profilePatch.status).toBe(403)
+    expect(profilePatch.body.error.code).toBe('ONBOARDING_REQUIRED')
+
+    // Invalid state/district on onboarding is rejected with 400
+    await agent.post('/api/auth/google/complete-onboarding')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        fullName: 'Guard Patient',
+        mobileNumber: '9876543211',
+        dateOfBirth: '1994-05-10',
+        gender: 'female',
+        state: 'Maharashtra',
+        district: 'Jaipur',
+        city: 'Pune',
+      })
+      .expect(400)
+
+    // Completing onboarding with valid state/district unlocks protected patient APIs
+    const completeRes = await agent.post('/api/auth/google/complete-onboarding')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        fullName: 'Guard Patient',
+        mobileNumber: '9876543211',
+        dateOfBirth: '1994-05-10',
+        gender: 'female',
+        state: 'Maharashtra',
+        district: 'Pune',
+        city: 'Kothrud',
+      })
+      .expect(200)
+    expect(completeRes.body.user.onboardingRequired).toBe(false)
+
+    const profileAfter = await agent.get('/api/patients/me/profile').expect(200)
+    expect(profileAfter.body.profile).toMatchObject({
+      state: 'Maharashtra',
+      district: 'Pune',
+      city: 'Kothrud',
+      googleLinked: true,
+      googleEmail: 'onboard.guard@gmail.com',
+    })
+  })
+
+  it('supports StrictMode double config fetch, blocks concurrent nonce replay, and allows optional gender on onboarding', async () => {
+    const agent = request.agent(app)
+    const cfg1 = await agent.get('/api/auth/google/config').expect(200)
+    const cfg2 = await agent.get('/api/auth/google/config').expect(200)
+    expect(cfg1.body.nonce).not.toBe(cfg2.body.nonce)
+
+    // First nonce remains valid after second config fetch (StrictMode safe)
+    const token1 = await issueGoogleToken({
+      sub: 'sub-concurrent-test',
+      email: 'concurrent.google@gmail.com',
+      nonce: cfg1.body.nonce,
+    })
+
+    // Concurrent replay with same token/nonce allows exactly one success
+    const [resA, resB] = await Promise.all([
+      agent.post('/api/auth/google').send({ credential: token1 }),
+      agent.post('/api/auth/google').send({ credential: token1 }),
+    ])
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b)
+    expect(statuses).toEqual([200, 401])
+    const rejected = resA.status === 401 ? resA : resB
+    expect(rejected.body.error.code).toBe('GOOGLE_NONCE_INVALID')
+
+    // Complete onboarding without gender (gender is optional)
+    const csrfRes = await agent.get('/api/auth/csrf').expect(200)
+    const onboardRes = await agent.post('/api/auth/google/complete-onboarding')
+      .set('X-CSRF-Token', csrfRes.body.csrfToken)
+      .send({
+        fullName: 'Concurrent Test',
+        mobileNumber: '9876543212',
+        dateOfBirth: '1993-08-20',
+        state: 'Maharashtra',
+        district: 'Pune',
+      })
+      .expect(200)
+    expect(onboardRes.body.user.onboardingRequired).toBe(false)
+
+    const profileRes = await agent.get('/api/patients/me/profile').expect(200)
+    expect(profileRes.body.profile).toMatchObject({
+      gender: null,
+      state: 'Maharashtra',
+      district: 'Pune',
+      googleLinked: true,
+    })
+  })
 })
