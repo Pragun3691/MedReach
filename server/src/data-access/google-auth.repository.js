@@ -164,6 +164,32 @@ export function createGoogleAuthRepository(databaseProvider = getPool) {
         return updatedUser.rows[0]
       })
     },
+
+    async issueGoogleNonce({ nonceHash, sessionId, ttlSeconds = 900 }) {
+      await databaseProvider().query(
+        `DELETE FROM google_auth_nonces
+         WHERE expires_at < NOW() - INTERVAL '5 minutes'`,
+      )
+      await databaseProvider().query(
+        `INSERT INTO google_auth_nonces (nonce_hash, session_id, expires_at)
+         VALUES ($1, $2, NOW() + make_interval(secs => $3))`,
+        [nonceHash, sessionId, ttlSeconds],
+      )
+    },
+
+    async consumeGoogleNonce({ nonceHash, sessionId }) {
+      const result = await databaseProvider().query(
+        `UPDATE google_auth_nonces
+         SET consumed_at = NOW()
+         WHERE nonce_hash = $1
+           AND session_id = $2
+           AND consumed_at IS NULL
+           AND expires_at > NOW()
+         RETURNING nonce_hash`,
+        [nonceHash, sessionId],
+      )
+      return result.rows.length > 0
+    },
   }
 }
 

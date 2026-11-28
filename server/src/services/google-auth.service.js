@@ -1,7 +1,23 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { createGoogleAuthRepository, googleAuthRepository } from '../data-access/google-auth.repository.js'
 import { AppError } from '../errors/app-error.js'
 import { createGoogleIdTokenVerifier } from '../security/google-oidc.js'
 import { verifyPassword } from '../security/password.js'
+
+function hashNonce(nonce) {
+  return createHash('sha256').update(nonce).digest('hex')
+}
+
+function extractJwtNonce(credential) {
+  const parts = typeof credential === 'string' ? credential.split('.') : []
+  if (parts.length !== 3) return null
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    return typeof payload?.nonce === 'string' && payload.nonce ? payload.nonce : null
+  } catch {
+    return null
+  }
+}
 
 function mapGoogleUser(row) {
   return {
@@ -24,6 +40,27 @@ export function createGoogleAuthService({
         enabled: verifier.isConfigured,
         clientId: verifier.clientId,
       }
+    },
+
+    async issueNonce({ sessionId }) {
+      if (!sessionId) return null
+      const nonce = randomBytes(16).toString('hex')
+      await repository.issueGoogleNonce({
+        nonceHash: hashNonce(nonce),
+        sessionId: String(sessionId),
+      })
+      return nonce
+    },
+
+    async consumeNonce({ sessionId, credential }) {
+      if (!sessionId) return null
+      const tokenNonce = extractJwtNonce(credential)
+      if (!tokenNonce) return null
+      const consumed = await repository.consumeGoogleNonce({
+        nonceHash: hashNonce(tokenNonce),
+        sessionId: String(sessionId),
+      })
+      return consumed ? tokenNonce : null
     },
 
     async signInWithGoogle({ credential, expectedNonce }) {

@@ -48,8 +48,15 @@ export function createAuthRouter(
     message: 'Too many password recovery requests. Please wait a minute and try again.',
   })
 
-  router.post('/register/patient', controller.registerPatient)
-  router.post('/register/doctor', controller.registerDoctor)
+  const registerLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: rateLimits.registerMax ?? 30,
+    keyGenerator: request => `register:${request.ip}`,
+    message: 'Too many registration attempts. Please wait a minute and try again.',
+  })
+
+  router.post('/register/patient', registerLimiter, controller.registerPatient)
+  router.post('/register/doctor', registerLimiter, controller.registerDoctor)
   router.post('/login', loginLimiter, controller.login)
   router.post('/logout', authenticate, controller.logout)
   router.get('/me', authenticate, controller.me)

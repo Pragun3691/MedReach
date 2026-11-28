@@ -33,6 +33,11 @@ export function createRateLimiter({
           buckets.delete(entryKey)
         }
       }
+      while (buckets.size >= 10_000) {
+        const oldestKey = buckets.keys().next().value
+        if (oldestKey === undefined) break
+        buckets.delete(oldestKey)
+      }
     }
 
     next()

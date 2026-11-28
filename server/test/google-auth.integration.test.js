@@ -2,6 +2,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { down as migrationDown } from '../migrations/1790800000000_add-google-identity.js'
+import { down as durableNonceMigrationDown } from '../migrations/1791100000000_add-durable-google-nonces.js'
 import { createApp } from '../src/app.js'
 import { createGoogleAuthRepository } from '../src/data-access/google-auth.repository.js'
 import { getPool } from '../src/db/pool.js'
@@ -12,8 +13,9 @@ const hasDatabase = Boolean(process.env.DATABASE_URL)
 const testClientId = 'medreach-test-client.apps.googleusercontent.com'
 
 describe('Google OIDC verifier and migration', () => {
-  it('keeps migration 1790800000000 forward-only', () => {
+  it('keeps migration 1790800000000 and 1791100000000 forward-only', () => {
     expect(() => migrationDown()).toThrow(/forward-only/i)
+    expect(() => durableNonceMigrationDown()).toThrow(/forward-only/i)
   })
 
   it('rejects invalid tokens, wrong audience, wrong issuer, expired tokens, unverified email, and bad nonce', async () => {
@@ -428,5 +430,50 @@ describe.skipIf(!hasDatabase)('Google Patient sign-in, linking, and onboarding i
       district: 'Pune',
       googleLinked: true,
     })
+  })
+
+  it('persists consumed Google nonces in PostgreSQL across simulated backend restarts', async () => {
+    const { privateKey: restartKey, publicKey: restartPub } = await generateKeyPair('RS256')
+    const jwk = await exportJWK(restartPub)
+    jwk.kid = 'restart-key'
+    jwk.alg = 'RS256'
+    jwk.use = 'sig'
+    const jwks = createLocalJWKSet({ keys: [jwk] })
+
+    const makeRestartApp = () => createApp({
+      googleAuth: createGoogleAuthService({
+        repository: createGoogleAuthRepository(() => pool),
+        verifier: createGoogleIdTokenVerifier({ clientId: testClientId, jwks }),
+      }),
+    })
+
+    const appBeforeRestart = makeRestartApp()
+    const agent = request.agent(appBeforeRestart)
+    const cfg = await agent.get('/api/auth/google/config').expect(200)
+
+    const token = await new SignJWT({
+      iss: 'https://accounts.google.com',
+      aud: testClientId,
+      sub: 'sub-restart-test',
+      email: 'restart.google@gmail.com',
+      email_verified: true,
+      name: 'Restart Test',
+      nonce: cfg.body.nonce,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'restart-key' })
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(restartKey)
+
+    await agent.post('/api/auth/google').send({ credential: token }).expect(200)
+
+    // Simulate a backend process restart (brand-new app/controller instance)
+    const appAfterRestart = makeRestartApp()
+    const replayRes = await request.agent(appAfterRestart)
+      .post('/api/auth/google')
+      .set('Cookie', agent.jar.getCookies({ domain: '127.0.0.1', path: '/' }).map(c => `${c.name}=${c.value}`).join('; '))
+      .send({ credential: token })
+      .expect(401)
+    expect(replayRes.body.error.code).toBe('GOOGLE_NONCE_INVALID')
   })
 })

@@ -20,21 +20,6 @@ import {
 
 const googleNonceTtlMs = 15 * 60 * 1000
 const maxSessionGoogleNonces = 5
-const maxClaimedGoogleNonces = 10_000
-const claimedGoogleNonces = new Map()
-
-function pruneExpiredClaims(now) {
-  for (const [nonce, expiresAt] of claimedGoogleNonces.entries()) {
-    if (expiresAt <= now) {
-      claimedGoogleNonces.delete(nonce)
-    }
-  }
-  while (claimedGoogleNonces.size >= maxClaimedGoogleNonces) {
-    const oldestKey = claimedGoogleNonces.keys().next().value
-    if (oldestKey === undefined) break
-    claimedGoogleNonces.delete(oldestKey)
-  }
-}
 
 function issueSessionGoogleNonce(session) {
   const now = Date.now()
@@ -48,8 +33,6 @@ function issueSessionGoogleNonce(session) {
 
 function claimMatchingSessionNonce(session, credential) {
   const now = Date.now()
-  pruneExpiredClaims(now)
-
   const parts = typeof credential === 'string' ? credential.split('.') : []
   if (parts.length !== 3) return null
 
@@ -63,9 +46,7 @@ function claimMatchingSessionNonce(session, credential) {
     return null
   }
 
-  if (!tokenNonce || claimedGoogleNonces.has(tokenNonce)) {
-    return null
-  }
+  if (!tokenNonce) return null
 
   const nonces = Array.isArray(session?.googleAuthNonces) ? session.googleAuthNonces : []
   const matchIndex = nonces.findIndex(item => item?.nonce === tokenNonce && item.expiresAt > now)
@@ -73,7 +54,6 @@ function claimMatchingSessionNonce(session, credential) {
     return null
   }
 
-  claimedGoogleNonces.set(tokenNonce, now + googleNonceTtlMs)
   session.googleAuthNonces = nonces.filter((_, index) => index !== matchIndex)
   return tokenNonce
 }
@@ -185,16 +165,24 @@ export function createAuthController(
         response.set('Cache-Control', 'no-store').status(200).json({ enabled: false, clientId: null })
         return
       }
-      const nonce = issueSessionGoogleNonce(request.session)
+      request.session.googleAuthActive = true
+      const nonce = typeof googleAuth.issueNonce === 'function'
+        ? await googleAuth.issueNonce({ sessionId: request.sessionID })
+        : issueSessionGoogleNonce(request.session)
       await saveSession(request)
       response.set('Cache-Control', 'no-store').status(200).json({ ...config, nonce })
     },
 
     async googleSignIn(request, response) {
       const { credential } = googleSignInSchema.parse(request.body)
-      const expectedNonce = claimMatchingSessionNonce(request.session, credential)
-      if (expectedNonce && request.session) {
-        await saveSession(request)
+      let expectedNonce
+      if (typeof googleAuth.consumeNonce === 'function') {
+        expectedNonce = await googleAuth.consumeNonce({ sessionId: request.sessionID, credential })
+      } else {
+        expectedNonce = claimMatchingSessionNonce(request.session, credential)
+        if (expectedNonce && request.session) {
+          await saveSession(request)
+        }
       }
 
       const result = await googleAuth.signInWithGoogle({ credential, expectedNonce })
@@ -208,9 +196,14 @@ export function createAuthController(
 
     async googleLink(request, response) {
       const { credential, currentPassword } = googleLinkSchema.parse(request.body)
-      const expectedNonce = claimMatchingSessionNonce(request.session, credential)
-      if (expectedNonce && request.session) {
-        await saveSession(request)
+      let expectedNonce
+      if (typeof googleAuth.consumeNonce === 'function') {
+        expectedNonce = await googleAuth.consumeNonce({ sessionId: request.sessionID, credential })
+      } else {
+        expectedNonce = claimMatchingSessionNonce(request.session, credential)
+        if (expectedNonce && request.session) {
+          await saveSession(request)
+        }
       }
       const result = await googleAuth.linkExistingPatient({
         userId: request.authUser.id,
