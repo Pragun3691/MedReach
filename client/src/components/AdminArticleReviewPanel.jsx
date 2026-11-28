@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAdminArticle } from '../lib/articleApi.js'
+import {
+  approveAdminArticle,
+  archiveAdminArticle,
+  getAdminArticle,
+  rejectAdminArticle,
+} from '../lib/articleApi.js'
+import { validateModerationReason } from '../lib/articleValidation.js'
 import { verificationLabels } from '../lib/verification.js'
+import { AdminArticleHistorySection } from './AdminArticleHistorySection.jsx'
+import { AdminModerationReasonDialog } from './AdminModerationReasonDialog.jsx'
+import { ArticleConfirmDialog } from './ArticleConfirmDialog.jsx'
 import { ArticleMarkdownRenderer } from './ArticleMarkdownRenderer.jsx'
 import { ArticleStatusBadge } from './ArticleStatusBadge.jsx'
 
@@ -23,11 +32,46 @@ function isAuthError(err) {
   )
 }
 
-export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
+function formatModerationErrorMessage(err) {
+  const base = err?.message || 'Moderation action failed.'
+  if (err?.status) return base
+  return `${base} The moderation status may have changed on the server — reload this article to verify its latest state before retrying.`
+}
+
+export function AdminArticleReviewPanel({
+  articleId,
+  authGeneration = 0,
+  onAuthorizationError,
+  onModerationSuccess,
+  refreshToken = 0,
+}) {
   const [reloadToken, setReloadToken] = useState(0)
-  const requestKey = articleId ? `${articleId}:${reloadToken}` : null
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0)
+  const requestKey = articleId ? `${articleId}:${reloadToken}:${refreshToken}` : null
   const [detailState, setDetailState] = useState({ key: null, article: null, error: null })
+
+  const [dialogMode, setDialogMode] = useState(null) // 'approve' | 'reject' | 'archive' | null
+  const [reasonInput, setReasonInput] = useState('')
+  const [reasonValidationError, setReasonValidationError] = useState('')
+  const [mutationPending, setMutationPending] = useState(false)
+  const [actionError, setActionError] = useState(null)
+
+  const isMountedRef = useRef(true)
+  const mutatingRef = useRef(false)
+  const activeOperationIdRef = useRef(0)
   const activeRequestIdRef = useRef(0)
+  const currentArticleRef = useRef(null)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    currentArticleRef.current = detailState.key === requestKey ? detailState.article : null
+  }, [detailState, requestKey])
 
   useEffect(() => {
     if (!articleId) return undefined
@@ -36,28 +80,135 @@ export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
     const requestId = activeRequestIdRef.current + 1
     activeRequestIdRef.current = requestId
     const targetKey = requestKey
+    const startAuthGeneration = authGeneration
 
     getAdminArticle(articleId, controller.signal)
       .then(data => {
-        if (controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        if (!isMountedRef.current || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        currentArticleRef.current = data.article
         setDetailState({ key: targetKey, article: data.article, error: null })
+        setActionError(null)
       })
       .catch(err => {
-        if (err.name === 'AbortError' || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        if (!isMountedRef.current || err.name === 'AbortError' || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
         if (isAuthError(err)) {
+          currentArticleRef.current = null
           setDetailState({ key: targetKey, article: null, error: null })
-          onAuthorizationError?.(err)
+          onAuthorizationError?.(err, startAuthGeneration)
           return
         }
+        currentArticleRef.current = null
         setDetailState({ key: targetKey, article: null, error: err })
       })
 
     return () => controller.abort()
-  }, [articleId, onAuthorizationError, reloadToken, requestKey])
+  }, [articleId, authGeneration, onAuthorizationError, refreshToken, reloadToken, requestKey])
 
   const handleRetry = useCallback(() => {
+    setActionError(null)
     setReloadToken(token => token + 1)
   }, [])
+
+  const openDialog = useCallback(mode => {
+    if (mutatingRef.current) return
+    setActionError(null)
+    setReasonValidationError('')
+    setDialogMode(mode)
+  }, [])
+
+  const closeDialog = useCallback(() => {
+    if (mutatingRef.current) return
+    setDialogMode(null)
+    setReasonValidationError('')
+  }, [])
+
+  const runModerationMutation = useCallback(async mode => {
+    const targetArticle = currentArticleRef.current
+    if (mutatingRef.current || !targetArticle) return
+
+    let trimmedReason = ''
+    if (mode === 'reject' || mode === 'archive') {
+      const check = validateModerationReason(reasonInput)
+      if (!check.isValid) {
+        setReasonValidationError(check.error)
+        return
+      }
+      trimmedReason = check.trimmed
+    }
+
+    const opId = activeOperationIdRef.current + 1
+    activeOperationIdRef.current = opId
+    const startAuthGeneration = authGeneration
+    mutatingRef.current = true
+    setMutationPending(true)
+    setReasonValidationError('')
+    setActionError(null)
+
+    try {
+      let result
+      if (mode === 'approve') {
+        result = await approveAdminArticle(targetArticle.id, targetArticle.version)
+      } else if (mode === 'reject') {
+        result = await rejectAdminArticle(targetArticle.id, {
+          version: targetArticle.version,
+          reason: trimmedReason,
+        })
+      } else {
+        result = await archiveAdminArticle(targetArticle.id, {
+          version: targetArticle.version,
+          reason: trimmedReason,
+        })
+      }
+
+      const updated = result.article
+      const panelActive = isMountedRef.current && activeOperationIdRef.current === opId
+      onModerationSuccess?.({ article: updated, action: mode, panelActive, authGeneration: startAuthGeneration })
+      if (!panelActive) return
+      currentArticleRef.current = updated
+      setDetailState({ key: requestKey, article: updated, error: null })
+      setDialogMode(null)
+      setReasonInput('')
+      setHistoryRefreshKey(key => key + 1)
+    } catch (err) {
+      if (!isMountedRef.current || activeOperationIdRef.current !== opId) return
+
+      if (isAuthError(err)) {
+        currentArticleRef.current = null
+        setDetailState({ key: requestKey, article: null, error: null })
+        setDialogMode(null)
+        onAuthorizationError?.(err, startAuthGeneration)
+        return
+      }
+
+      if (err?.status === 404 || err?.code === 'ARTICLE_NOT_FOUND') {
+        currentArticleRef.current = null
+        setDialogMode(null)
+        setDetailState({ key: requestKey, article: null, error: err })
+        return
+      }
+
+      if (err?.code === 'ARTICLE_CONFLICT' || err?.status === 409) {
+        setDialogMode(null)
+        setActionError(err)
+        return
+      }
+
+      setActionError(Object.assign(new Error(formatModerationErrorMessage(err)), {
+        code: err?.code,
+        status: err?.status,
+      }))
+    } finally {
+      if (activeOperationIdRef.current === opId) {
+        mutatingRef.current = false
+        if (isMountedRef.current) setMutationPending(false)
+      }
+    }
+  }, [authGeneration, onAuthorizationError, onModerationSuccess, reasonInput, requestKey])
+
+  const handleHistoryAuthorizationError = useCallback(
+    err => onAuthorizationError?.(err, authGeneration),
+    [authGeneration, onAuthorizationError],
+  )
 
   if (!articleId) {
     return (
@@ -74,6 +225,10 @@ export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
   const error = detailState.key === requestKey ? detailState.error : null
   const article = detailState.key === requestKey ? detailState.article : null
   const isNotFound = error?.status === 404 || error?.code === 'ARTICLE_NOT_FOUND'
+  const canModeratePending = article?.status === 'pending_review'
+  const canArchivePublished = article?.status === 'published'
+  const isConflict = actionError?.code === 'ARTICLE_CONFLICT'
+  const isDoctorUnavailable = actionError?.code === 'DOCTOR_UNAVAILABLE'
 
   return (
     <section
@@ -108,12 +263,49 @@ export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
       {!loading && !error && article && (
         <div className="space-y-6">
           <div className="border-b border-slate-200 pb-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <ArticleStatusBadge
-                lastEditedAfterPublishAt={article.lastEditedAfterPublishAt}
-                status={article.status}
-              />
-              <span className="text-xs font-medium text-slate-500">Version {article.version}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <ArticleStatusBadge
+                  lastEditedAfterPublishAt={article.lastEditedAfterPublishAt}
+                  status={article.status}
+                />
+                <span className="text-xs font-medium text-slate-500">Version {article.version}</span>
+              </div>
+
+              {(canModeratePending || canArchivePublished) && (
+                <div className="flex flex-wrap gap-2">
+                  {canModeratePending && (
+                    <>
+                      <button
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#2c7a68] px-4 py-2 text-sm font-semibold text-white hover:bg-[#236354] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] disabled:cursor-wait disabled:opacity-60"
+                        disabled={mutationPending}
+                        onClick={() => openDialog('approve')}
+                        type="button"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-wait disabled:opacity-60"
+                        disabled={mutationPending}
+                        onClick={() => openDialog('reject')}
+                        type="button"
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                  {canArchivePublished && (
+                    <button
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-wait disabled:opacity-60"
+                      disabled={mutationPending}
+                      onClick={() => openDialog('archive')}
+                      type="button"
+                    >
+                      Archive
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <h2
@@ -127,6 +319,28 @@ export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
               <p className="mt-2 break-words text-sm leading-6 text-slate-600">{article.summary}</p>
             )}
           </div>
+
+          {actionError && !dialogMode && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-950" role="alert">
+              <p className="font-semibold">
+                {isDoctorUnavailable
+                  ? 'Author eligibility conflict'
+                  : isConflict
+                    ? 'Article state conflict'
+                    : 'Moderation action could not be completed'}
+              </p>
+              <p className="mt-1 text-rose-900">{actionError.message}</p>
+              {(isConflict || isDoctorUnavailable || !actionError.status) && (
+                <button
+                  className="mt-3 inline-flex min-h-9 items-center justify-center rounded-lg bg-[#0f2747] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#173960]"
+                  onClick={handleRetry}
+                  type="button"
+                >
+                  Reload latest article
+                </button>
+              )}
+            </div>
+          )}
 
           <div
             className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"
@@ -225,8 +439,56 @@ export function AdminArticleReviewPanel({ articleId, onAuthorizationError }) {
               <p className="text-sm text-slate-500">No Markdown content yet.</p>
             )}
           </div>
+
+          <AdminArticleHistorySection
+            articleId={article.id}
+            onAuthorizationError={handleHistoryAuthorizationError}
+            refreshKey={historyRefreshKey}
+          />
         </div>
       )}
+
+      <ArticleConfirmDialog
+        cancelLabel="Cancel"
+        confirmLabel="Approve & publish"
+        confirmTone="primary"
+        description="Approving makes this article publicly accessible on Health Hub, subject to the author's active doctor eligibility."
+        error={dialogMode === 'approve' ? (actionError?.message ?? '') : ''}
+        eyebrow="Publish article"
+        onClose={closeDialog}
+        onConfirm={() => runModerationMutation('approve')}
+        open={dialogMode === 'approve'}
+        pending={mutationPending}
+        title="Approve and publish this article?"
+      />
+
+      <AdminModerationReasonDialog
+        confirmLabel={dialogMode === 'archive' ? 'Archive article' : 'Reject article'}
+        description={
+          dialogMode === 'archive'
+            ? 'Archiving a published article permanently removes it from public listings and marks it read-only.'
+            : 'Provide clear feedback explaining what needs to be revised. The Doctor can revise and resubmit the article.'
+        }
+        eyebrow={dialogMode === 'archive' ? 'Permanent archival' : 'Request revision'}
+        onClose={closeDialog}
+        onConfirm={() => runModerationMutation(dialogMode)}
+        onReasonChange={value => {
+          setReasonInput(value)
+          if (reasonValidationError) setReasonValidationError('')
+        }}
+        open={dialogMode === 'reject' || dialogMode === 'archive'}
+        pending={mutationPending}
+        reason={reasonInput}
+        reasonLabel={dialogMode === 'archive' ? 'Archive reason (required)' : 'Rejection reason (required)'}
+        reasonPlaceholder={
+          dialogMode === 'archive'
+            ? 'Explain why this published article is being archived'
+            : 'Explain what the Doctor should revise before resubmitting'
+        }
+        serverError={dialogMode === 'reject' || dialogMode === 'archive' ? (actionError?.message ?? '') : ''}
+        title={dialogMode === 'archive' ? 'Archive published article?' : 'Reject article submission?'}
+        validationError={reasonValidationError}
+      />
     </section>
   )
 }

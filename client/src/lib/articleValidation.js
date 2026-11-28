@@ -134,3 +134,17 @@ export function buildPatchArticlePayload(form, baselineArticle) {
     ...patch,
   }
 }
+
+export function validateModerationReason(reason) {
+  const trimmed = (reason ?? '').trim()
+  if (unicodeLength(trimmed) < 1) {
+    return { error: 'Enter a reason before confirming.', trimmed, isValid: false }
+  }
+  if (unicodeLength(trimmed) > 2000) {
+    return { error: 'Reason must be 2,000 characters or fewer.', trimmed, isValid: false }
+  }
+  if (!hasNoDisallowedMultilineControlCharacters(trimmed)) {
+    return { error: 'Unsupported control characters are not allowed in the reason.', trimmed, isValid: false }
+  }
+  return { error: null, trimmed, isValid: true }
+}

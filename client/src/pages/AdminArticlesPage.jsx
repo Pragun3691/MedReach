@@ -73,18 +73,38 @@ export function AdminArticlesPage() {
   const [selectedArticleId, setSelectedArticleId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
+  const [errorContext, setErrorContext] = useState(null) // 'initial' | 'load_more' | 'refresh' | null
+  const [moderationNotice, setModerationNotice] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
+  const [detailRefreshToken, setDetailRefreshToken] = useState(0)
+  const [authGeneration, setAuthGeneration] = useState(0)
 
   const isMountedRef = useRef(true)
+  const authInvalidatedRef = useRef(false)
+  const authGenerationRef = useRef(0)
   const activeRequestIdRef = useRef(0)
   const initialControllerRef = useRef(null)
   const loadMoreControllerRef = useRef(null)
+  const refreshControllerRef = useRef(null)
+  const statusFilterRef = useRef(statusFilter)
+  const editedAfterPublishRef = useRef(editedAfterPublishOnly)
+  const selectedArticleIdRef = useRef(selectedArticleId)
+
+  useEffect(() => {
+    statusFilterRef.current = statusFilter
+    editedAfterPublishRef.current = editedAfterPublishOnly
+    selectedArticleIdRef.current = selectedArticleId
+  }, [editedAfterPublishOnly, selectedArticleId, statusFilter])
 
   useEffect(() => {
     isMountedRef.current = true
     return () => {
       isMountedRef.current = false
+      initialControllerRef.current?.abort()
+      loadMoreControllerRef.current?.abort()
+      refreshControllerRef.current?.abort()
     }
   }, [])
 
@@ -92,54 +112,91 @@ export function AdminArticlesPage() {
     activeRequestIdRef.current += 1
     initialControllerRef.current?.abort()
     loadMoreControllerRef.current?.abort()
+    refreshControllerRef.current?.abort()
     setItems([])
     setNextOffset(0)
     setHasMore(false)
+    selectedArticleIdRef.current = null
     setSelectedArticleId(null)
     setError(null)
+    setErrorContext(null)
     setLoading(true)
     setLoadingMore(false)
+    setRefreshing(false)
   }, [])
 
   const handleStatusChange = useCallback(nextStatus => {
     if (nextStatus === statusFilter) return
+    statusFilterRef.current = nextStatus
+    setModerationNotice('')
     resetQueueForReload()
     setStatusFilter(nextStatus)
   }, [resetQueueForReload, statusFilter])
 
   const handleEditedToggle = useCallback(event => {
+    const nextChecked = event.target.checked
+    editedAfterPublishRef.current = nextChecked
+    setModerationNotice('')
     resetQueueForReload()
-    setEditedAfterPublishOnly(event.target.checked)
+    setEditedAfterPublishOnly(nextChecked)
   }, [resetQueueForReload])
 
   const handleRetry = useCallback(() => {
+    setModerationNotice('')
     resetQueueForReload()
     setReloadToken(token => token + 1)
   }, [resetQueueForReload])
 
-  const handleDetailAuthorizationError = useCallback(authErr => {
+  const handleDetailAuthorizationError = useCallback((authErr, sourceGeneration) => {
+    if (sourceGeneration !== undefined && sourceGeneration !== authGenerationRef.current) return
+    const nextGen = authGenerationRef.current + 1
+    authGenerationRef.current = nextGen
+    setAuthGeneration(nextGen)
+    authInvalidatedRef.current = true
     activeRequestIdRef.current += 1
     initialControllerRef.current?.abort()
     loadMoreControllerRef.current?.abort()
+    refreshControllerRef.current?.abort()
     setItems([])
     setNextOffset(0)
     setHasMore(false)
+    selectedArticleIdRef.current = null
     setSelectedArticleId(null)
+    setModerationNotice('')
     setError(authErr)
+    setErrorContext(null)
     setLoading(false)
     setLoadingMore(false)
+    setRefreshing(false)
   }, [])
 
-  useEffect(() => {
+  const startAuthoritativeRefresh = useCallback(() => {
+    if (!isMountedRef.current || authInvalidatedRef.current) return
+
+    activeRequestIdRef.current += 1
+    const requestId = activeRequestIdRef.current
+    const startAuthGen = authGenerationRef.current
     initialControllerRef.current?.abort()
+    loadMoreControllerRef.current?.abort()
+    refreshControllerRef.current?.abort()
+
     const controller = new AbortController()
-    initialControllerRef.current = controller
-    const requestId = activeRequestIdRef.current + 1
-    activeRequestIdRef.current = requestId
+    refreshControllerRef.current = controller
+
+    setLoading(false)
+    setLoadingMore(false)
+    setRefreshing(true)
+    setError(null)
+    setErrorContext(null)
+    setNextOffset(0)
+    setHasMore(false)
+
+    const currentStatus = statusFilterRef.current
+    const currentEditedOnly = editedAfterPublishRef.current
 
     listAdminArticles({
-      status: statusFilter || undefined,
-      editedAfterPublish: editedAfterPublishOnly ? true : undefined,
+      status: currentStatus || undefined,
+      editedAfterPublish: currentEditedOnly ? true : undefined,
       limit: PAGE_LIMIT,
       offset: 0,
       signal: controller.signal,
@@ -151,28 +208,108 @@ export function AdminArticlesPage() {
         setItems(deduped)
         setNextOffset(rawItems.length)
         setHasMore(Boolean(data.hasMore))
-        setSelectedArticleId(deduped[0]?.id ?? null)
+        if (selectedArticleIdRef.current == null) {
+          const nextSelected = deduped[0]?.id ?? null
+          selectedArticleIdRef.current = nextSelected
+          setSelectedArticleId(nextSelected)
+        }
         setError(null)
+        setErrorContext(null)
+        setLoading(false)
+        setRefreshing(false)
+      })
+      .catch(err => {
+        if (!isMountedRef.current || err.name === 'AbortError' || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        setLoading(false)
+        setRefreshing(false)
+        if (isAuthorizationError(err)) {
+          handleDetailAuthorizationError(err, startAuthGen)
+          return
+        }
+        setError(err)
+        setErrorContext('refresh')
+      })
+  }, [handleDetailAuthorizationError])
+
+  const handleModerationSuccess = useCallback(({ article, action, panelActive, authGeneration: sourceGeneration }) => {
+    if (!isMountedRef.current || authInvalidatedRef.current) return
+    if (sourceGeneration !== undefined && sourceGeneration !== authGenerationRef.current) return
+
+    const noticeByAction = {
+      approve: `Approved "${article.title?.trim() || 'Untitled draft'}" and published.`,
+      reject: `Rejected "${article.title?.trim() || 'Untitled draft'}" and returned it to the Doctor.`,
+      archive: `Archived "${article.title?.trim() || 'Untitled draft'}" and removed it from public listings.`,
+    }
+    setModerationNotice(noticeByAction[action] ?? 'Moderation action completed.')
+
+    if (!panelActive && selectedArticleIdRef.current === article.id) {
+      setDetailRefreshToken(token => token + 1)
+    }
+
+    startAuthoritativeRefresh()
+  }, [startAuthoritativeRefresh])
+
+  useEffect(() => {
+    initialControllerRef.current?.abort()
+    refreshControllerRef.current?.abort()
+    const controller = new AbortController()
+    initialControllerRef.current = controller
+    const requestId = activeRequestIdRef.current + 1
+    activeRequestIdRef.current = requestId
+    const startAuthGen = authGenerationRef.current
+
+    listAdminArticles({
+      status: statusFilter || undefined,
+      editedAfterPublish: editedAfterPublishOnly ? true : undefined,
+      limit: PAGE_LIMIT,
+      offset: 0,
+      signal: controller.signal,
+    })
+      .then(data => {
+        if (!isMountedRef.current || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        if (authInvalidatedRef.current) {
+          authInvalidatedRef.current = false
+          const nextGen = authGenerationRef.current + 1
+          authGenerationRef.current = nextGen
+          setAuthGeneration(nextGen)
+        }
+        const rawItems = data.items ?? []
+        const deduped = deduplicateArticles([], rawItems)
+        const nextSelected = deduped[0]?.id ?? null
+        setItems(deduped)
+        setNextOffset(rawItems.length)
+        setHasMore(Boolean(data.hasMore))
+        selectedArticleIdRef.current = nextSelected
+        setSelectedArticleId(nextSelected)
+        setError(null)
+        setErrorContext(null)
         setLoading(false)
       })
       .catch(err => {
         if (!isMountedRef.current || err.name === 'AbortError' || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
+        if (isAuthorizationError(err)) {
+          handleDetailAuthorizationError(err, startAuthGen)
+          return
+        }
         setItems([])
         setNextOffset(0)
         setHasMore(false)
+        selectedArticleIdRef.current = null
         setSelectedArticleId(null)
         setError(err)
+        setErrorContext('initial')
         setLoading(false)
       })
 
     return () => {
       controller.abort()
       loadMoreControllerRef.current?.abort()
+      refreshControllerRef.current?.abort()
     }
-  }, [editedAfterPublishOnly, reloadToken, statusFilter])
+  }, [editedAfterPublishOnly, handleDetailAuthorizationError, reloadToken, statusFilter])
 
   const handleLoadMore = useCallback(() => {
-    if (loading || loadingMore || !hasMore) return
+    if (loading || loadingMore || refreshing || !hasMore || authInvalidatedRef.current) return
 
     loadMoreControllerRef.current?.abort()
     const controller = new AbortController()
@@ -180,8 +317,10 @@ export function AdminArticlesPage() {
 
     const requestId = activeRequestIdRef.current + 1
     activeRequestIdRef.current = requestId
+    const startAuthGen = authGenerationRef.current
     setLoadingMore(true)
     setError(null)
+    setErrorContext(null)
 
     listAdminArticles({
       status: statusFilter || undefined,
@@ -201,15 +340,14 @@ export function AdminArticlesPage() {
       .catch(err => {
         if (!isMountedRef.current || err.name === 'AbortError' || controller.signal.aborted || activeRequestIdRef.current !== requestId) return
         if (isAuthorizationError(err)) {
-          setItems([])
-          setNextOffset(0)
-          setHasMore(false)
-          setSelectedArticleId(null)
+          handleDetailAuthorizationError(err, startAuthGen)
+          return
         }
         setError(err)
+        setErrorContext('load_more')
         setLoadingMore(false)
       })
-  }, [editedAfterPublishOnly, hasMore, loading, loadingMore, nextOffset, statusFilter])
+  }, [editedAfterPublishOnly, handleDetailAuthorizationError, hasMore, loading, loadingMore, nextOffset, refreshing, statusFilter])
 
   const isAuthErr = isAuthorizationError(error)
   const isAccountDisabled = error?.code === 'ACCOUNT_DISABLED'
@@ -292,15 +430,43 @@ export function AdminArticlesPage() {
           </section>
         )}
 
+        {moderationNotice && !isAuthErr && (
+          <div
+            className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
+            role="status"
+          >
+            {moderationNotice}
+          </div>
+        )}
+
+        {refreshing && !loading && !isAuthErr && (
+          <div
+            className="mt-4 rounded-xl border border-[#d9d1c5] bg-white px-4 py-2.5 text-sm font-medium text-slate-600"
+            role="status"
+          >
+            Refreshing moderation queue…
+          </div>
+        )}
+
         {!loading && error && !isAuthErr && (
           <section className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-950" role="alert">
             <h2 className="text-lg font-semibold">
-              {items.length > 0 ? 'We could not load more articles' : 'We could not load the moderation queue'}
+              {errorContext === 'refresh'
+                ? 'Moderation succeeded, but we could not refresh the queue'
+                : errorContext === 'load_more'
+                  ? 'We could not load more articles'
+                  : 'We could not load the moderation queue'}
             </h2>
             <p className="mt-2 text-sm leading-6 text-rose-900">{error.message}</p>
             <button
               className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0f2747] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68]"
-              onClick={items.length > 0 ? handleLoadMore : handleRetry}
+              onClick={
+                errorContext === 'refresh'
+                  ? startAuthoritativeRefresh
+                  : errorContext === 'load_more'
+                    ? handleLoadMore
+                    : handleRetry
+              }
               type="button"
             >
               Try again
@@ -308,7 +474,7 @@ export function AdminArticlesPage() {
           </section>
         )}
 
-        {!loading && !error && items.length === 0 && (
+        {!loading && !error && items.length === 0 && !selectedArticleId && (
           <section className="mt-6 rounded-2xl border border-[#d9d1c5] bg-white p-8 text-center">
             <h2 className="text-lg font-semibold text-[#0f2747]">No articles in this queue</h2>
             <p className="mt-2 text-sm text-slate-600">
@@ -319,9 +485,14 @@ export function AdminArticlesPage() {
           </section>
         )}
 
-        {!loading && !isAuthErr && items.length > 0 && (
+        {!loading && !isAuthErr && (items.length > 0 || selectedArticleId) && (
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start">
             <section aria-label="Moderation queue" className="min-w-0 space-y-3">
+              {items.length === 0 && (
+                <div className="rounded-2xl border border-[#d9d1c5] bg-white p-6 text-center text-sm text-slate-600">
+                  No articles remain in this filtered queue.
+                </div>
+              )}
               {items.map(article => {
                 const isSelected = article.id === selectedArticleId
                 const timestampText = getQueueTimestampText(article)
@@ -334,7 +505,10 @@ export function AdminArticlesPage() {
                         : 'border-[#d9d1c5] bg-white hover:border-[#0f2747]/45'
                     }`}
                     key={article.id}
-                    onClick={() => setSelectedArticleId(article.id)}
+                    onClick={() => {
+                      selectedArticleIdRef.current = article.id
+                      setSelectedArticleId(article.id)
+                    }}
                     type="button"
                   >
                     <span className="flex flex-wrap items-center gap-2">
@@ -368,7 +542,7 @@ export function AdminArticlesPage() {
                 <div className="flex flex-col items-center gap-2 pt-1">
                   <button
                     className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-[#0f2747]/25 bg-white px-4 py-2 text-sm font-semibold text-[#0f2747] hover:border-[#0f2747] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] disabled:cursor-wait disabled:opacity-60"
-                    disabled={loadingMore}
+                    disabled={loadingMore || refreshing}
                     onClick={handleLoadMore}
                     type="button"
                   >
@@ -385,8 +559,11 @@ export function AdminArticlesPage() {
 
             <AdminArticleReviewPanel
               articleId={selectedArticleId}
+              authGeneration={authGeneration}
               key={selectedArticleId ?? 'none'}
               onAuthorizationError={handleDetailAuthorizationError}
+              onModerationSuccess={handleModerationSuccess}
+              refreshToken={detailRefreshToken}
             />
           </div>
         )}
