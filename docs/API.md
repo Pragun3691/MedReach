@@ -85,6 +85,10 @@ All routes below require an authenticated, enabled Doctor and operate on the Doc
 
 Lifecycle time boundaries and transaction behavior are described in [Architecture](ARCHITECTURE.md). Exact input constraints live in `server/src/validation/appointment.schemas.js`; response objects are defined by controllers and services.
 
+Clinical draft PATCH and consultation Finish POST require the current session's `X-CSRF-Token` (obtain via `/auth/csrf`). Each prescription item optionally accepts `medicineId` (canonical bigint string) and `authorizedQuantity` (integer 1–1000). Both must be present together or both absent/null for manual entries. Linked items require an active catalog product; the server stores its name instead of trusting `medicineName`. Existing dosage, frequency, duration, instructions and manual entries remain supported. Responses add nullable `medicineId` and `authorizedQuantity`, and prescription item IDs are decimal strings. Drafts grant no marketplace entitlement; completed records are immutable.
+
+Draft Save locks the appointment, consultation, then selected medicine rows in ascending bigint order before replacing items. Admin edits lock the medicine and refresh reference checks after the lock. Deactivation after a successful draft save is allowed; it does not rewrite the prescription. Finish serializes against Save using the same clinical locks and preserves prescription row IDs. Catalog eligibility and purchases remain outside this phase.
+
 ## Notifications
 
 | Method | Path | Access | Input/behavior |

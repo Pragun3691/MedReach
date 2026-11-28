@@ -17,8 +17,10 @@ function mapClinicalWorkspace(row) {
     finishedAt: row.finished_at ?? null,
     notes: row.notes ?? '',
     prescriptionItems: row.prescription_items.map(item => ({
-      id: Number(item.id),
+      id: String(item.id),
       medicineName: item.medicineName,
+      medicineId: item.medicineId ?? null,
+      authorizedQuantity: item.authorizedQuantity ?? null,
       dosage: item.dosage,
       frequency: item.frequency,
       duration: item.duration,
@@ -115,6 +117,7 @@ function translateDataError(error) {
   if (!(error instanceof AppointmentDataError)) throw error
 
   const errors = {
+    PRESCRIPTION_MEDICINE_UNAVAILABLE: [409, 'PRESCRIPTION_MEDICINE_UNAVAILABLE', 'A selected catalog medicine is missing or inactive.'],
     SLOT_UNAVAILABLE: [409, 'SLOT_UNAVAILABLE', 'Slot is no longer available.'],
     APPOINTMENT_NOT_FOUND: [404, 'APPOINTMENT_NOT_FOUND', 'Appointment not found'],
     APPOINTMENT_ACCESS_DENIED: [403, 'APPOINTMENT_ACCESS_DENIED', 'You cannot access this appointment'],

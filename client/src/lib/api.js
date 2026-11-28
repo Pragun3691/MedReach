@@ -197,14 +197,17 @@ export function getAppointmentConsultation(appointmentId, signal) {
 }
 
 export function saveAppointmentConsultation(appointmentId, draft) {
-  return requestJson(`/api/appointments/${appointmentId}/consultation`, {
-    method: 'PATCH',
-    body: JSON.stringify(draft),
-  })
+  return clinicalMutation(`/api/appointments/${appointmentId}/consultation`, 'PATCH', draft)
 }
 
 export function finishAppointmentConsultation(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/consultation/finish`, { method: 'POST' })
+  return clinicalMutation(`/api/appointments/${appointmentId}/consultation/finish`, 'POST')
+}
+
+async function clinicalMutation(path, method, body) {
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  return requestJson(path, { method, headers: { 'X-CSRF-Token': csrfToken },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 }
 
 export function markAppointmentNoShow(appointmentId) {

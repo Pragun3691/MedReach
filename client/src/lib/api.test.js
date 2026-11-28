@@ -6,6 +6,8 @@ import {
   getAvailabilityExceptions,
   submitMyVerification,
   reviewDoctorVerification,
+  saveAppointmentConsultation,
+  finishAppointmentConsultation,
 } from './api.js'
 
 afterEach(() => {
@@ -13,6 +15,16 @@ afterEach(() => {
 })
 
 describe('verification CSRF API helpers', () => {
+  it.each(['save', 'finish'])('obtains a session token for clinical %s', async action => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'clinical-token' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    await (action === 'save' ? saveAppointmentConsultation(1, { notes: '' }) : finishAppointmentConsultation(1))
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[1][1].headers['X-CSRF-Token']).toBe('clinical-token')
+    expect(fetch.mock.calls[1][1].method).toBe(action === 'save' ? 'PATCH' : 'POST')
+  })
   it.each(['doctor', 'admin'])('gets the current session token before a %s mutation', async role => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'session-token' }), { status: 200 }))

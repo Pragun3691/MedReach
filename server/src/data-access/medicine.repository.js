@@ -79,6 +79,8 @@ export function createMedicineRepository(databaseProvider = getPool) {
         const current = await client.query(`SELECT ${medicineColumns}, (${referencedSql}) AS is_referenced FROM medicines m WHERE m.id = $1 FOR UPDATE`, [id])
         const row = current.rows[0]
         if (!row) throw new AppError(404, 'MEDICINE_NOT_FOUND', 'Medicine not found.')
+        // Refresh after acquiring the lock: a clinical save may have committed while we waited.
+        row.is_referenced = (await client.query(`SELECT (${referencedSql}) AS is_referenced FROM medicines m WHERE m.id = $1`, [id])).rows[0].is_referenced
         if (row.updated_at !== input.expectedUpdatedAt) throw new AppError(409, 'MEDICINE_UPDATE_CONFLICT', 'This medicine has changed. Reload it before updating.')
         const rowFields = {
           dosageForm: 'dosage_form',
