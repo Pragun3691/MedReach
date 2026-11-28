@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { getGoogleAuthConfig, signInWithGoogle } from '../lib/api.js'
 import { isReturnToAllowedForRole, roleAwareReturnTo, safeInternalReturnTo } from '../lib/navigation.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { messages } from '../i18n/messages.js'
 
 function validate(values, t) {
   const errors = {}
@@ -17,7 +18,7 @@ function validate(values, t) {
 }
 
 export function LoginPage() {
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const { status, currentUser, login, refresh } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -167,12 +168,22 @@ export function LoginPage() {
     && bookingReturnUrl.searchParams.has('date')
     && bookingReturnUrl.searchParams.has('slot')
 
+  const loginSidebar = {
+    eyebrow: t('authFlow.loginSidebarEyebrow'),
+    title: t('authFlow.loginSidebarTitle'),
+    copy: t('authFlow.loginSidebarCopy'),
+    items: (messages[language]?.authFlow ?? messages.en.authFlow).loginSidebarItems,
+  }
+
   return (
-    <AuthPageFrame variant="editorial">
-      <section className="auth-workspace" aria-labelledby="login-form-heading">
+    <AuthPageFrame sidebar={loginSidebar} variant="editorial">
+      <section
+        aria-labelledby="login-form-heading"
+        className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-5 shadow-[0_14px_35px_-28px_rgba(15,39,71,0.35)] sm:p-7"
+      >
         <div
           aria-label={t('authFlow.roleTabsLabel')}
-          className="mb-6 grid grid-cols-2 gap-1.5 rounded-xl border border-[#D9D1C5] bg-[#F3EFE6] p-1"
+          className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#D9D1C5] bg-[#F3EFE6] p-1"
           role="tablist"
         >
           {['patient', 'doctor'].map(roleKey => {
@@ -201,14 +212,15 @@ export function LoginPage() {
           id={`login-panel-${portal}`}
           role="tabpanel"
         >
-          <div className="auth-workspace__intro">
-            <p>{t('auth.welcome')}</p>
-            <h1 id="login-form-heading">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2C7A68]">{t('auth.welcome')}</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0F2747]" id="login-form-heading">
               {portal === 'doctor' ? t('authFlow.doctorSignInTitle') : t('auth.signInTitle')}
             </h1>
-            <span>
+            <p className="mt-1 text-sm leading-6 text-[#43545F]">
               {portal === 'doctor' ? t('authFlow.doctorSignInCopy') : t('auth.signInCopy')}
-            </span>
+            </p>
+            <p className="mt-2 text-xs text-[#5B6B76]">{t('authFlow.requiredLegend')}</p>
           </div>
 
           {hasBookingContext && portal === 'patient' && (
@@ -232,8 +244,8 @@ export function LoginPage() {
             </div>
           )}
 
-          <form className="mt-6 space-y-5" noValidate onSubmit={handleSubmit}>
-            <FormField error={errors.email} id="login-email" label={t('auth.email')}>
+          <form className="mt-5 space-y-4" noValidate onSubmit={handleSubmit}>
+            <FormField error={errors.email} id="login-email" label={t('auth.email')} required>
               <input
                 aria-describedby={errors.email ? 'login-email-error' : undefined}
                 aria-invalid={Boolean(errors.email)}
@@ -266,7 +278,7 @@ export function LoginPage() {
               </Link>
             </div>
             <button
-              className="auth-submit"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#0F2747] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#173960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={submitting}
               type="submit"
             >
@@ -274,21 +286,13 @@ export function LoginPage() {
             </button>
           </form>
 
-          {portal === 'patient' && googleConfig.enabled ? (
+          {portal === 'patient' && googleConfig.enabled && (
             <div className="mt-5 flex justify-center" data-testid="google-signin-container" ref={googleButtonRef} />
-          ) : (
-            <div
-              className="mt-5 rounded-xl border border-dashed border-[#D9D1C5] bg-[#F8F6F1] px-4 py-3 text-xs leading-relaxed text-[#43545F]"
-              data-integration="google-signin"
-            >
-              <p className="font-semibold text-[#0F2747]">{t('recovery.googleNoticeTitle')}</p>
-              <p className="mt-1">{t('recovery.googleNoticeCopy')}</p>
-            </div>
           )}
 
-          <p className="auth-switch">
+          <p className="mt-5 border-t border-[#EAE5DA] pt-4 text-sm text-[#43545F]">
             {t('auth.newUser')}{' '}
-            <Link to={registerUrl}>
+            <Link className="font-semibold text-[#2C7A68] hover:underline" to={registerUrl}>
               {portal === 'doctor' ? t('authFlow.createDoctorAccount') : t('auth.createAccount')}
             </Link>
           </p>

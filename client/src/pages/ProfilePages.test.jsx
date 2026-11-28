@@ -109,6 +109,7 @@ describe('PatientProfilePage', () => {
       fullName: 'Asha Sharma',
       dateOfBirth: '1990-04-12',
       gender: 'female',
+      state: null,
       city: 'Udaipur',
       district: 'Jaipur',
       bloodGroup: 'O+',
@@ -190,6 +191,7 @@ describe('DoctorAccountProfilePage', () => {
     expect(api.updateMyDoctorProfile).toHaveBeenCalledWith({
       bio: 'Updated bio',
       clinicName: 'Care Clinic',
+      clinicState: null,
       clinicCity: 'Pune',
       clinicDistrict: 'Pune',
       defaultFee: 650,

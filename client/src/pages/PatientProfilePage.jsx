@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DateOfBirthField } from '../components/DateOfBirthField.jsx'
+import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
+import { validateDateOfBirthValue } from '../lib/dateOfBirth.js'
 import { PatientDocumentsSection } from '../components/PatientDocumentsSection.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
@@ -21,6 +24,7 @@ function toFormValues(profile) {
     fullName: profile.fullName ?? '',
     dateOfBirth: profile.dateOfBirth ?? '',
     gender: profile.gender ?? '',
+    state: profile.state ?? '',
     city: profile.city ?? '',
     district: profile.district ?? '',
     bloodGroup: profile.bloodGroup ?? '',
@@ -54,6 +58,7 @@ export function PatientProfilePage() {
   const [form, setForm] = useState(null)
   const [editingSection, setEditingSection] = useState(null)
   const [activeSection, setActiveSection] = useState('personal')
+  const [dobIncomplete, setDobIncomplete] = useState(false)
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
@@ -80,12 +85,14 @@ export function PatientProfilePage() {
   function startEditing(section) {
     if (!profile) return
     setForm(toFormValues(profile))
+    setDobIncomplete(false)
     setFeedback(null)
     setEditingSection(section)
   }
 
   function cancelEditing() {
     if (profile) setForm(toFormValues(profile))
+    setDobIncomplete(false)
     setFeedback(null)
     setEditingSection(null)
   }
@@ -100,9 +107,9 @@ export function PatientProfilePage() {
       return
     }
 
-    const today = new Date().toISOString().slice(0, 10)
-    if (form.dateOfBirth && (form.dateOfBirth < '1900-01-01' || form.dateOfBirth > today)) {
-      setFeedback({ type: 'error', key: 'accountProfile.invalidDob' })
+    const dobError = validateDateOfBirthValue(form.dateOfBirth, { incomplete: dobIncomplete, t })
+    if (dobError) {
+      setFeedback({ type: 'error', rawMessage: dobError })
       return
     }
 
@@ -113,6 +120,7 @@ export function PatientProfilePage() {
         fullName: trimmedName,
         dateOfBirth: form.dateOfBirth || null,
         gender: form.gender || null,
+        state: form.state || null,
         city: form.city.trim() || null,
         district: form.district.trim() || null,
         bloodGroup: form.bloodGroup || null,
@@ -138,6 +146,27 @@ export function PatientProfilePage() {
     setActiveSection(id)
     document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+
+  useEffect(() => {
+    if (loading || !profile || typeof IntersectionObserver !== 'function') return undefined
+    const sectionIds = ['personal', 'health', 'documents', 'history', 'account']
+    const observer = new IntersectionObserver(
+      entries => {
+        const visible = entries
+          .filter(entry => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]) {
+          setActiveSection(visible[0].target.id.replace('section-', ''))
+        }
+      },
+      { rootMargin: '-20% 0px -60% 0px', threshold: 0.05 },
+    )
+    for (const id of sectionIds) {
+      const el = document.getElementById(`section-${id}`)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [loading, profile])
 
   const navItems = [
     { id: 'personal', label: t('accountProfile.personalSection') },
@@ -240,7 +269,7 @@ export function PatientProfilePage() {
                   </p>
                 )}
 
-                <section aria-labelledby="section-personal-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-personal">
+                <section aria-labelledby="section-personal-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-personal">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-xl font-semibold text-[#0F2747]" id="section-personal-heading">
                       {t('accountProfile.personalSection')}
@@ -271,17 +300,18 @@ export function PatientProfilePage() {
                             value={form.fullName}
                           />
                         </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.dateOfBirth')}</span>
-                          <input
-                            className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
+                        <div className="sm:col-span-2">
+                          <DateOfBirthField
                             id="patient-profile-dob"
-                            onChange={event => setForm(current => ({ ...current, dateOfBirth: event.target.value }))}
-                            type="date"
+                            label={t('accountProfile.dateOfBirth')}
+                            onChange={(nextValue, state) => {
+                              setDobIncomplete(Boolean(state?.incomplete))
+                              setForm(current => ({ ...current, dateOfBirth: nextValue }))
+                            }}
                             value={form.dateOfBirth}
                           />
-                        </label>
-                        <label className="block">
+                        </div>
+                        <label className="block sm:col-span-2">
                           <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.gender')}</span>
                           <select
                             className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
@@ -297,28 +327,17 @@ export function PatientProfilePage() {
                             <option value="prefer_not_to_say">{t('accountProfile.genderPreferNot')}</option>
                           </select>
                         </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.city')}</span>
-                          <input
-                            className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
-                            id="patient-profile-city"
-                            maxLength={100}
-                            onChange={event => setForm(current => ({ ...current, city: event.target.value }))}
-                            type="text"
-                            value={form.city}
+                        <div className="sm:col-span-2">
+                          <IndianLocationFields
+                            cityLabel={t('accountProfile.city')}
+                            cityValue={form.city}
+                            districtLabel={t('accountProfile.district')}
+                            districtValue={form.district}
+                            idPrefix="patient-profile"
+                            onChange={({ state, district, city }) => setForm(current => ({ ...current, state, district, city }))}
+                            stateValue={form.state}
                           />
-                        </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.district')}</span>
-                          <input
-                            className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
-                            id="patient-profile-district"
-                            maxLength={100}
-                            onChange={event => setForm(current => ({ ...current, district: event.target.value }))}
-                            type="text"
-                            value={form.district}
-                          />
-                        </label>
+                        </div>
                       </div>
                       <div className="mt-5 flex flex-wrap justify-end gap-2">
                         <button
@@ -355,6 +374,10 @@ export function PatientProfilePage() {
                         <dd className="mt-1 text-sm font-medium text-[#0F2747]">{genderLabel(profile.gender, t)}</dd>
                       </div>
                       <div>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.stateUt')}</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.state || t('accountProfile.notSpecified')}</dd>
+                      </div>
+                      <div>
                         <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.city')}</dt>
                         <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.city || t('accountProfile.notSpecified')}</dd>
                       </div>
@@ -366,7 +389,7 @@ export function PatientProfilePage() {
                   )}
                 </section>
 
-                <section aria-labelledby="section-health-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-health">
+                <section aria-labelledby="section-health-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-health">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-xl font-semibold text-[#0F2747]" id="section-health-heading">
                       {t('accountProfile.healthSection')}
@@ -443,7 +466,7 @@ export function PatientProfilePage() {
 
                 <PatientDocumentsSection />
 
-                <section aria-labelledby="section-history-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-history">
+                <section aria-labelledby="section-history-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-history">
                   <h2 className="text-xl font-semibold text-[#0F2747]" id="section-history-heading">
                     {t('accountProfile.historySection')}
                   </h2>
@@ -453,7 +476,7 @@ export function PatientProfilePage() {
                   </Link>
                 </section>
 
-                <section aria-labelledby="section-account-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#FCFBF8] p-6 sm:p-7" id="section-account">
+                <section aria-labelledby="section-account-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-[#FCFBF8] p-6 sm:p-7" id="section-account">
                   <h2 className="text-xl font-semibold text-[#0F2747]" id="section-account-heading">
                     {t('accountProfile.accountSection')}
                   </h2>

@@ -237,4 +237,17 @@ describe('verification route protection', () => {
     await click(button(adminHost, 'Download'))
     expect(api.downloadAdminVerificationDocument).toHaveBeenCalledWith('7', 12, 'reg-cert.pdf')
   })
+
+  it('renders DoctorVerificationPage labels, statuses, certificate types, and errors in Hindi', async () => {
+    window.localStorage.setItem('medreach.language', 'hi')
+    const host = await render(<DoctorVerificationPage />)
+
+    expect(host.textContent).toContain('डॉक्टर वेरिफिकेशन')
+    expect(host.textContent).toContain('क्रेडेंशियल अधूरे')
+    expect(host.textContent).toContain('मेडिकल रजिस्ट्रेशन प्रमाणपत्र')
+    expect(host.textContent).toContain('क्रेडेंशियल अपलोड करें')
+
+    await submit(host.querySelector('form'))
+    expect(host.textContent).toContain('अपना मेडिकल रजिस्ट्रेशन नंबर दर्ज करें')
+  })
 })

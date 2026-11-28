@@ -433,6 +433,26 @@ describe('Multi-step Patient & Doctor registration regression suite', () => {
     expect(host.querySelector('[role="alert"]').textContent).toContain('Too many attempts')
   })
 
+  it('allows revisiting completed steps directly from step indicator buttons without losing inputs', async () => {
+    const host = await renderPage('patient')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+    await input('email', account.email)
+    await clickNext(host)
+
+    expect(host.textContent).toContain('Step 3 of 5')
+    const step1Button = [...host.querySelectorAll('ol button')].find(btn => btn.textContent.includes('1.'))
+    expect(step1Button).not.toBeUndefined()
+    await click(step1Button)
+
+    expect(host.textContent).toContain('Step 1 of 5')
+    expect(field('fullName').value).toBe(account.fullName)
+    await clickNext(host)
+    expect(field('email').value).toBe(account.email)
+  })
+
   it('supports Hindi labels and error messages on patient registration', async () => {
     window.localStorage.setItem('medreach.language', 'hi')
     api.registerPatientAccount.mockRejectedValueOnce({ code: 'EMAIL_IN_USE' })

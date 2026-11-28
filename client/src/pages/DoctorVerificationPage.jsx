@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { FormField, inputClassName } from '../components/FormField.jsx'
+import { useLanguage } from '../hooks/useLanguage.js'
 import {
   deleteMyCredentialDocument,
   downloadMyCredentialDocument,
@@ -10,14 +11,14 @@ import {
   submitMyVerification,
   uploadMyCredentialDocument,
 } from '../lib/api.js'
-import { validateCredentials, verificationDate, verificationLabels } from '../lib/verification.js'
+import { validateCredentials, verificationDate, verificationStatusLabel } from '../lib/verification.js'
 
-const credentialTypeLabels = {
-  registration_certificate: 'Medical registration certificate',
-  degree_certificate: 'Medical degree certificate',
-  specialization_certificate: 'Specialization certificate',
-  additional_qualification: 'Additional qualification (optional)',
-}
+const credentialTypeKeys = [
+  'registration_certificate',
+  'degree_certificate',
+  'specialization_certificate',
+  'additional_qualification',
+]
 
 function formatCredentialSize(bytes) {
   if (!bytes) return '0 KiB'
@@ -26,12 +27,13 @@ function formatCredentialSize(bytes) {
 }
 
 export function DoctorVerificationPage() {
+  const { locale, t } = useLanguage()
   const [verification, setVerification] = useState(null)
   const [values, setValues] = useState({ registrationNumber: '', issuingAuthority: '' })
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const [errorState, setErrorState] = useState(null)
+  const [successKey, setSuccessKey] = useState('')
   const [pending, setPending] = useState(false)
   const [documents, setDocuments] = useState([])
   const [docType, setDocType] = useState('registration_certificate')
@@ -54,7 +56,7 @@ export function DoctorVerificationPage() {
       setValues({ registrationNumber: value.registrationNumber ?? '', issuingAuthority: value.issuingAuthority ?? '' })
       setDocuments(docsResult?.documents ?? [])
     }).catch(reason => {
-      if (reason.name !== 'AbortError') setError('Your verification status could not be loaded. Please try again.')
+      if (reason.name !== 'AbortError') setErrorState({ key: 'doctorVerification.loadError' })
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [reload])
@@ -62,7 +64,7 @@ export function DoctorVerificationPage() {
   async function submit(event) {
     event.preventDefault()
     if (busy.current) return
-    const nextErrors = validateCredentials(values)
+    const nextErrors = validateCredentials(values, t)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) {
       document.getElementById(`verification-${Object.keys(nextErrors)[0]}`)?.focus()
@@ -70,18 +72,22 @@ export function DoctorVerificationPage() {
     }
     busy.current = true
     setPending(true)
-    setError('')
+    setErrorState(null)
     try {
       const result = await submitMyVerification({
         registrationNumber: values.registrationNumber.trim(), issuingAuthority: values.issuingAuthority.trim(),
         version: verification.version,
       })
       setVerification(result.verification)
-      setSuccess('Credentials submitted for manual review. Your profile remains private until approval.')
+      setSuccessKey('doctorVerification.submitSuccess')
     } catch (reason) {
-      setError(reason.code === 'VERIFICATION_CONFLICT'
-        ? 'Your request has changed. Reload the status before trying again.'
-        : reason.code === 'CREDENTIALS_IN_USE' ? reason.message : 'Credentials could not be submitted. Please try again.')
+      if (reason.code === 'VERIFICATION_CONFLICT') {
+        setErrorState({ key: 'doctorVerification.conflictError' })
+      } else if (reason.code === 'CREDENTIALS_IN_USE' && reason.message) {
+        setErrorState({ rawMessage: reason.message })
+      } else {
+        setErrorState({ key: 'doctorVerification.submitError' })
+      }
     } finally {
       busy.current = false
       setPending(false)
@@ -101,9 +107,12 @@ export function DoctorVerificationPage() {
       setDocuments(current => [result.document, ...current])
       setDocFile(null)
       if (docInputRef.current) docInputRef.current.value = ''
-      setDocFeedback({ type: 'success', text: 'Credential document uploaded.' })
+      setDocFeedback({ type: 'success', key: 'doctorVerification.docUploaded' })
     } catch (uploadError) {
-      setDocFeedback({ type: 'error', text: uploadError.message || 'Could not upload credential document.' })
+      setDocFeedback({
+        type: 'error',
+        ...(uploadError.message ? { rawMessage: uploadError.message } : { key: 'doctorVerification.docUploadError' }),
+      })
     } finally {
       setDocBusy(false)
     }
@@ -116,7 +125,10 @@ export function DoctorVerificationPage() {
     try {
       await downloadMyCredentialDocument(doc.id, doc.filename)
     } catch (downloadError) {
-      setDocFeedback({ type: 'error', text: downloadError.message || 'Could not download credential document.' })
+      setDocFeedback({
+        type: 'error',
+        ...(downloadError.message ? { rawMessage: downloadError.message } : { key: 'doctorVerification.docDownloadError' }),
+      })
     } finally {
       setDocBusy(false)
     }
@@ -129,118 +141,238 @@ export function DoctorVerificationPage() {
     try {
       await deleteMyCredentialDocument(doc.id)
       setDocuments(current => current.filter(item => item.id !== doc.id))
-      setDocFeedback({ type: 'success', text: 'Credential document removed.' })
+      setDocFeedback({ type: 'success', key: 'doctorVerification.docDeleted' })
     } catch (deleteError) {
-      setDocFeedback({ type: 'error', text: deleteError.message || 'Could not delete credential document.' })
+      setDocFeedback({
+        type: 'error',
+        ...(deleteError.message ? { rawMessage: deleteError.message } : { key: 'doctorVerification.docDeleteError' }),
+      })
     } finally {
       setDocBusy(false)
     }
   }
+
   function reloadStatus() {
     setLoading(true)
-    setError('')
-    setSuccess('')
+    setErrorState(null)
+    setSuccessKey('')
     setReload(value => value + 1)
   }
+
+  const errorMessage = errorState ? (errorState.key ? t(errorState.key) : errorState.rawMessage) : ''
+  const successMessage = successKey ? t(successKey) : ''
+  const docFeedbackMessage = docFeedback ? (docFeedback.key ? t(docFeedback.key) : docFeedback.rawMessage) : ''
+
   return (
     <div className="verification-workspace">
-      <PublicHeader forceEnglish />
+      <PublicHeader allowLanguageToggle editorial />
       <main className="verification-shell">
-        <p className="verification-eyebrow">Professional account</p>
-        <h1>Doctor verification</h1>
-        <p className="verification-intro">Submit your medical registration details for a manual review by MedReach. Approval follows an Admin review; submitting text alone does not verify a license.</p>
-        {loading && <p role="status">Loading your verification status…</p>}
-        {error && <div className="verification-notice" role="alert"><p>{error}</p><button disabled={pending} onClick={reloadStatus} type="button">Reload status</button></div>}
-        {success && <p className="verification-success" role="status">{success}</p>}
+        <p className="verification-eyebrow">{t('doctorVerification.eyebrow')}</p>
+        <h1>{t('doctorVerification.title')}</h1>
+        <p className="verification-intro">{t('doctorVerification.intro')}</p>
+        {loading && <p role="status">{t('doctorVerification.loading')}</p>}
+        {errorMessage && (
+          <div className="verification-notice" role="alert">
+            <p>{errorMessage}</p>
+            <button disabled={pending} onClick={reloadStatus} type="button">{t('doctorVerification.reloadStatus')}</button>
+          </div>
+        )}
+        {successMessage && <p className="verification-success" role="status">{successMessage}</p>}
         {!loading && verification && (
           <section className="verification-panel" aria-labelledby="verification-status">
-            <span className="verification-badge" data-status={verification.status}>{verificationLabels[verification.status]}</span>
-            <h2 id="verification-status">{editable ? 'Registration details required' : verification.status === 'approved' ? 'Your profile is approved' : 'Your credentials are awaiting review'}</h2>
-            {verification.status === 'missing_credentials' && <p>Your account has no submitted medical registration credentials. Add them below to join the review queue.</p>}
-            {verification.status === 'rejected' && <div className="verification-notice"><strong>Reason for rejection</strong><p className="verification-text">{verification.rejectionReason}</p><p>Correct your credentials below and submit a new review request.</p></div>}
-            {verification.status !== 'approved' && <p>Your profile is excluded from public discovery and availability management until approved.</p>}
-            {verification.submittedAt && <p>Submitted: {verificationDate(verification.submittedAt)}</p>}
+            <span className="verification-badge" data-status={verification.status}>
+              {verificationStatusLabel(verification.status, t)}
+            </span>
+            <h2 id="verification-status">
+              {editable
+                ? t('doctorVerification.headingRequired')
+                : verification.status === 'approved'
+                  ? t('doctorVerification.headingApproved')
+                  : t('doctorVerification.headingPending')}
+            </h2>
+            {verification.status === 'missing_credentials' && <p>{t('doctorVerification.missingCopy')}</p>}
+            {verification.status === 'rejected' && (
+              <div className="verification-notice">
+                <strong>{t('doctorVerification.rejectionReasonHeading')}</strong>
+                <p className="verification-text">{verification.rejectionReason}</p>
+                <p>{t('doctorVerification.rejectedCopy')}</p>
+              </div>
+            )}
+            {verification.status !== 'approved' && <p>{t('doctorVerification.privateNotice')}</p>}
+            {verification.submittedAt && (
+              <p>{t('doctorVerification.submittedLabel')}: {verificationDate(verification.submittedAt, locale, t)}</p>
+            )}
             {editable ? (
               <form className="registration-form verification-form" noValidate onSubmit={submit} aria-busy={pending}>
                 {['registrationNumber', 'issuingAuthority'].map(name => (
-                  <FormField key={name} id={`verification-${name}`} label={name === 'registrationNumber' ? 'Medical registration number' : 'Issuing authority'} error={errors[name]}>
-                    <input className={inputClassName} id={`verification-${name}`} value={values[name]} required maxLength={name === 'registrationNumber' ? 100 : 160}
-                      disabled={pending} aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? `verification-${name}-error` : undefined}
+                  <FormField
+                    error={errors[name] ? validateCredentials(values, t)[name] : undefined}
+                    id={`verification-${name}`}
+                    key={name}
+                    label={name === 'registrationNumber' ? t('doctorVerification.regNumberLabel') : t('doctorVerification.authorityLabel')}
+                  >
+                    <input
+                      aria-describedby={errors[name] ? `verification-${name}-error` : undefined}
+                      aria-invalid={Boolean(errors[name])}
+                      className={inputClassName}
+                      disabled={pending}
+                      id={`verification-${name}`}
+                      maxLength={name === 'registrationNumber' ? 100 : 160}
+                      onBlur={() => setErrors(current => ({ ...current, [name]: validateCredentials(values, t)[name] }))}
                       onChange={event => {
                         const next = { ...values, [name]: event.target.value }
                         setValues(next)
-                        if (Object.hasOwn(errors, name)) setErrors(current => ({ ...current, [name]: validateCredentials(next)[name] }))
-                      }} onBlur={() => setErrors(current => ({ ...current, [name]: validateCredentials(values)[name] }))} />
+                        if (Object.hasOwn(errors, name)) {
+                          setErrors(current => ({ ...current, [name]: validateCredentials(next, t)[name] }))
+                        }
+                      }}
+                      required
+                      value={values[name]}
+                    />
                   </FormField>
                 ))}
-                <button className="verification-primary" disabled={pending} type="submit">{pending ? 'Submitting…' : verification.status === 'rejected' ? 'Resubmit for review' : 'Submit for review'}</button>
+                <button className="verification-primary" disabled={pending} type="submit">
+                  {pending
+                    ? t('doctorVerification.submitting')
+                    : verification.status === 'rejected'
+                      ? t('doctorVerification.resubmitButton')
+                      : t('doctorVerification.submitButton')}
+                </button>
               </form>
             ) : (
-              <dl className="verification-details"><div><dt>Medical registration number</dt><dd>{verification.registrationNumber}</dd></div><div><dt>Issuing authority</dt><dd>{verification.issuingAuthority}</dd></div></dl>
+              <dl className="verification-details">
+                <div>
+                  <dt>{t('doctorVerification.regNumberLabel')}</dt>
+                  <dd>{verification.registrationNumber}</dd>
+                </div>
+                <div>
+                  <dt>{t('doctorVerification.authorityLabel')}</dt>
+                  <dd>{verification.issuingAuthority}</dd>
+                </div>
+              </dl>
             )}
-            {verification.status === 'approved' && <Link className="verification-primary" to="/doctor/availability">Manage availability</Link>}
+            {verification.status === 'approved' && (
+              <Link className="verification-primary" to="/doctor/availability">{t('doctorVerification.manageAvailability')}</Link>
+            )}
           </section>
         )}
         {!loading && verification && (
           <section aria-labelledby="credential-docs-heading" className="verification-panel mt-6">
-            <h2 id="credential-docs-heading">Supporting credential documents</h2>
-            <p className="mt-1 text-sm text-[#43545F]">
-              Upload PDF, JPEG, or PNG certificates (max 2 MiB each, up to 10 files). Government ID is not required.
-              {' '}Recommended: medical registration certificate, medical degree certificate, specialization certificate (where applicable), and optional additional qualifications.
-            </p>
+            <h2 id="credential-docs-heading">{t('doctorVerification.docsHeading')}</h2>
+            <p className="mt-1 text-sm text-[#43545F]">{t('doctorVerification.docsGuidance')}</p>
             {docsLocked && (
               <p className="mt-2 rounded-lg border border-[#2C7A68]/30 bg-[#E4EFE9] px-3 py-2 text-xs text-[#174E43]">
-                Verified credentials are locked while your profile is approved and cannot be replaced here.
+                {t('doctorVerification.docsLockedNotice')}
               </p>
             )}
-            {docFeedback && (
+            {docFeedbackMessage && (
               <p
                 className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${docFeedback.type === 'success' ? 'bg-[#E4EFE9] text-[#174E43]' : 'bg-red-50 text-red-700'}`}
                 role={docFeedback.type === 'error' ? 'alert' : 'status'}
               >
-                {docFeedback.text}
+                {docFeedbackMessage}
               </p>
             )}
             {!docsLocked && (
-              <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={handleCredentialUpload}>
-                <label className="text-xs font-semibold text-[#0F2747]">
-                  Document type
+              <form className="mt-4 space-y-4" onSubmit={handleCredentialUpload}>
+                <div className="max-w-xs">
+                  <label className="block text-xs font-semibold text-[#0F2747]" htmlFor="credential-doc-type">
+                    {t('doctorVerification.docTypeLabel')}
+                  </label>
                   <select
-                    className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    className="mt-1 block min-h-11 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
                     disabled={docBusy}
+                    id="credential-doc-type"
                     onChange={event => setDocType(event.target.value)}
                     value={docType}
                   >
-                    {Object.entries(credentialTypeLabels).map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
+                    {credentialTypeKeys.map(value => (
+                      <option key={value} value={value}>{t(`doctorVerification.docTypes.${value}`)}</option>
                     ))}
                   </select>
-                </label>
-                <label className="text-xs font-semibold text-[#0F2747]">
-                  Certificate file (PDF, JPEG, PNG)
-                  <input
-                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                    className="mt-1 block text-xs"
-                    disabled={docBusy}
-                    onChange={event => setDocFile(event.target.files?.[0] ?? null)}
-                    ref={docInputRef}
-                    type="file"
-                  />
-                </label>
-                <button className="verification-primary min-h-10" disabled={docBusy || !docFile} type="submit">
-                  {docBusy ? 'Uploading…' : 'Upload credential'}
-                </button>
+                </div>
+
+                <div
+                  className="rounded-2xl border-2 border-dashed border-[#CFC7B9] bg-[#F8F6F1] p-5 transition-colors hover:border-[#2C7A68]/70"
+                  onDragOver={event => event.preventDefault()}
+                  onDrop={event => {
+                    event.preventDefault()
+                    if (docBusy) return
+                    const dropped = event.dataTransfer.files?.[0]
+                    if (dropped) {
+                      setDocFile(dropped)
+                      setDocFeedback(null)
+                    }
+                  }}
+                >
+                  <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#0F2747]">{t('doctorVerification.dropTitle')}</p>
+                      <p className="mt-1 text-xs text-[#43545F]">{t('doctorVerification.dropHint')}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        aria-label={t('doctorVerification.fileInputLabel')}
+                        className="sr-only"
+                        disabled={docBusy}
+                        id="credential-doc-file"
+                        onChange={event => {
+                          setDocFile(event.target.files?.[0] ?? null)
+                          setDocFeedback(null)
+                        }}
+                        ref={docInputRef}
+                        type="file"
+                      />
+                      <button
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#0F2747]/30 bg-white px-4 text-sm font-semibold text-[#0F2747] hover:bg-[#F3EFE6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] disabled:opacity-60"
+                        disabled={docBusy}
+                        onClick={() => docInputRef.current?.click()}
+                        type="button"
+                      >
+                        {t('doctorVerification.chooseFile')}
+                      </button>
+                      <button
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#2C7A68] px-4 text-sm font-semibold text-white hover:bg-[#226152] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2747] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={docBusy || !docFile}
+                        type="submit"
+                      >
+                        {docBusy ? t('doctorVerification.uploading') : t('doctorVerification.uploadButton')}
+                      </button>
+                    </div>
+                  </div>
+                  {docFile && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D9D1C5] bg-white px-3.5 py-2.5 text-xs">
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium text-[#0F2747]">
+                        {t('doctorVerification.selectedFile', { name: docFile.name, size: formatCredentialSize(docFile.size) })}
+                      </span>
+                      <button
+                        className="font-semibold text-[#0F2747] underline hover:text-[#2C7A68]"
+                        disabled={docBusy}
+                        onClick={() => {
+                          setDocFile(null)
+                          if (docInputRef.current) docInputRef.current.value = ''
+                        }}
+                        type="button"
+                      >
+                        {t('doctorVerification.removeSelection')}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </form>
             )}
             <ul className="mt-4 divide-y divide-[#EAE5DA] rounded-xl border border-[#D9D1C5]">
               {documents.length === 0 ? (
-                <li className="p-3 text-xs text-[#5B6B76]">No supporting credential documents uploaded yet.</li>
+                <li className="p-3 text-xs text-[#5B6B76]">{t('doctorVerification.emptyDocs')}</li>
               ) : documents.map(doc => (
                 <li className="flex flex-wrap items-center justify-between gap-2 p-3" key={doc.id}>
                   <div className="min-w-0 flex-1">
                     <p className="[overflow-wrap:anywhere] text-sm font-semibold text-[#0F2747]">{doc.filename}</p>
                     <p className="text-xs text-[#5B6B76]">
-                      {credentialTypeLabels[doc.documentType] ?? doc.documentType} · {formatCredentialSize(doc.byteSize)}
+                      {credentialTypeKeys.includes(doc.documentType)
+                        ? t(`doctorVerification.docTypes.${doc.documentType}`)
+                        : doc.documentType} · {formatCredentialSize(doc.byteSize)}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
@@ -250,7 +382,7 @@ export function DoctorVerificationPage() {
                       onClick={() => handleCredentialDownload(doc)}
                       type="button"
                     >
-                      Download
+                      {t('doctorVerification.download')}
                     </button>
                     {!docsLocked && (
                       <button
@@ -259,7 +391,7 @@ export function DoctorVerificationPage() {
                         onClick={() => handleCredentialDelete(doc)}
                         type="button"
                       >
-                        Delete
+                        {t('doctorVerification.delete')}
                       </button>
                     )}
                   </div>

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { normalizeIndianMobileNumber } from '../security/contact.js'
+import { optionalIndianStateSchema, validateStateDistrictPair } from './location.schemas.js'
 import { calendarDateSchema } from './public-doctor.schemas.js'
 import { credentialFields } from './verification.schemas.js'
 
@@ -29,6 +30,7 @@ const patientProfileSchema = {
     .refine(value => value <= currentDate(), 'Date of birth cannot be in the future')
     .optional(),
   gender: z.enum(['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']).optional(),
+  state: optionalIndianStateSchema,
   city: optionalText(100),
   district: optionalText(100),
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),
@@ -41,7 +43,9 @@ export const patientRegistrationSchema = z.object({
   password: passwordSchema,
   mobileNumber: mobileNumberSchema.optional(),
   ...patientProfileSchema,
-}).strict()
+}).strict().superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.state, district: value.district, districtField: 'district' }, ctx)
+})
 
 export const doctorRegistrationSchema = z.object({
   ...credentialFields,
@@ -55,10 +59,13 @@ export const doctorRegistrationSchema = z.object({
     .refine(values => new Set(values).size === values.length, 'Specializations must be unique'),
   bio: optionalText(4000),
   clinicName: optionalText(160),
+  clinicState: optionalIndianStateSchema,
   clinicCity: optionalText(100),
   clinicDistrict: optionalText(100),
   defaultFee: z.number().min(0).max(100000).optional(),
-}).strict()
+}).strict().superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.clinicState, district: value.clinicDistrict, districtField: 'clinicDistrict' }, ctx)
+})
 
 export const loginSchema = z.object({
   email: emailSchema,

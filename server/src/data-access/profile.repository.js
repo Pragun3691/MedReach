@@ -1,4 +1,6 @@
 import { getPool } from '../db/pool.js'
+import { AppError } from '../errors/app-error.js'
+import { isDistrictInIndianState } from '../validation/location.schemas.js'
 
 async function withTransaction(databaseProvider, callback) {
   const client = await databaseProvider().connect()
@@ -25,6 +27,7 @@ async function queryPatientProfile(queryable, userId) {
        u.created_at,
        to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
        p.gender,
+       p.state,
        p.city,
        p.district,
        p.blood_group,
@@ -50,6 +53,7 @@ async function queryDoctorProfile(queryable, userId) {
        d.experience_years,
        d.bio,
        d.clinic_name,
+       d.clinic_state,
        d.clinic_city,
        d.clinic_district,
        d.default_fee,
@@ -91,6 +95,7 @@ export function createProfileRepository(databaseProvider = getPool) {
              u.full_name,
              to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
              p.gender,
+             p.state,
              p.city,
              p.district,
              p.blood_group,
@@ -113,23 +118,33 @@ export function createProfileRepository(databaseProvider = getPool) {
           )
         }
 
+        const nextState = input.state !== undefined ? input.state : existing.state
+        const nextDistrict = input.district !== undefined ? input.district : existing.district
+        if (nextState && nextDistrict && !isDistrictInIndianState(nextState, nextDistrict)) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Validation failed', [
+            { field: 'district', message: `Select a valid district in ${nextState}` },
+          ])
+        }
+
         await client.query(
           `UPDATE patient_profiles
            SET
              date_of_birth = $2,
              gender = $3,
-             city = $4,
-             district = $5,
-             blood_group = $6,
-             allergies = $7,
+             state = $4,
+             city = $5,
+             district = $6,
+             blood_group = $7,
+             allergies = $8,
              updated_at = current_timestamp
            WHERE user_id = $1`,
           [
             userId,
             input.dateOfBirth !== undefined ? input.dateOfBirth : existing.date_of_birth,
             input.gender !== undefined ? input.gender : existing.gender,
+            nextState,
             input.city !== undefined ? input.city : existing.city,
-            input.district !== undefined ? input.district : existing.district,
+            nextDistrict,
             input.bloodGroup !== undefined ? input.bloodGroup : existing.blood_group,
             input.allergies !== undefined ? input.allergies : existing.allergies,
           ],
@@ -146,7 +161,7 @@ export function createProfileRepository(databaseProvider = getPool) {
     async updateDoctorProfile(userId, input) {
       return withTransaction(databaseProvider, async client => {
         const current = await client.query(
-          `SELECT bio, clinic_name, clinic_city, clinic_district, default_fee
+          `SELECT bio, clinic_name, clinic_state, clinic_city, clinic_district, default_fee
            FROM doctor_profiles
            WHERE user_id = $1
            FOR UPDATE`,
@@ -155,22 +170,32 @@ export function createProfileRepository(databaseProvider = getPool) {
         const existing = current.rows[0]
         if (!existing) return null
 
+        const nextClinicState = input.clinicState !== undefined ? input.clinicState : existing.clinic_state
+        const nextClinicDistrict = input.clinicDistrict !== undefined ? input.clinicDistrict : existing.clinic_district
+        if (nextClinicState && nextClinicDistrict && !isDistrictInIndianState(nextClinicState, nextClinicDistrict)) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Validation failed', [
+            { field: 'clinicDistrict', message: `Select a valid district in ${nextClinicState}` },
+          ])
+        }
+
         await client.query(
           `UPDATE doctor_profiles
            SET
              bio = $2,
              clinic_name = $3,
-             clinic_city = $4,
-             clinic_district = $5,
-             default_fee = $6,
+             clinic_state = $4,
+             clinic_city = $5,
+             clinic_district = $6,
+             default_fee = $7,
              updated_at = current_timestamp
            WHERE user_id = $1`,
           [
             userId,
             input.bio !== undefined ? input.bio : existing.bio,
             input.clinicName !== undefined ? input.clinicName : existing.clinic_name,
+            nextClinicState,
             input.clinicCity !== undefined ? input.clinicCity : existing.clinic_city,
-            input.clinicDistrict !== undefined ? input.clinicDistrict : existing.clinic_district,
+            nextClinicDistrict,
             input.defaultFee !== undefined ? input.defaultFee : existing.default_fee,
           ],
         )

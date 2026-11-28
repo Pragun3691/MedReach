@@ -77,9 +77,8 @@ describe('LoginPage role tabs and onboarding integration', () => {
     expect(host.querySelector('a[href="/register?role=doctor&returnTo=%2Fappointments%2F5"]')).not.toBeNull()
 
     expect(host.querySelector('a[href="/forgot-password"]')).not.toBeNull()
-    const reserved = host.querySelector('[data-integration="google-signin"]')
-    expect(reserved).not.toBeNull()
-    expect(reserved.querySelectorAll('button, a')).toHaveLength(0)
+    expect(host.querySelector('[data-testid="google-signin-container"]')).toBeNull()
+    expect(host.querySelector('[data-integration="google-signin"]')).toBeNull()
     expect(host.textContent).toContain('administrators also sign in here')
   })
 

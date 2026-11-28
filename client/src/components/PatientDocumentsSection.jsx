@@ -215,7 +215,7 @@ export function PatientDocumentsSection() {
   const feedbackMessage = feedback ? (feedback.key ? t(feedback.key) : feedback.rawMessage) : ''
 
   return (
-    <section aria-labelledby="patient-documents-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-documents">
+    <section aria-labelledby="patient-documents-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="section-documents">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold text-[#0F2747]" id="patient-documents-heading">

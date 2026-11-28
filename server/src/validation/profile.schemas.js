@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nullableIndianStateSchema, validateStateDistrictPair } from './location.schemas.js'
 import { calendarDateSchema } from './public-doctor.schemas.js'
 
 const currentDate = () => new Date().toISOString().slice(0, 10)
@@ -12,6 +13,7 @@ export const updatePatientProfileSchema = z.object({
     .nullable()
     .optional(),
   gender: z.enum(['male', 'female', 'non-binary', 'other', 'prefer_not_to_say']).nullable().optional(),
+  state: nullableIndianStateSchema,
   city: nullableOptionalText(100),
   district: nullableOptionalText(100),
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable().optional(),
@@ -19,15 +21,20 @@ export const updatePatientProfileSchema = z.object({
 }).strict().refine(
   value => Object.keys(value).length > 0,
   'At least one profile field is required',
-)
+).superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.state, district: value.district, districtField: 'district' }, ctx)
+})
 
 export const updateDoctorProfileSchema = z.object({
   bio: nullableOptionalText(4000),
   clinicName: nullableOptionalText(160),
+  clinicState: nullableIndianStateSchema,
   clinicCity: nullableOptionalText(100),
   clinicDistrict: nullableOptionalText(100),
   defaultFee: z.number().min(0).max(100000).nullable().optional(),
 }).strict().refine(
   value => Object.keys(value).length > 0,
   'At least one profile field is required',
-)
+).superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.clinicState, district: value.clinicDistrict, districtField: 'clinicDistrict' }, ctx)
+})

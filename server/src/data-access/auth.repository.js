@@ -32,12 +32,13 @@ export function createAuthRepository(databaseProvider = getPool) {
 
         await client.query(
           `INSERT INTO patient_profiles (
-             user_id, date_of_birth, gender, city, district, blood_group, allergies
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+             user_id, date_of_birth, gender, state, city, district, blood_group, allergies
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             user.id,
             input.dateOfBirth ?? null,
             input.gender ?? null,
+            input.state ?? null,
             input.city ?? null,
             input.district ?? null,
             input.bloodGroup ?? null,
@@ -71,14 +72,15 @@ export function createAuthRepository(databaseProvider = getPool) {
         await client.query(
           `INSERT INTO doctor_profiles (
              user_id, qualification, experience_years, bio, clinic_name,
-             clinic_city, clinic_district, default_fee
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+             clinic_state, clinic_city, clinic_district, default_fee
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             user.id,
             input.qualification,
             input.experienceYears,
             input.bio ?? null,
             input.clinicName ?? null,
+            input.clinicState ?? null,
             input.clinicCity ?? null,
             input.clinicDistrict ?? null,
             input.defaultFee ?? null,

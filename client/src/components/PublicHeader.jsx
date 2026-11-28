@@ -27,9 +27,9 @@ function LanguageControl({ className = '', inverse = false }) {
   const selectedClass = inverse ? 'bg-white text-[#0F2747]' : 'bg-[#0F2747] text-white'
   return (
     <div aria-label={t('language.label')} className={`inline-flex shrink-0 items-center rounded-full border p-0.5 text-xs font-semibold ${inverse ? 'border-white/45 bg-[#07182C]/30 text-white' : 'border-[#0F2747]/25 text-[#0F2747]'} ${className}`} role="group">
-      <button aria-pressed={language === 'en'} className={`rounded-full px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${language === 'en' ? selectedClass : ''}`} lang="en" onClick={() => setLanguage('en')} type="button">{t('language.english')}</button>
+      <button aria-pressed={language === 'en'} className={`rounded-full px-1.5 py-0.5 sm:px-2 sm:py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${language === 'en' ? selectedClass : ''}`} lang="en" onClick={() => setLanguage('en')} type="button">{t('language.english')}</button>
       <span aria-hidden="true" className="opacity-35">|</span>
-      <button aria-pressed={language === 'hi'} className={`rounded-full px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${language === 'hi' ? selectedClass : ''}`} lang="hi" onClick={() => setLanguage('hi')} type="button">{t('language.hindi')}</button>
+      <button aria-pressed={language === 'hi'} className={`rounded-full px-1.5 py-0.5 sm:px-2 sm:py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] ${language === 'hi' ? selectedClass : ''}`} lang="hi" onClick={() => setLanguage('hi')} type="button">{t('language.hindi')}</button>
     </div>
   )
 }
@@ -66,7 +66,7 @@ function NotificationEntry({ userId, inverse = false, editorial = false, t }) {
   )
 }
 
-export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false }) {
+export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false, allowLanguageToggle = false }) {
   const { status, currentUser, logout } = useAuth()
   const languageState = useLanguage()
   const [logoutPending, setLogoutPending] = useState(false)
@@ -74,7 +74,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
   const [hasScrolled, setHasScrolled] = useState(false)
   const appointmentPath = currentUser?.role === 'admin' ? '/admin/doctor-verifications' : currentUser?.role === 'doctor' ? '/doctor/appointments' : '/appointments'
   const profilePath = currentUser?.role === 'patient' ? '/profile' : currentUser?.role === 'doctor' ? '/doctor/profile' : null
-  const patientFacing = !forceEnglish && (status !== 'authenticated' || currentUser?.role === 'patient')
+  const patientFacing = !forceEnglish && (allowLanguageToggle || status !== 'authenticated' || currentUser?.role === 'patient')
   const t = patientFacing ? languageState.t : (key, values) => translateMessage('en', key, values)
   const appointmentLabel = currentUser?.role === 'admin' ? 'Doctor verification' : currentUser?.role === 'doctor' ? t('navigation.appointments') : t('navigation.myAppointments')
   const inverse = overlay && !hasScrolled
@@ -106,20 +106,20 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
 
   return (
     <header className={`${overlay ? 'fixed inset-x-0 top-0 z-50' : 'sticky top-0 z-50'} border-b transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ${inverse ? 'border-white/15 bg-transparent' : overlay ? 'border-slate-200/90 bg-[#F8F6F1]/95 shadow-[0_10px_30px_-24px_rgba(15,39,71,0.7)] backdrop-blur-md' : editorial ? 'border-[#D9D1C5] bg-[#F3EFE6] shadow-[0_10px_30px_-25px_rgba(15,39,71,0.55)] backdrop-blur-md' : 'border-[#D9D1C5] bg-[#F3EFE6] shadow-[0_10px_30px_-24px_rgba(15,39,71,0.7)] backdrop-blur-md'}`}>
-      <div className={`mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 transition-[min-height] duration-300 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
+      <div className={`mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 transition-[min-height] duration-300 sm:gap-3 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
         <Brand inverse={inverse} label={t('common.medreachHome')} />
 
-        <nav className="public-header-nav flex items-center gap-3 sm:gap-5 lg:gap-8" aria-label={t('navigation.primary')}>
+        <nav className="public-header-nav flex items-center gap-2 sm:gap-5 lg:gap-8" aria-label={t('navigation.primary')}>
           {currentUser?.role !== 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           {status === 'authenticated' && currentUser && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to={appointmentPath}>{appointmentLabel}</NavLink>}
-          {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/availability">Availability</NavLink>}
-          {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/verification">Verification</NavLink>}
+          {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/availability">{t('navigation.availability')}</NavLink>}
+          {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/verification">{t('navigation.verification')}</NavLink>}
           {patientFacing && <LanguageControl className={status === 'authenticated' ? 'patient-header-language--desktop hidden md:inline-flex' : ''} inverse={inverse} />}
           {status === 'loading' && <span className={`h-10 w-28 animate-pulse rounded-lg ${inverse ? 'bg-white/15' : 'bg-slate-100'}`} aria-label={t('navigation.checkingSession')} />}
           {status === 'anonymous' && (
             <>
               <Link className={`public-header-login header-link text-sm font-medium ${inverse ? 'text-white/80 hover:text-white' : editorial ? 'text-[#43545F] hover:text-[#173960]' : 'text-slate-700 hover:text-[#173960]'}`} to="/login">{t('navigation.login')}</Link>
-              <Link className={`public-header-register header-cta inline-flex min-h-10 items-center justify-center rounded-full border px-4 text-sm font-medium tracking-[-0.01em] sm:px-5 ${inverse ? 'border-white/45 text-white hover:border-white hover:bg-white hover:text-[#0F2747]' : 'border-[#173960]/55 text-[#173960] hover:border-[#173960] hover:bg-[#173960] hover:text-white'}`} to="/register">{t('navigation.register')}</Link>
+              <Link className={`public-header-register header-cta inline-flex min-h-10 shrink-0 items-center justify-center rounded-full border px-3 text-xs font-medium tracking-[-0.01em] sm:px-5 sm:text-sm ${inverse ? 'border-white/45 text-white hover:border-white hover:bg-white hover:text-[#0F2747]' : 'border-[#173960]/55 text-[#173960] hover:border-[#173960] hover:bg-[#173960] hover:text-white'}`} to="/register">{t('navigation.register')}</Link>
             </>
           )}
           {status === 'authenticated' && currentUser && (
@@ -145,11 +145,11 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
 
       {status === 'authenticated' && currentUser && (
         <nav className={`mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
-          {currentUser.role === 'patient' && <LanguageControl inverse={inverse} />}
+          {(currentUser.role === 'patient' || allowLanguageToggle) && <LanguageControl inverse={inverse} />}
           {currentUser.role !== 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to={appointmentPath}>{appointmentLabel}</NavLink>
-          {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/availability">Availability</NavLink>}
-          {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/verification">Verification</NavLink>}
+          {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/availability">{t('navigation.availability')}</NavLink>}
+          {currentUser.role === 'doctor' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctor/verification">{t('navigation.verification')}</NavLink>}
           {profilePath ? (
             <NavLink aria-label={t('navigation.openProfile')} className={`ml-auto inline-flex min-h-9 shrink-0 items-center text-xs font-medium hover:underline ${inverse ? 'text-white/85' : 'text-[#0F2747]'}`} to={profilePath}>
               {t('navigation.greeting')} {firstName(currentUser.fullName)}

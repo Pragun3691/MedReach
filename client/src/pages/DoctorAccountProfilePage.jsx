@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -18,6 +19,7 @@ function toFormValues(profile) {
   return {
     bio: profile.bio ?? '',
     clinicName: profile.clinicName ?? '',
+    clinicState: profile.clinicState ?? '',
     clinicCity: profile.clinicCity ?? '',
     clinicDistrict: profile.clinicDistrict ?? '',
     defaultFee: profile.defaultFee === null || profile.defaultFee === undefined ? '' : String(profile.defaultFee),
@@ -103,6 +105,7 @@ export function DoctorAccountProfilePage() {
       const { profile: updated } = await updateMyDoctorProfile({
         bio: form.bio.trim() || null,
         clinicName: form.clinicName.trim() || null,
+        clinicState: form.clinicState || null,
         clinicCity: form.clinicCity.trim() || null,
         clinicDistrict: form.clinicDistrict.trim() || null,
         defaultFee: parsedFee,
@@ -126,6 +129,27 @@ export function DoctorAccountProfilePage() {
     document.getElementById(`doctor-section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  useEffect(() => {
+    if (loading || !profile || typeof IntersectionObserver !== 'function') return undefined
+    const sectionIds = ['practice', 'credentials', 'verification', 'account']
+    const observer = new IntersectionObserver(
+      entries => {
+        const visible = entries
+          .filter(entry => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]) {
+          setActiveSection(visible[0].target.id.replace('doctor-section-', ''))
+        }
+      },
+      { rootMargin: '-20% 0px -60% 0px', threshold: 0.05 },
+    )
+    for (const id of sectionIds) {
+      const el = document.getElementById(`doctor-section-${id}`)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [loading, profile])
+
   const credentialsApproved = profile?.verification?.status === 'approved'
   const navItems = [
     { id: 'practice', label: t('accountProfile.practiceSection') },
@@ -138,7 +162,7 @@ export function DoctorAccountProfilePage() {
 
   return (
     <div className="min-h-screen bg-[#F8F6F1] text-[#0F2747]">
-      <PublicHeader editorial />
+      <PublicHeader allowLanguageToggle editorial />
       <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:py-10">
         {loading && (
           <div aria-label={t('accountProfile.loading')} className="space-y-4 animate-pulse">
@@ -229,7 +253,7 @@ export function DoctorAccountProfilePage() {
                   </p>
                 )}
 
-                <section aria-labelledby="doctor-practice-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-practice">
+                <section aria-labelledby="doctor-practice-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-practice">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-practice-heading">{t('accountProfile.practiceSection')}</h2>
@@ -260,28 +284,17 @@ export function DoctorAccountProfilePage() {
                             value={form.clinicName}
                           />
                         </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.clinicCity')}</span>
-                          <input
-                            className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
-                            id="doctor-profile-clinicCity"
-                            maxLength={100}
-                            onChange={event => setForm(current => ({ ...current, clinicCity: event.target.value }))}
-                            type="text"
-                            value={form.clinicCity}
+                        <div className="sm:col-span-2">
+                          <IndianLocationFields
+                            cityLabel={t('accountProfile.clinicCity')}
+                            cityValue={form.clinicCity}
+                            districtLabel={t('accountProfile.clinicDistrict')}
+                            districtValue={form.clinicDistrict}
+                            idPrefix="doctor-profile"
+                            onChange={({ state, district, city }) => setForm(current => ({ ...current, clinicState: state, clinicDistrict: district, clinicCity: city }))}
+                            stateValue={form.clinicState}
                           />
-                        </label>
-                        <label className="block">
-                          <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.clinicDistrict')}</span>
-                          <input
-                            className="mt-1 w-full rounded-lg border border-[#CFC7B9] px-3 py-2.5 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
-                            id="doctor-profile-clinicDistrict"
-                            maxLength={100}
-                            onChange={event => setForm(current => ({ ...current, clinicDistrict: event.target.value }))}
-                            type="text"
-                            value={form.clinicDistrict}
-                          />
-                        </label>
+                        </div>
                         <label className="block sm:col-span-2">
                           <span className="text-sm font-medium text-[#0F2747]">{t('accountProfile.defaultFee')}</span>
                           <input
@@ -338,6 +351,10 @@ export function DoctorAccountProfilePage() {
                         </dd>
                       </div>
                       <div>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.stateUt')}</dt>
+                        <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicState || t('accountProfile.notSpecified')}</dd>
+                      </div>
+                      <div>
                         <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.clinicCity')}</dt>
                         <dd className="mt-1 text-sm font-medium text-[#0F2747]">{profile.clinicCity || t('accountProfile.notSpecified')}</dd>
                       </div>
@@ -353,7 +370,7 @@ export function DoctorAccountProfilePage() {
                   )}
                 </section>
 
-                <section aria-labelledby="doctor-credentials-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#F3EFE6] p-6 sm:p-7" id="doctor-section-credentials">
+                <section aria-labelledby="doctor-credentials-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-[#F3EFE6] p-6 sm:p-7" id="doctor-section-credentials">
                   <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-credentials-heading">
                     {credentialsApproved ? t('accountProfile.credentialsSection') : t('accountProfile.credentialsSectionPending')}
                   </h2>
@@ -394,7 +411,7 @@ export function DoctorAccountProfilePage() {
                   </dl>
                 </section>
 
-                <section aria-labelledby="doctor-verification-heading" className="rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-verification">
+                <section aria-labelledby="doctor-verification-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-white p-6 sm:p-7" id="doctor-section-verification">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-verification-heading">{t('accountProfile.verificationStatus')}</h2>
@@ -406,7 +423,7 @@ export function DoctorAccountProfilePage() {
                   </div>
                 </section>
 
-                <section aria-labelledby="doctor-account-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#FCFBF8] p-6 sm:p-7" id="doctor-section-account">
+                <section aria-labelledby="doctor-account-heading" className="scroll-mt-24 rounded-2xl border border-[#D9D1C5] bg-[#FCFBF8] p-6 sm:p-7" id="doctor-section-account">
                   <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-account-heading">{t('accountProfile.accountSection')}</h2>
                   <p className="mt-1 text-xs text-[#43545F]">{t('accountProfile.accountNote')}</p>
                   <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">

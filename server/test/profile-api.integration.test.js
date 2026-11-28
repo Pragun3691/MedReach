@@ -253,4 +253,105 @@ withDatabase('patient and doctor profile PostgreSQL and HTTP integration', () =>
       },
     })
   })
+
+  it('persists valid state/district pairs, rejects invalid state/district combinations, and preserves legacy null states', async () => {
+    // Legacy accounts created without state keep state: null / clinicState: null
+    const legacyPatient = await loginAs('asha@example.test')
+    const legacyPatientRes = await legacyPatient.agent.get('/api/patients/me/profile')
+    expect(legacyPatientRes.status).toBe(200)
+    expect(legacyPatientRes.body.profile.state).toBeNull()
+
+    const legacyDoctor = await loginAs('vikram@example.test')
+    const legacyDoctorRes = await legacyDoctor.agent.get('/api/doctors/me/profile')
+    expect(legacyDoctorRes.status).toBe(200)
+    expect(legacyDoctorRes.body.profile.clinicState).toBeNull()
+
+    // Rejects unknown state and mismatched state/district on registration
+    const badPatientReg = await request(app).post('/api/auth/register/patient').send({
+      fullName: 'Meera Nair',
+      email: 'meera.bad@example.test',
+      password,
+      state: 'Maharashtra',
+      district: 'Jaipur',
+    })
+    expect(badPatientReg.status).toBe(400)
+
+    const badDoctorReg = await request(app).post('/api/auth/register/doctor').send({
+      fullName: 'Dr. Kavita Iyer',
+      email: 'kavita.bad@example.test',
+      password,
+      qualification: 'MBBS',
+      registrationNumber: 'KA-2026-9001',
+      issuingAuthority: 'Karnataka Medical Council',
+      experienceYears: 6,
+      specializationIds: [1],
+      clinicState: 'Atlantis',
+      clinicDistrict: 'Pune',
+    })
+    expect(badDoctorReg.status).toBe(400)
+
+    // Persists valid patient state/district across registration and profile retrieval
+    const goodPatientReg = await request(app).post('/api/auth/register/patient').send({
+      fullName: 'Meera Nair',
+      email: 'meera.good@example.test',
+      password,
+      state: 'Maharashtra',
+      district: 'Pune',
+      city: 'Kothrud',
+    })
+    expect(goodPatientReg.status).toBe(201)
+
+    const meera = await loginAs('meera.good@example.test')
+    const meeraProfile = await meera.agent.get('/api/patients/me/profile')
+    expect(meeraProfile.status).toBe(200)
+    expect(meeraProfile.body.profile).toMatchObject({
+      state: 'Maharashtra',
+      district: 'Pune',
+      city: 'Kothrud',
+    })
+
+    // Rejects mismatched state/district on profile PATCH (both full and partial)
+    const badPatch = await meera.agent
+      .patch('/api/patients/me/profile')
+      .set('X-CSRF-Token', meera.csrf)
+      .send({ district: 'Jaipur' })
+    expect(badPatch.status).toBe(400)
+
+    // Allows updating to another valid state/district pair
+    const goodPatch = await meera.agent
+      .patch('/api/patients/me/profile')
+      .set('X-CSRF-Token', meera.csrf)
+      .send({ state: 'Karnataka', district: 'Bengaluru (Bangalore) Urban', city: 'Indiranagar' })
+    expect(goodPatch.status).toBe(200)
+    expect(goodPatch.body.profile).toMatchObject({
+      state: 'Karnataka',
+      district: 'Bengaluru (Bangalore) Urban',
+      city: 'Indiranagar',
+    })
+
+    // Persists valid doctor clinicState/clinicDistrict across registration and profile retrieval
+    const goodDoctorReg = await request(app).post('/api/auth/register/doctor').send({
+      fullName: 'Dr. Kavita Iyer',
+      email: 'kavita.good@example.test',
+      password,
+      qualification: 'MBBS, MD',
+      registrationNumber: 'KA-2026-9002',
+      issuingAuthority: 'Karnataka Medical Council',
+      experienceYears: 6,
+      specializationIds: [1],
+      clinicState: 'Karnataka',
+      clinicDistrict: 'Mysuru (Mysore)',
+      clinicCity: 'Vijayanagar',
+    })
+    expect(goodDoctorReg.status).toBe(201)
+
+    const kavita = await loginAs('kavita.good@example.test')
+    const kavitaProfile = await kavita.agent.get('/api/doctors/me/profile')
+    expect(kavitaProfile.status).toBe(200)
+    expect(kavitaProfile.body.profile).toMatchObject({
+      clinicState: 'Karnataka',
+      clinicDistrict: 'Mysuru (Mysore)',
+      clinicCity: 'Vijayanagar',
+    })
+  })
 })
