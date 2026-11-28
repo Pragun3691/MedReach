@@ -19,6 +19,7 @@ const envSchema = z.object({
   BREVO_SENDER_NAME: z.string().min(1).optional(),
   REQUIRE_VERIFIED_EMAIL: z.enum(['true', 'false']).default('false'),
   REQUIRE_VERIFIED_MOBILE: z.enum(['true', 'false']).default('false'),
+  OTP_HMAC_SECRET: z.string().min(32).optional(),
 })
 
 export function parseEnvironment(values) {

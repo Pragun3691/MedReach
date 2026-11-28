@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   getVerificationStatus: vi.fn(),
   requestEmailVerification: vi.fn(),
   updateAccountContact: vi.fn(),
+  requestMobileOtp: vi.fn(),
+  confirmMobileOtp: vi.fn(),
 }))
 
 vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: auth.refresh }) }))
@@ -184,6 +186,16 @@ describe('PatientProfilePage', () => {
 
     expect(api.requestEmailVerification).toHaveBeenCalledTimes(1)
     expect(host.textContent).toContain('verification link has been sent')
+    expect(host.querySelector('[data-testid="mobile-verification-badge"]').textContent).toBe('Unverified')
+
+    api.requestMobileOtp.mockRejectedValueOnce({ code: 'DELIVERY_PROVIDER_UNAVAILABLE' })
+    await act(async () => setInputValue(document.getElementById('contact-mobile-input'), '9876543210'))
+    const otpForm = document.getElementById('contact-mobile-input').closest('form')
+    await act(async () => {
+      otpForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(host.textContent).toContain('Mobile OTP delivery is not configured on this server.')
     await act(async () => root.unmount())
   })
 

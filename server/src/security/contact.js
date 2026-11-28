@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { AppError } from '../errors/app-error.js'
 
 export function normalizeIndianMobileNumber(rawValue) {
@@ -36,6 +36,19 @@ export function generateNumericOtp() {
 
 export function hashChallengeSecret(secret, salt = '') {
   return createHash('sha256').update(`${salt}:${secret}`).digest('hex')
+}
+
+export function resolveOtpHmacSecret(explicitSecret = process.env.OTP_HMAC_SECRET) {
+  const clean = typeof explicitSecret === 'string' ? explicitSecret.trim() : ''
+  if (clean.length >= 32) return clean
+  if (process.env.NODE_ENV === 'production') {
+    throw new AppError(503, 'DELIVERY_PROVIDER_UNAVAILABLE', 'Mobile OTP verification is not configured on this server')
+  }
+  return 'medreach-dev-otp-hmac-secret-not-for-production'
+}
+
+export function hashOtpSecret(otp, salt, hmacSecret = resolveOtpHmacSecret()) {
+  return createHmac('sha256', hmacSecret).update(`${salt}:${otp}`).digest('hex')
 }
 
 export function digestsEqual(expectedHex, actualHex) {

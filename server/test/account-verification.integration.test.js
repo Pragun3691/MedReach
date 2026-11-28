@@ -234,6 +234,39 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
     })
   })
 
+  it('enforces REQUIRE_VERIFIED_MOBILE without bypass and verifies OTP via HMAC', async () => {
+    const prevMobileFlag = process.env.REQUIRE_VERIFIED_MOBILE
+    process.env.REQUIRE_VERIFIED_MOBILE = 'true'
+    try {
+      const agent = request.agent(app)
+      await agent.post('/api/auth/register/patient').send({
+        fullName: 'Mobile Policy',
+        email: 'mobile.policy@example.test',
+        password: 'Very secure password 2026',
+        mobileNumber: '9876543210',
+      }).expect(201)
+
+      await agent.post('/api/auth/login').send({
+        email: 'mobile.policy@example.test',
+        password: 'Very secure password 2026',
+      }).expect(200)
+
+      const blocked = await agent.get('/api/appointments/me')
+      expect(blocked.status).toBe(403)
+      expect(blocked.body.error.code).toBe('MOBILE_VERIFICATION_REQUIRED')
+
+      const csrf = await getCsrf(agent)
+      await agent.post('/api/auth/verify-mobile/request').set('X-CSRF-Token', csrf).send({}).expect(200)
+      const otp = providers.sentOtps.at(-1).otp
+      await agent.post('/api/auth/verify-mobile/confirm').set('X-CSRF-Token', csrf).send({ otp }).expect(200)
+
+      await agent.get('/api/appointments/me').expect(200)
+    } finally {
+      if (prevMobileFlag === undefined) delete process.env.REQUIRE_VERIFIED_MOBILE
+      else process.env.REQUIRE_VERIFIED_MOBILE = prevMobileFlag
+    }
+  })
+
   it('prevents account enumeration, enforces single-use reset tokens, and invalidates existing sessions on password reset', async () => {
     const existingAgent = request.agent(app)
     await existingAgent.post('/api/auth/register/patient').send({

@@ -5,6 +5,7 @@ import {
   generateSecureToken,
   generateTokenSalt,
   hashChallengeSecret,
+  hashOtpSecret,
 } from '../security/contact.js'
 import { hashPassword } from '../security/password.js'
 import { defaultDeliveryProviders } from './delivery-provider.js'
@@ -170,7 +171,7 @@ export function createAccountVerificationService({
 
       const otp = generateNumericOtp()
       const salt = generateTokenSalt()
-      const tokenDigest = hashChallengeSecret(otp, salt)
+      const tokenDigest = hashOtpSecret(otp, salt)
       const expiresAt = new Date(Date.now() + mobileOtpTtlMs)
 
       const created = await repository.createChallenge({

@@ -1,5 +1,5 @@
 import { getPool } from '../db/pool.js'
-import { digestsEqual, hashChallengeSecret } from '../security/contact.js'
+import { digestsEqual, hashOtpSecret } from '../security/contact.js'
 
 async function withTransaction(databaseProvider, work) {
   const client = await databaseProvider().connect()
@@ -214,7 +214,7 @@ export function createAccountVerificationRepository(databaseProvider = getPool) 
           return { status: 'TOO_MANY_ATTEMPTS' }
         }
 
-        const candidateDigest = hashChallengeSecret(otp, challenge.token_salt)
+        const candidateDigest = hashOtpSecret(otp, challenge.token_salt)
         if (!digestsEqual(challenge.token_digest, candidateDigest)) {
           const nextAttempts = challenge.attempts + 1
           const exhausted = nextAttempts >= challenge.max_attempts
