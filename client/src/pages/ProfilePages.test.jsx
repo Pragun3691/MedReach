@@ -197,4 +197,18 @@ describe('DoctorAccountProfilePage', () => {
     expect(host.textContent).toContain('Your profile has been updated.')
     await act(async () => root.unmount())
   })
+
+  it('does not label pending doctor credentials as verified', async () => {
+    api.getMyDoctorProfile.mockResolvedValue({
+      profile: {
+        ...sampleDoctor,
+        verification: { status: 'pending', registrationNumber: 'MH-2026-402', issuingAuthority: 'Test Council' },
+      },
+    })
+
+    const { host, root } = await renderComponent(<DoctorAccountProfilePage />)
+    expect(host.textContent).toContain('Submitted credentials (unverified)')
+    expect(host.textContent).not.toContain('Verified credentials (read-only)')
+    await act(async () => root.unmount())
+  })
 })

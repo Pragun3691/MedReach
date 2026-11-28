@@ -4,7 +4,7 @@ import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { FormField, inputClassName, PasswordField } from '../components/FormField.jsx'
 import { useAuth } from '../hooks/useAuth.js'
 import { getGoogleAuthConfig, signInWithGoogle } from '../lib/api.js'
-import { safeInternalReturnTo } from '../lib/navigation.js'
+import { isReturnToAllowedForRole, roleAwareReturnTo, safeInternalReturnTo } from '../lib/navigation.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 
 function validate(values, t) {
@@ -18,7 +18,7 @@ function validate(values, t) {
 
 export function LoginPage() {
   const { t } = useLanguage()
-  const { status, login, refresh } = useAuth()
+  const { status, currentUser, login, refresh } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const googleButtonRef = useRef(null)
@@ -35,8 +35,10 @@ export function LoginPage() {
   const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: null, nonce: null })
 
   useEffect(() => {
-    if (status === 'authenticated') navigate(returnTo, { replace: true })
-  }, [navigate, returnTo, status])
+    if (status === 'authenticated' && currentUser) {
+      navigate(roleAwareReturnTo(returnTo, currentUser.role), { replace: true })
+    }
+  }, [currentUser, navigate, returnTo, status])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -140,8 +142,8 @@ export function LoginPage() {
     setApiError('')
 
     try {
-      await login({ email: values.email, password: values.password })
-      navigate(returnTo, { replace: true })
+      const user = await login({ email: values.email, password: values.password })
+      navigate(roleAwareReturnTo(returnTo, user?.role), { replace: true })
     } catch (error) {
       if (error.code === 'INVALID_CREDENTIALS') {
         setApiError(t('auth.invalidCredentials'))
@@ -158,7 +160,7 @@ export function LoginPage() {
   }
 
   const registerParams = new URLSearchParams({ role: portal })
-  if (returnTo !== '/') registerParams.set('returnTo', returnTo)
+  if (isReturnToAllowedForRole(returnTo, portal) && returnTo !== '/') registerParams.set('returnTo', returnTo)
   const registerUrl = `/register?${registerParams.toString()}`
   const bookingReturnUrl = new URL(returnTo, 'https://medreach.local')
   const hasBookingContext = /^\/doctors\/\d+$/.test(bookingReturnUrl.pathname)

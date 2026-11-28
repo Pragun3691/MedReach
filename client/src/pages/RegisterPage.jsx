@@ -5,7 +5,7 @@ import { FormField, inputClassName, PasswordField } from '../components/FormFiel
 import { useLanguage } from '../hooks/useLanguage.js'
 import { messages, specializationDisplayName } from '../i18n/messages.js'
 import { listSpecializations, registerDoctorAccount, registerPatientAccount } from '../lib/api.js'
-import { safeInternalReturnTo } from '../lib/navigation.js'
+import { isReturnToAllowedForRole, safeInternalReturnTo } from '../lib/navigation.js'
 import { validateCredentials } from '../lib/verification.js'
 
 const initialPatient = {
@@ -275,8 +275,9 @@ export function RegisterPage() {
         })
       }
 
+      const safeReturn = isReturnToAllowedForRole(returnTo, role) && returnTo !== '/' ? returnTo : null
       const loginParams = new URLSearchParams({ registered: role })
-      if (returnTo !== '/') loginParams.set('returnTo', returnTo)
+      if (safeReturn) loginParams.set('returnTo', safeReturn)
       navigate(`/login?${loginParams.toString()}`, { replace: true })
     } catch (error) {
       if (error.code === 'EMAIL_IN_USE') {
@@ -284,6 +285,9 @@ export function RegisterPage() {
         setApiError(t('auth.emailUsedCopy'))
         setStep(2)
         focusFirstInvalid({ email: true })
+      } else if (error.code === 'MOBILE_IN_USE') {
+        setApiError(t('auth.mobileUsed'))
+        setStep(2)
       } else if (error.code === 'CREDENTIALS_IN_USE') {
         setApiError(t('authFlow.credentialsInUse'))
         setStep(4)
@@ -301,6 +305,10 @@ export function RegisterPage() {
         setApiError(t('auth.validationReview'))
         setStep(findEarliestStepWithError(stepMap, fieldErrors))
         focusFirstInvalid(fieldErrors)
+      } else if (error.code === 'RATE_LIMIT_EXCEEDED' || error.status === 429) {
+        setApiError(t('auth.rateLimited'))
+      } else if (error.uncertainOutcome) {
+        setApiError(t('auth.registerUncertain'))
       } else {
         setApiError(t('auth.registerError'))
       }
@@ -332,13 +340,14 @@ export function RegisterPage() {
     </FormField>
   )
 
-  const loginUrl = `/login${returnTo !== '/' ? `?${new URLSearchParams({ role, returnTo }).toString()}` : `?role=${role}`}`
+  const roleReturnTo = isReturnToAllowedForRole(returnTo, role) && returnTo !== '/' ? returnTo : null
+  const loginUrl = `/login?${new URLSearchParams({ role, ...(roleReturnTo ? { returnTo: roleReturnTo } : {}) }).toString()}`
   const doctorParams = new URLSearchParams({ role: 'doctor' })
-  if (returnTo !== '/') doctorParams.set('returnTo', returnTo)
+  if (isReturnToAllowedForRole(returnTo, 'doctor') && returnTo !== '/') doctorParams.set('returnTo', returnTo)
   const doctorRegisterUrl = `/register?${doctorParams.toString()}`
 
   const patientParams = new URLSearchParams({ role: 'patient' })
-  if (returnTo !== '/') patientParams.set('returnTo', returnTo)
+  if (isReturnToAllowedForRole(returnTo, 'patient') && returnTo !== '/') patientParams.set('returnTo', returnTo)
   const patientRegisterUrl = `/register?${patientParams.toString()}`
 
   function genderLabel(value) {
@@ -591,7 +600,15 @@ export function RegisterPage() {
                 {field('qualification', t('authFlow.doctorQualificationLabel'), { maxLength: 500, placeholder: 'MBBS, MD (General Medicine)' })}
                 {field('experienceYears', t('authFlow.doctorExperienceLabel'), { max: 80, min: 0, placeholder: '8', type: 'number' })}
               </div>
-              <fieldset className="doctor-specializations" id="register-specializationIds">
+              <fieldset
+                className="doctor-specializations"
+                id="register-specializationIds"
+                onBlur={event => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    blur('specializationIds')
+                  }
+                }}
+              >
                 <legend className="mb-2 block text-sm font-semibold text-slate-800">{t('authFlow.doctorSpecializationsLabel')}</legend>
                 <p className="mb-2 text-xs text-[#5B6B76]">{t('authFlow.doctorSpecializationsHint')}</p>
                 {specializationError && <p className="form-field-error" role="alert"><span aria-hidden="true">!</span>{specializationError}</p>}
@@ -604,7 +621,7 @@ export function RegisterPage() {
                         onChange={() => toggleSpecialization(item.id)}
                         type="checkbox"
                       />
-                      <span>{specializationDisplayName(item.name, language)}</span>
+                      <span>{specializationDisplayName(language, item.name)}</span>
                     </label>
                   ))}
                 </div>
@@ -693,7 +710,7 @@ export function RegisterPage() {
                   <dd className="text-[#0F2747]">
                     {specializations
                       .filter(item => doctor.specializationIds.includes(item.id))
-                      .map(item => specializationDisplayName(item.name, language))
+                      .map(item => specializationDisplayName(language, item.name))
                       .join(', ') || t('authFlow.notProvided')}
                   </dd>
                 </div>

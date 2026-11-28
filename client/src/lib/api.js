@@ -1,20 +1,30 @@
 async function requestJson(path, { signal, ...options } = {}) {
-  const response = await fetch(path, {
-    ...options,
-    signal,
-    credentials: 'include',
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers,
-    },
-  })
+  let response
+  try {
+    response = await fetch(path, {
+      ...options,
+      signal,
+      credentials: 'include',
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...options.headers,
+      },
+    })
+  } catch (networkError) {
+    if (networkError?.name === 'AbortError') throw networkError
+    const error = new Error('Connection was interrupted before a response was received.')
+    error.code = 'NETWORK_ERROR'
+    error.uncertainOutcome = (options.method ?? 'GET').toUpperCase() !== 'GET'
+    throw error
+  }
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     const error = new Error(payload?.error?.message ?? 'We could not load this information.')
-    error.code = payload?.error?.code
+    error.code = payload?.error?.code ?? (response.status >= 502 ? 'SERVER_UNAVAILABLE' : undefined)
     error.status = response.status
     error.details = payload?.error?.details ?? []
+    error.uncertainOutcome = !payload && response.status >= 502
     throw error
   }
 

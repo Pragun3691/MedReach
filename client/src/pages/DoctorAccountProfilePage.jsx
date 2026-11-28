@@ -126,9 +126,10 @@ export function DoctorAccountProfilePage() {
     document.getElementById(`doctor-section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  const credentialsApproved = profile?.verification?.status === 'approved'
   const navItems = [
     { id: 'practice', label: t('accountProfile.practiceSection') },
-    { id: 'credentials', label: t('accountProfile.credentialsSection') },
+    { id: 'credentials', label: credentialsApproved ? t('accountProfile.credentialsSection') : t('accountProfile.credentialsSectionPending') },
     { id: 'verification', label: t('accountProfile.verificationStatus') },
     { id: 'account', label: t('accountProfile.accountSection') },
   ]
@@ -353,8 +354,12 @@ export function DoctorAccountProfilePage() {
                 </section>
 
                 <section aria-labelledby="doctor-credentials-heading" className="rounded-2xl border border-[#D9D1C5] bg-[#F3EFE6] p-6 sm:p-7" id="doctor-section-credentials">
-                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-credentials-heading">{t('accountProfile.credentialsSection')}</h2>
-                  <p className="mt-1 text-xs text-[#43545F]">{t('accountProfile.credentialsNote')}</p>
+                  <h2 className="text-xl font-semibold text-[#0F2747]" id="doctor-credentials-heading">
+                    {credentialsApproved ? t('accountProfile.credentialsSection') : t('accountProfile.credentialsSectionPending')}
+                  </h2>
+                  <p className="mt-1 text-xs text-[#43545F]">
+                    {credentialsApproved ? t('accountProfile.credentialsNote') : t('accountProfile.credentialsPendingNote')}
+                  </p>
                   <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
                     <div>
                       <dt className="text-xs font-medium uppercase tracking-wide text-[#5B6B76]">{t('accountProfile.fullName')}</dt>
