@@ -92,6 +92,20 @@ Lifecycle time boundaries and transaction behavior are described in [Architectur
 | GET | `/notifications` | Authenticated | `limit` defaults to 20 (range 1–50); `offset` defaults to 0. Lists only the current user's notifications. |
 | PATCH | `/notifications/:notificationId/read` | Authenticated | Marks only the current user's notification as read. |
 
+## Medicine catalog
+
+All medicine endpoints require authentication and return `Cache-Control: no-store`. `GET /medicines` accepts `q` (English/Hindi name or manufacturer), `category`, `prescriptionClassification`, `inStock=true|false`, `limit` (1–50), and `offset`. It exposes active products only; `inStock=true` keeps products with stock, while `inStock=false` returns zero-stock products. IDs are canonical decimal strings and prices are two-decimal strings.
+
+| Method | Path | Access | Input/behavior |
+|---|---|---|---|
+| GET | `/medicines` | Patient, Doctor, Admin | Active catalog search/filter/pagination. |
+| GET | `/medicines/:medicineId` | Patient, Doctor, Admin | Active product detail; inactive/missing products return 404. |
+| GET | `/admin/medicines` | Admin | Includes active/inactive products and `isReferenced`. |
+| POST | `/admin/medicines` | Admin + CSRF | Strict fictional-catalog product creation. |
+| PATCH | `/admin/medicines/:medicineId` | Admin + CSRF | Strict partial update; send the last response's `updatedAt` unchanged as `expectedUpdatedAt` to prevent stale overwrites. |
+
+Medicine updates lock the row and advance `updated_at` to at least its previous value plus one microsecond, preserving the six-digit timestamp token without JavaScript Date conversion. Future checkout/cancellation stock mutations must also advance this token. A stale token returns `409 MEDICINE_UPDATE_CONFLICT`.
+
 ## Other behavior
 
 - Routers are mounted in `server/src/app.js`; route-specific role checks are in `server/src/routes/`.
