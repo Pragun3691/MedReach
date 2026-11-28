@@ -27,6 +27,8 @@ import { createAdminMedicineRouter, createMedicineRouter } from './routes/medici
 import { checkoutService } from './services/checkout.service.js'
 import { createCheckoutRouter } from './routes/checkout.routes.js'
 import { medicineOrderService } from './services/medicine-order.service.js'
+import { orderManagementService } from './services/order-management.service.js'
+import { createOrderManagementRouter } from './routes/order-management.routes.js'
 
 export function createApp({
   auth = authService,
@@ -39,6 +41,7 @@ export function createApp({
   medicines = medicineService,
   checkout = checkoutService,
   medicineOrders = medicineOrderService,
+  orderManagement = orderManagementService,
   sessionMiddleware,
   frontendDirectory,
 } = {}) {
@@ -57,6 +60,8 @@ export function createApp({
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
   app.use('/api/medicines', createMedicineRouter(medicines, authenticate))
   app.use('/api/marketplace', createCheckoutRouter(checkout, authenticate, medicineOrders))
+  app.use('/api/marketplace/orders', createOrderManagementRouter(orderManagement, authenticate, 'patient'))
+  app.use('/api/admin/medicine-orders', createOrderManagementRouter(orderManagement, authenticate, 'admin'))
   app.use('/api/admin/medicines', createAdminMedicineRouter(medicines, authenticate))
   app.use('/api/specializations', createSpecializationRouter(specializations))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))

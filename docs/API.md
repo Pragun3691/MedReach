@@ -157,6 +157,30 @@ The original preview design proposed FIFO prescription locking. M3.2 instead use
 
 Clinical Save retains appointment/slot/block → consultation → sorted medicine locks; Finish takes clinical locks only. Checkout should read only immutable completed prescription content and must not acquire clinical appointment/consultation locks after medicine locks. Admin catalog updates take medicine locks only and refresh references after waiting. This proposal needs transaction-level tests for checkout/cancellation, duplicate requests, allocation release and lock waits before acceptance; it is not a claim of deadlock freedom.
 
+## Simulated medicine order management (M3.3)
+
+All endpoints below authenticate enabled users, enforce the listed role and return `Cache-Control: no-store`. All mutations require the current session `X-CSRF-Token`. Marketplace IDs are canonical bigint strings and prices are exact two-decimal strings.
+
+| Method | Path | Role | Contract |
+|---|---|---|---|
+| GET | `/api/marketplace/orders` | Patient | Own history only; optional `status`, `limit` (1–50, default 20), `offset` (nonnegative, default 0). |
+| GET | `/api/marketplace/orders/:orderId` | Patient | Own historical order details. Missing/foreign orders use indistinguishable HTTP 404 `MEDICINE_ORDER_NOT_FOUND`. |
+| POST | `/api/marketplace/orders/:orderId/cancel` | Patient | Strict body `{}` or `{"reason":"Optional demo reason"}`; only `placed` orders. |
+| GET | `/api/admin/medicine-orders` | Admin | All orders; same validated filters/pagination. |
+| GET | `/api/admin/medicine-orders/:orderId` | Admin | Historical details plus `buyer:{id,fullName}`. |
+| PATCH | `/api/admin/medicine-orders/:orderId/status` | Admin | Strict body, e.g. `{"status":"confirmed"}`; only the immediate next simulated status. |
+| POST | `/api/admin/medicine-orders/:orderId/cancel` | Admin | Strict body `{"reason":"Required demo reason"}`; only `placed`, `confirmed` or `processing`. |
+
+Lists return `{items,limit,offset,total}` sorted by creation time descending then numeric order ID descending. Details and successful mutations return `{order}`. Orders include the placement snapshot fields plus `simulated:true`, `canCancel`, `confirmedAt`, `processingAt`, `shippedAt`, `deliveredAt`, `cancelledAt` and nullable `cancellationReason`. Admin buyer identity contains no email/contact/clinical fields. Notes, doctors, consultations, prescriptions, allocations, idempotency keys and payload hashes are excluded. List/detail reads use consistent read-only snapshots; list item hydration is bounded by the 50-order page limit.
+
+The only forward lifecycle is `placed → confirmed → processing → shipped → delivered`. Repeated, skipped, reversed and terminal-state actions return HTTP 409 `MEDICINE_ORDER_STATE_CONFLICT` without writes or events. Malformed input/unknown fields return HTTP 400 `VALIDATION_ERROR`. Cancellation reasons are trimmed, nonblank when supplied, and limited to 1000 characters. Cancellation is terminal; retries return the same state-conflict code rather than restoring stock again.
+
+Cancellation uses a single READ COMMITTED transaction: resolve owner without locking, lock owning user/patient profile, recheck enabled actor (Admin via a shared actor-row lock), lock and revalidate order, lock medicines in numeric ID order, prescription rows in numeric ID order, then allocation rows in numeric ID order. It checks every stock restoration against PostgreSQL integer capacity before writing (`409 INVENTORY_OVERFLOW` on overflow), restores inactive products too, advances medicine timestamps monotonically, releases only unreleased allocations, records actor/reason/time and writes the notification before commit. Allocation history is retained. Release does not extend the original prescription expiry. Failures roll back stock, allocations, order metadata and notifications together.
+
+Transitions use the same owning-patient/order locks, record the relevant timestamp and insert the event in the transaction. Checkout uses that same patient lock; catalog Admin edits lock medicines and preserve their optimistic-token contract. Cancellation/checkout share medicine-before-prescription ordering and acquire no clinical workspace locks. These mechanisms are covered by written concurrency tests, but PostgreSQL execution evidence is still required and they do not constitute a proof of deadlock freedom.
+
+Notification semantic types are `medicine_order_confirmed`, `medicine_order_shipped`, `medicine_order_delivered` and `medicine_order_cancelled`. No processing event is generated. Every event targets the owning patient (including self-cancellation) with safe action path `/orders/<canonicalOrderId>` and a clinical-free English fallback message such as `Simulated medicine order #12 cancelled.` Later English/Hindi UI localization should map the semantic `type`, using the order ID from `actionPath`, rather than translate/parse message prose. Existing notification response fields remain unchanged. State checks under locks prevent duplicate transition/cancellation events.
+
 ## Other behavior
 
 - Routers are mounted in `server/src/app.js`; route-specific role checks are in `server/src/routes/`.

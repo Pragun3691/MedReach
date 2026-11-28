@@ -5,7 +5,7 @@ import { calculateLineTotalPaise, formatPaiseToMoney, parseMoneyToPaise, sumPais
 
 const fail = (code, message) => { throw new AppError(409, code, message) }
 
-async function orderDetails(client, id, patientId) {
+export async function orderDetails(client, id, patientId) {
   const order = (await client.query('SELECT id, status, total_amount, created_at FROM medicine_orders WHERE id=$1 AND patient_id=$2', [id, patientId])).rows[0]
   const items = (await client.query(`SELECT id, medicine_id, quantity, medicine_name_snapshot, medicine_name_hi_snapshot,
     manufacturer_snapshot, strength_snapshot, dosage_form_snapshot, selling_unit_snapshot, unit_price_snapshot,
