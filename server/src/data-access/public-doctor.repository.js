@@ -156,6 +156,13 @@ function buildSearchConditions(filters) {
             WHERE a_date.slot_id = s_date.id
               AND a_date.status = 'booked'
           )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM booking_payments bp_date
+            WHERE bp_date.slot_id = s_date.id
+              AND bp_date.status IN ('created', 'checkout_started')
+              AND bp_date.reservation_expires_at > current_timestamp
+          )
           AND NOT ${dateSearchExceptionSql}
           AND (s_date.start_at AT TIME ZONE 'Asia/Kolkata')::date = ${placeholder}::date
       )
@@ -211,6 +218,13 @@ const publicDoctorSelect = `
           FROM appointments a_next
           WHERE a_next.slot_id = s.id
             AND a_next.status = 'booked'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM booking_payments bp_next
+          WHERE bp_next.slot_id = s.id
+            AND bp_next.status IN ('created', 'checkout_started')
+            AND bp_next.reservation_expires_at > current_timestamp
         )
         AND NOT ${nextAvailabilityExceptionSql}
     ) AS next_available_at
@@ -298,6 +312,13 @@ export function createPublicDoctorRepository(databaseProvider = getPool) {
              FROM appointments a
              WHERE a.slot_id = s.id
                AND a.status = 'booked'
+           )
+           AND NOT EXISTS (
+             SELECT 1
+             FROM booking_payments bp
+             WHERE bp.slot_id = s.id
+               AND bp.status IN ('created', 'checkout_started')
+               AND bp.reservation_expires_at > current_timestamp
            )
            AND NOT ${slotListingExceptionSql}
            AND (s.start_at AT TIME ZONE 'Asia/Kolkata')::date = $2::date

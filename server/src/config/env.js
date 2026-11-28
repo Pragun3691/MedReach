@@ -20,6 +20,10 @@ const envSchema = z.object({
   REQUIRE_VERIFIED_EMAIL: z.enum(['true', 'false']).default('false'),
   REQUIRE_VERIFIED_MOBILE: z.enum(['true', 'false']).default('false'),
   OTP_HMAC_SECRET: z.string().min(32).optional(),
+  PAYMENT_PROVIDER: z.enum(['razorpay']).default('razorpay'),
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
 })
 
 export function parseEnvironment(values) {

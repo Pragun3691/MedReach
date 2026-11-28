@@ -251,6 +251,7 @@ describe('appointment repository transactions', () => {
       if (sql.includes('FOR UPDATE OF a')) return { rows: [appointmentRow] }
       if (sql.includes('FROM consultations')) return { rows: [] }
       if (sql.includes("SET status = 'cancelled'")) return { rows: [] }
+      if (sql.includes('UPDATE booking_payments')) return { rows: [] }
       if (sql.includes('UPDATE slots SET is_active = FALSE')) return { rows: [] }
       if (sql.includes('INSERT INTO notifications')) return { rows: [] }
       if (sql.includes('FROM appointments a')) return { rows: [cancelled] }

@@ -32,6 +32,16 @@ const appointmentSelect = `
     consultation.id AS consultation_id,
     consultation.started_at AS consultation_started_at,
     consultation.finished_at AS consultation_finished_at,
+    bp.id AS payment_id,
+    bp.status AS payment_status,
+    bp.refund_status AS payment_refund_status,
+    bp.amount_paise AS payment_amount_paise,
+    bp.currency AS payment_currency,
+    bp.razorpay_order_id AS payment_order_id,
+    bp.razorpay_payment_id AS payment_razorpay_id,
+    bp.captured_at AS payment_captured_at,
+    bp.refund_requested_at AS payment_refund_requested_at,
+    bp.refunded_at AS payment_refunded_at,
     a.created_at,
     a.updated_at,
     patient_user.full_name AS patient_name,
@@ -64,6 +74,7 @@ const appointmentSelect = `
   JOIN doctor_profiles doctor ON doctor.user_id = ab.doctor_id
   JOIN users doctor_user ON doctor_user.id = doctor.user_id
   LEFT JOIN consultations consultation ON consultation.appointment_id = a.id
+  LEFT JOIN booking_payments bp ON bp.appointment_id = a.id
 `
 
 async function withTransaction(databaseProvider, work) {
@@ -159,6 +170,13 @@ async function lockSlot(client, slotId) {
          WHERE existing.slot_id = s.id
            AND existing.status = 'booked'
        ) AS is_booked,
+       EXISTS (
+         SELECT 1
+         FROM booking_payments bp
+         WHERE bp.slot_id = s.id
+           AND bp.status IN ('created', 'checkout_started')
+           AND bp.reservation_expires_at > current_timestamp
+       ) AS is_reserved,
        ${slotExceptionSql} AS is_exception_blocked
      FROM slots s
      JOIN availability_blocks ab ON ab.id = s.availability_block_id
@@ -178,6 +196,7 @@ async function lockSlot(client, slotId) {
     || !slot.doctor_is_enabled
     || slot.verification_status !== 'approved'
     || slot.is_booked
+    || slot.is_reserved
     || slot.is_exception_blocked
   ) {
     throw new AppointmentDataError('SLOT_UNAVAILABLE')
@@ -427,6 +446,17 @@ export function createAppointmentRepository(databaseProvider = getPool) {
              updated_at = current_timestamp
          WHERE id = $1`,
         [appointmentId, actorId, reason ?? null],
+      )
+
+      await client.query(
+        `UPDATE booking_payments
+         SET refund_status = 'refund_required',
+             refund_requested_at = COALESCE(refund_requested_at, current_timestamp),
+             updated_at = current_timestamp
+         WHERE appointment_id = $1
+           AND status = 'captured'
+           AND refund_status = 'none'`,
+        [appointmentId],
       )
 
       if (actorRole === 'doctor') {

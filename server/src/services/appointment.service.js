@@ -67,6 +67,18 @@ function mapAppointment(row, user, now = new Date()) {
       endAt: row.end_at,
     },
     feeSnapshot: optionalNumber(row.fee_snapshot),
+    payment: row.payment_id ? {
+      id: Number(row.payment_id),
+      status: row.payment_status,
+      refundStatus: row.payment_refund_status,
+      amountPaise: Number(row.payment_amount_paise),
+      currency: row.payment_currency,
+      razorpayOrderId: row.payment_order_id ?? null,
+      razorpayPaymentId: row.payment_razorpay_id ?? null,
+      capturedAt: row.payment_captured_at ?? null,
+      refundRequestedAt: row.payment_refund_requested_at ?? null,
+      refundedAt: row.payment_refunded_at ?? null,
+    } : null,
     rescheduledFromAppointmentId: optionalNumber(row.rescheduled_from_appointment_id),
     replacementAppointmentId: optionalNumber(row.replacement_appointment_id),
     cancellation: row.cancelled_at ? {

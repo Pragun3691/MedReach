@@ -16,6 +16,7 @@ import { createPublicDoctorRouter } from './routes/public-doctor.routes.js'
 import { createSpecializationRouter } from './routes/specialization.routes.js'
 import { createNotificationRouter } from './routes/notification.routes.js'
 import { createDoctorProfileRouter, createPatientProfileRouter } from './routes/profile.routes.js'
+import { createPaymentRouter, createPaymentWebhookRouter } from './routes/payment.routes.js'
 import { createSessionMiddleware } from './session/session.js'
 import { accountVerificationService } from './services/account-verification.service.js'
 import { authService } from './services/auth.service.js'
@@ -25,6 +26,7 @@ import { availabilityService } from './services/availability.service.js'
 import { appointmentService } from './services/appointment.service.js'
 import { documentService } from './services/document.service.js'
 import { notificationService } from './services/notification.service.js'
+import { paymentService } from './services/payment.service.js'
 import { profileService } from './services/profile.service.js'
 import { publicDoctorService } from './services/public-doctor.service.js'
 import { specializationService } from './services/specialization.service.js'
@@ -41,6 +43,7 @@ export function createApp({
   documents = documentService,
   doctors = publicDoctorService,
   notifications = notificationService,
+  payments = paymentService,
   profiles = profileService,
   specializations = specializationService,
   verifications = verificationService,
@@ -58,10 +61,12 @@ export function createApp({
 
   app.use('/api/documents', createDocumentRouter(documents, authenticate))
   app.use('/api/doctors/me/verification/documents', createDoctorCredentialRouter(doctorCredentials, authenticate))
+  app.use('/api/payments/webhooks', createPaymentWebhookRouter(payments))
   app.use(express.json({ limit: '1mb' }))
 
   app.use('/api/health', healthRouter)
   app.use('/api/auth', createAuthRouter(auth, authenticate, accountVerification, { rateLimits: authRateLimits, googleAuth }))
+  app.use('/api/payments', createPaymentRouter(payments, authenticate))
   app.use('/api/appointments', createAppointmentDocumentRouter(documents, authenticate))
   app.use('/api/appointments', createAppointmentRouter(appointments, authenticate))
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
