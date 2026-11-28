@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   updateMyDoctorProfile: vi.fn(),
   getGoogleAuthConfig: vi.fn(),
   linkGoogleAccount: vi.fn(),
+  getVerificationStatus: vi.fn(),
+  requestEmailVerification: vi.fn(),
+  updateAccountContact: vi.fn(),
 }))
 
 vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: auth.refresh }) }))
@@ -157,6 +160,30 @@ describe('PatientProfilePage', () => {
     expect(host.textContent).toContain('asha.google@gmail.com')
     expect(document.getElementById('patient-google-link-password')).toBeNull()
     expect(host.querySelector('[data-testid="google-link-container"]')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('displays unverified email status and sends verification email from ContactVerificationCard', async () => {
+    api.getMyPatientProfile.mockResolvedValue({ profile: samplePatient })
+    api.getVerificationStatus.mockResolvedValue({
+      email: 'asha@example.test',
+      emailVerified: false,
+      mobileNumber: null,
+      mobileVerified: false,
+      delivery: { emailConfigured: true, smsConfigured: false },
+      enforcement: { requireVerifiedEmail: false, requireVerifiedMobile: false },
+    })
+    api.requestEmailVerification.mockResolvedValue({ sent: true })
+
+    const { host, root } = await renderComponent(<PatientProfilePage />)
+    await act(async () => { await Promise.resolve() })
+
+    expect(host.querySelector('[data-testid="email-verification-badge"]').textContent).toBe('Unverified')
+    const sendBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'Send verification email')
+    await act(async () => { sendBtn.click(); await Promise.resolve() })
+
+    expect(api.requestEmailVerification).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('verification link has been sent')
     await act(async () => root.unmount())
   })
 

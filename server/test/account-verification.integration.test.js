@@ -114,6 +114,58 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
     expect(forgotRes.status).toBe(503)
   })
 
+  it('enforces REQUIRE_VERIFIED_EMAIL without bypass when provider is unavailable, prevents concurrent email replay, and resets verification on email change', async () => {
+    const prevFlag = process.env.REQUIRE_VERIFIED_EMAIL
+    process.env.REQUIRE_VERIFIED_EMAIL = 'true'
+    try {
+      const agent = request.agent(app)
+      await agent.post('/api/auth/register/patient').send({
+        fullName: 'Policy Patient',
+        email: 'policy.patient@example.test',
+        password: 'Very secure password 2026',
+      }).expect(201)
+
+      await agent.post('/api/auth/login').send({
+        email: 'policy.patient@example.test',
+        password: 'Very secure password 2026',
+      }).expect(200)
+
+      // Unverified user is blocked from protected patient endpoints even if provider were unconfigured
+      const blocked = await agent.get('/api/appointments/me')
+      expect(blocked.status).toBe(403)
+      expect(blocked.body.error.code).toBe('EMAIL_VERIFICATION_REQUIRED')
+
+      const csrf = await getCsrf(agent)
+      const emailToken = providers.sentEmails.at(-1).token
+      // Cooldown prevents immediate duplicate request right after registration email
+      await agent.post('/api/auth/verify-email/request').set('X-CSRF-Token', csrf).expect(429)
+
+      // Concurrent confirm allows only one success
+      const [c1, c2] = await Promise.all([
+        request(app).post('/api/auth/verify-email/confirm').send({ token: emailToken }),
+        request(app).post('/api/auth/verify-email/confirm').send({ token: emailToken }),
+      ])
+      expect([c1.status, c2.status].sort((a, b) => a - b)).toEqual([200, 400])
+
+      // Now /api/appointments/me passes email verification gate
+      await agent.get('/api/appointments/me').expect(200)
+
+      // Changing email invalidates emailVerified and blocks again until re-verified
+      const contactRes = await agent.patch('/api/auth/contact')
+        .set('X-CSRF-Token', csrf)
+        .send({ email: 'policy.new@example.test' })
+        .expect(200)
+      expect(contactRes.body.emailVerified).toBe(false)
+
+      const blockedAfterChange = await agent.get('/api/appointments/me')
+      expect(blockedAfterChange.status).toBe(403)
+      expect(blockedAfterChange.body.error.code).toBe('EMAIL_VERIFICATION_REQUIRED')
+    } finally {
+      if (prevFlag === undefined) delete process.env.REQUIRE_VERIFIED_EMAIL
+      else process.env.REQUIRE_VERIFIED_EMAIL = prevFlag
+    }
+  })
+
   it('verifies email and mobile OTP with digest storage, concurrency protection, cooldowns, and contact re-verification', async () => {
     const agent = request.agent(app)
 
@@ -138,7 +190,6 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
     })
 
     const csrf = await getCsrf(agent)
-    await agent.post('/api/auth/verify-email/request').set('X-CSRF-Token', csrf).expect(200)
     const emailToken = providers.sentEmails[0].token
 
     const storedEmailChallenge = await pool.query(
@@ -146,7 +197,7 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
     )
     expect(storedEmailChallenge.rows[0].token_digest).not.toBe(emailToken)
 
-    // Cooldown enforced on immediate resend
+    // Cooldown enforced on immediate resend after registration email
     await agent.post('/api/auth/verify-email/request').set('X-CSRF-Token', csrf).expect(429)
 
     // Concurrent email confirmations: exactly one succeeds
@@ -203,9 +254,10 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
     expect(unknownRes.status).toBe(200)
     expect(knownRes.status).toBe(200)
     expect(unknownRes.body).toEqual(knownRes.body)
-    expect(providers.sentEmails).toHaveLength(1)
+    const resetEmails = providers.sentEmails.filter(item => item.kind === 'reset')
+    expect(resetEmails).toHaveLength(1)
 
-    const resetToken = providers.sentEmails[0].token
+    const resetToken = resetEmails[0].token
     const [resetA, resetB] = await Promise.all([
       request(app).post('/api/auth/reset-password').send({ token: resetToken, password: 'Brand new secure password 2026' }),
       request(app).post('/api/auth/reset-password').send({ token: resetToken, password: 'Brand new secure password 2026' }),

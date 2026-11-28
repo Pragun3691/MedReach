@@ -113,6 +113,13 @@ export function createGoogleAuthRepository(databaseProvider = getPool) {
           [userId, subject, email],
         )
 
+        await client.query(
+          `UPDATE users
+           SET email_verified_at = COALESCE(email_verified_at, NOW())
+           WHERE id = $1 AND email = $2`,
+          [userId, email],
+        )
+
         return { outcome: 'LINKED' }
       })
     },

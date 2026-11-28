@@ -87,20 +87,28 @@ export function createAuthController(
     async registerPatient(request, response) {
       const input = patientRegistrationSchema.parse(request.body)
       const user = await service.registerPatient(input)
+      const emailVerificationSent = Boolean(
+        await verification.sendInitialEmailVerificationIfConfigured?.(user.id),
+      )
 
       response.status(201).json({
         message: 'Patient account created. You can now log in.',
         user,
+        emailVerificationSent,
       })
     },
 
     async registerDoctor(request, response) {
       const input = doctorRegistrationSchema.parse(request.body)
       const user = await service.registerDoctor(input)
+      const emailVerificationSent = Boolean(
+        await verification.sendInitialEmailVerificationIfConfigured?.(user.id),
+      )
 
       response.status(201).json({
         message: 'Doctor account created. Your profile will remain private until verification is complete.',
         user,
+        emailVerificationSent,
       })
     },
 

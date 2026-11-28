@@ -17,6 +17,8 @@ const envSchema = z.object({
   BREVO_API_KEY: z.string().min(1).optional(),
   BREVO_SENDER_EMAIL: z.string().email().optional(),
   BREVO_SENDER_NAME: z.string().min(1).optional(),
+  REQUIRE_VERIFIED_EMAIL: z.enum(['true', 'false']).default('false'),
+  REQUIRE_VERIFIED_MOBILE: z.enum(['true', 'false']).default('false'),
 })
 
 export function parseEnvironment(values) {

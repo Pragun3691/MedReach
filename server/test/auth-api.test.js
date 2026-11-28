@@ -139,6 +139,8 @@ describe('authentication API', () => {
       role: 'patient',
       isEnabled: true,
       onboardingRequired: false,
+      emailVerified: false,
+      mobileVerified: false,
     })
     expect(repository.patientProfiles.get(1)).toEqual({
       dateOfBirth: '1995-06-14',

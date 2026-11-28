@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ContactVerificationCard } from '../components/ContactVerificationCard.jsx'
 import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
@@ -440,6 +441,7 @@ export function DoctorAccountProfilePage() {
                       <dd className="mt-1 font-medium text-[#0F2747]">{formatDate(profile.createdAt, locale)}</dd>
                     </div>
                   </dl>
+                  <ContactVerificationCard />
                 </section>
               </div>
             </div>

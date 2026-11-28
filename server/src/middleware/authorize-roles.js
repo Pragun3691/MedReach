@@ -5,6 +5,7 @@ export function authorizeRoles(...args) {
   const options = hasOptions ? args[0] : {}
   const allowedRoles = hasOptions ? args.slice(1) : args
   const allowIncompleteOnboarding = Boolean(options.allowIncompleteOnboarding)
+  const allowUnverifiedContact = Boolean(options.allowUnverifiedContact)
 
   return function authorizeRole(request, _response, next) {
     if (!request.authUser || !allowedRoles.includes(request.authUser.role)) {
@@ -15,6 +16,17 @@ export function authorizeRoles(...args) {
     if (!allowIncompleteOnboarding && request.authUser.role === 'patient' && request.authUser.onboardingRequired) {
       next(new AppError(403, 'ONBOARDING_REQUIRED', 'Complete patient onboarding before accessing this feature'))
       return
+    }
+
+    if (!allowUnverifiedContact && request.authUser.role !== 'admin') {
+      if (process.env.REQUIRE_VERIFIED_EMAIL === 'true' && !request.authUser.emailVerified) {
+        next(new AppError(403, 'EMAIL_VERIFICATION_REQUIRED', 'Verify your email address before accessing this feature'))
+        return
+      }
+      if (process.env.REQUIRE_VERIFIED_MOBILE === 'true' && !request.authUser.mobileVerified) {
+        next(new AppError(403, 'MOBILE_VERIFICATION_REQUIRED', 'Verify your mobile number before accessing this feature'))
+        return
+      }
     }
 
     next()

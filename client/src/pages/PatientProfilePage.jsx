@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ContactVerificationCard } from '../components/ContactVerificationCard.jsx'
 import { DateOfBirthField } from '../components/DateOfBirthField.jsx'
 import { GoogleSignInButton } from '../components/GoogleSignInButton.jsx'
 import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
@@ -513,6 +514,7 @@ export function PatientProfilePage() {
                       <dd className="mt-1 font-medium text-[#0F2747]">{formatDate(profile.createdAt, locale)}</dd>
                     </div>
                   </dl>
+                  <ContactVerificationCard />
                   {(profile.googleLinked || googleConfig.enabled) && (
                     <div className="mt-6 border-t border-[#EAE5DA] pt-5" data-testid="google-link-section">
                       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -23,6 +23,10 @@ function mapVerificationStatus(row, { emailConfigured, smsConfigured }) {
       emailConfigured,
       smsConfigured,
     },
+    enforcement: {
+      requireVerifiedEmail: process.env.REQUIRE_VERIFIED_EMAIL === 'true',
+      requireVerifiedMobile: process.env.REQUIRE_VERIFIED_MOBILE === 'true',
+    },
   }
 }
 
@@ -66,6 +70,16 @@ export function createAccountVerificationService({
           throw new AppError(409, 'EMAIL_IN_USE', 'An account with this email already exists')
         }
         throw error
+      }
+    },
+
+    async sendInitialEmailVerificationIfConfigured(userId) {
+      if (!emailProvider.isConfigured) return false
+      try {
+        await this.requestEmailVerification(userId)
+        return true
+      } catch {
+        return false
       }
     },
 

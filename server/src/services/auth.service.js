@@ -26,6 +26,8 @@ function mapPublicUser(row) {
     role: row.role,
     isEnabled: row.is_enabled,
     onboardingRequired: Boolean(row.onboarding_required),
+    emailVerified: Boolean(row.email_verified_at),
+    mobileVerified: Boolean(row.mobile_verified_at),
   }
 }
 

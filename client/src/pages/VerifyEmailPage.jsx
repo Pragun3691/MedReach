@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -7,10 +7,16 @@ import { confirmEmailVerification } from '../lib/api.js'
 export function VerifyEmailPage() {
   const { t } = useLanguage()
   const [searchParams] = useSearchParams()
-  const token = (searchParams.get('token') ?? '').trim()
+  const [token] = useState(() => (searchParams.get('token') ?? '').trim())
   const [pending, setPending] = useState(false)
   const [verified, setVerified] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (searchParams.has('token') && typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [searchParams])
 
   async function handleConfirm() {
     if (pending) return

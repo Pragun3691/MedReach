@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AuthPageFrame } from '../components/AuthPageFrame.jsx'
 import { PasswordField } from '../components/FormField.jsx'
@@ -8,7 +8,7 @@ import { resetPassword } from '../lib/api.js'
 export function ResetPasswordPage() {
   const { t } = useLanguage()
   const [searchParams] = useSearchParams()
-  const token = (searchParams.get('token') ?? '').trim()
+  const [token] = useState(() => (searchParams.get('token') ?? '').trim())
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [visible, setVisible] = useState(false)
@@ -16,6 +16,12 @@ export function ResetPasswordPage() {
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.has('token') && typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [searchParams])
 
   async function handleSubmit(event) {
     event.preventDefault()
