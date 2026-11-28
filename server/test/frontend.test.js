@@ -45,6 +45,7 @@ afterAll(async () => {
 describe('production frontend serving', () => {
   it.each([
     '/', '/doctors', '/doctors/1?date=2026-10-08', '/login', '/register',
+    '/forgot-password', '/reset-password', '/verify-email', '/google/onboarding',
     '/appointments', '/appointments/1', '/doctor/appointments', '/doctor/availability',
     '/notifications', '/doctors/', '/doctor/verification', '/admin/doctor-verifications',
     '/doctor/verification/', '/admin/doctor-verifications/',
