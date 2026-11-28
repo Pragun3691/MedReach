@@ -1,3 +1,5 @@
+import { isMarketplaceId } from './marketplace-cart.js'
+
 async function requestJson(path, { signal, ...options } = {}) {
   const response = await fetch(path, {
     ...options,
@@ -25,6 +27,22 @@ async function requestJson(path, { signal, ...options } = {}) {
 
 export function listSpecializations(signal) {
   return requestJson('/api/specializations', { signal })
+}
+
+export function listMedicines(filters = {}, signal) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== undefined && value !== null) query.set(key, String(value))
+  return requestJson(`/api/medicines?${query}`, { signal })
+}
+export function getMedicine(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR', status: 400 }))
+  return requestJson(`/api/medicines/${id}`, { signal })
+}
+export function getMedicineEligibility(ids, { appointmentId, signal } = {}) {
+  if (!ids.length || ids.length > 50 || !ids.every(isMarketplaceId) || (appointmentId !== undefined && !isMarketplaceId(appointmentId))) return Promise.reject(Object.assign(new Error('Invalid medicine identifiers'), { code: 'VALIDATION_ERROR' }))
+  const query = new URLSearchParams({ medicineIds: ids.join(',') })
+  if (appointmentId !== undefined) query.set('appointmentId', appointmentId)
+  return requestJson(`/api/marketplace/eligibility?${query}`, { signal })
 }
 
 export function searchDoctors(searchParams, signal) {

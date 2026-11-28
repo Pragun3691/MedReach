@@ -138,7 +138,7 @@ These statuses describe code found in this repository, not production readiness.
 |---|---|
 | Implemented in code | Patient and Doctor registration/login; public doctor search; Doctor availability and recurring rules/exceptions; appointment booking, cancellation, and patient rescheduling; Admin doctor verification; in-app notifications; consultation lifecycle; Doctor notes and structured prescriptions; optional follow-up recommendation and patient view of a finished consultation record. |
 | Partial | JaaS video integration (requires configured credentials and live-provider validation); medical records (limited to finished MedReach consultation notes, prescriptions, and follow-up details); administration (currently focused on doctor verification and Admin account bootstrap). |
-| Not implemented | Email/SMS notifications; patient uploads; polished history-sharing/consent UI; follow-up progress notes; payments; reviews; marketplace/content extras; AI medical functionality; automated medical-license verification or registry integration. |
+| Not implemented | Email/SMS notifications; patient uploads; polished history-sharing/consent UI; follow-up progress notes; payments; reviews; content extras; AI medical functionality; automated medical-license verification or registry integration. |
 | Not verified in a running environment | Deployment behavior, live video calls, production database state, and end-to-end feature behavior. Passing tests alone does not establish production functionality. |
 
 Doctor verification approval is a human decision; submitted credentials are not independently validated by an external registry. The Admin review UI does not grant access to clinical records. The bootstrap command and local validation instructions are documented in [docs/doctor-verification.md](docs/doctor-verification.md).
@@ -151,6 +151,18 @@ Doctor verification approval is a human decision; submitted credentials are not 
 - The Doctor's clinical draft contains plain-text notes, structured prescription items, and an optional follow-up interval. Drafts are explicitly saved, not autosaved. Patients can read the record only after the consultation is finished; the Admin verification workflow has no clinical-record access.
 - Video uses JaaS at `8x8.vc`. The server authorizes the assigned Doctor or owning Patient and signs a short-lived token; the browser does not receive the private signing key. Valid JaaS environment variables are required for live video. Leaving the video room does not finish the MedReach consultation.
 - Notifications are in-app stored messages. Email and SMS delivery are not implemented.
+
+## Medicine marketplace frontend foundation (M4)
+
+Authenticated Patients, Doctors and Admins can browse `/medicines` and open `/medicines/:medicineId`. Search uses English/Hindi names and manufacturer; category, prescription classification, stock filters and pagination use the existing catalog API. Product names/descriptions prefer optional Hindi content when Hindi is selected, with English fallback. All products and purchasing behavior are fictional college-project simulations, not medical advice or actual dispensing.
+
+Patients can add OTC products from catalog cards and eligible catalog products from details. Prescription-only details read current eligibility and expiry; quantity controls account for existing cart contents, stock, authorization and the 1000-unit limit. These checks are advisory; backend order placement remains authoritative. Doctors/Admins have no purchasing controls. Full cart review, checkout, order pages, Doctor picker and Admin marketplace UI are deferred.
+
+Shared cart state uses `medreach.marketplace.cart.<patientId>` and stores only canonical medicine ID strings and integer quantities (maximum 50 unique medicines, 1000 units each). Switching accounts/logout remounts the cart state, preserving each account's saved cart without exposing it to another account. Storage events synchronize tabs; edits re-read storage first. Browser storage errors fall back to memory with a localized warning. LocalStorage updates are not atomic across simultaneous tabs, so concurrent edits can still race; stock/prices/eligibility are never trusted from storage.
+
+Authenticated navigation shows Medicines and a Patient-only unit-count badge. It deliberately has no `/cart` or `/orders` links until those pages exist. Medicine-order notifications have localized semantic titles/descriptions and show that order details are coming later; appointment notifications retain their existing behavior. Production SPA fallback includes only the two implemented medicine routes.
+
+Manual local verification (using synthetic accounts and the approved local database only): sign in as each role, open `/medicines`, switch English/Hindi, search/filter/page results, open a product, and refresh the detail URL. As a Patient, check OTC/Rx limits, cart badge persistence, another browser tab, logout and a second Patient account. Check missing images, inactive products and offline API behavior. These steps are instructions, not a claim that browser verification has been completed. Automated commands are `npm.cmd --prefix client run test`, `npm.cmd --prefix server run test`, package lint scripts and `npm.cmd --prefix client run build`.
 
 ## Production serving
 

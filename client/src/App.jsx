@@ -13,6 +13,9 @@ import { RegisterPage } from './pages/RegisterPage.jsx'
 import { useLanguage } from './hooks/useLanguage.js'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
+import { MedicinesPage } from './pages/MedicinesPage.jsx'
+import { MedicineDetailPage } from './pages/MedicineDetailPage.jsx'
+import { MarketplaceCartProvider } from './context/MarketplaceCartProvider.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -35,7 +38,9 @@ function NotFoundPage() {
 
 function App() {
   return (
-    <Routes>
+    <MarketplaceCartProvider><Routes>
+      <Route path="/medicines" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicinesPage /></ProtectedRoute>} />
+      <Route path="/medicines/:medicineId" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicineDetailPage /></ProtectedRoute>} />
       <Route path="/" element={<HomePage />} />
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
@@ -64,7 +69,7 @@ function App() {
         element={<ProtectedRoute allowedRoles={['patient', 'doctor', 'admin']}><NotificationsPage /></ProtectedRoute>}
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    </Routes></MarketplaceCartProvider>
   )
 }
 

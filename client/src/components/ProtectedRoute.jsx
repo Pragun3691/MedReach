@@ -9,7 +9,7 @@ export function ProtectedRoute({ allowedRoles, children }) {
   const { status, currentUser, sessionError, refresh } = useAuth()
   const languageState = useLanguage()
   const location = useLocation()
-  const t = currentUser && currentUser.role !== 'patient'
+  const t = currentUser && currentUser.role !== 'patient' && !location.pathname.startsWith('/medicines')
     ? (key, values) => translateMessage('en', key, values)
     : languageState.t
 

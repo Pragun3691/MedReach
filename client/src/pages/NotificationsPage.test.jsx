@@ -42,6 +42,18 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren())
 
 describe('NotificationsPage localization boundaries', () => {
+  it.each(['confirmed','shipped','delivered','cancelled'].flatMap(status=>['en','hi'].map(language=>[status,language])))('localizes order %s in %s without appointment labels or broken order links', async(status,language)=>{
+    localStorage.setItem('medreach.language',language)
+    api.listNotifications.mockResolvedValue({items:[{id:9,type:`medicine_order_${status}`,message:'Raw English fallback',actionPath:'/orders/9007199254740993',isRead:true,createdAt:'2030-01-01T08:00:00Z'}],total:1,unreadCount:0})
+    const {host,root}=await renderPage('patient')
+    const row=host.querySelector('.notification-row')
+    expect(row.textContent).toContain(language==='hi'?'सिमुलेटेड':'Simulated')
+    expect(row.textContent).toContain('9007199254740993')
+    expect(row.textContent).not.toContain('Raw English fallback')
+    expect(row.querySelector('a')).toBeNull()
+    expect(row.querySelector('h3').textContent).not.toContain('Appointment')
+    await act(async()=>root.unmount())
+  })
   it('translates patient notification chrome but leaves the stored body byte-for-byte unchanged', async () => {
     window.localStorage.setItem('medreach.language', 'hi')
     const { host, root } = await renderPage('patient')

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PublicHeader } from './PublicHeader.jsx'
 import { LanguageProvider } from '../context/LanguageProvider.jsx'
+import { MarketplaceCartProvider } from '../context/MarketplaceCartProvider.jsx'
 
 const auth = vi.hoisted(() => ({ value: null }))
 const api = vi.hoisted(() => ({ listNotifications: vi.fn() }))
@@ -14,13 +15,13 @@ vi.mock('../lib/api.js', () => api)
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-async function renderHeader(user) {
+async function renderHeader(user, entry = '/') {
   auth.value = { status: user ? 'authenticated' : 'anonymous', currentUser: user, logout: vi.fn() }
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   await act(async () => {
-    root.render(<LanguageProvider><MemoryRouter><PublicHeader editorial /></MemoryRouter></LanguageProvider>)
+    root.render(<LanguageProvider><MemoryRouter initialEntries={[entry]}><MarketplaceCartProvider><PublicHeader editorial /></MarketplaceCartProvider></MemoryRouter></LanguageProvider>)
     await Promise.resolve()
   })
   return { host, root }
@@ -34,6 +35,23 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren())
 
 describe('PublicHeader role-aware navigation', () => {
+  it.each(['doctor','admin'])('supports Hindi language switching on marketplace pages for %s', async role => {
+    const {host,root}=await renderHeader({id:3,fullName:'Demo User',role},'/medicines')
+    expect(host.querySelector('a[href="/medicines"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/cart"]')).toBeNull()
+    await act(async()=>host.querySelector('button[lang=hi]').click())
+    expect(host.textContent).toContain('दवाइयाँ')
+    expect(host.textContent).not.toContain('Cart:')
+    await act(async()=>root.unmount())
+  })
+  it('shows persisted Patient cart count without linking to unimplemented pages', async()=>{
+    localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'12',quantity:3}]))
+    const {host,root}=await renderHeader({id:1,fullName:'Demo Patient',role:'patient'},'/medicines')
+    expect(host.querySelector('[aria-label="Cart: 3 units"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/cart"]')).toBeNull()
+    expect(host.querySelector('a[href="/orders"]')).toBeNull()
+    await act(async()=>root.unmount())
+  })
   it('keeps doctor navigation focused on appointments, notifications, identity, and logout', async () => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Dr. Rohan Mehta', role: 'doctor' })
     expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(0)
