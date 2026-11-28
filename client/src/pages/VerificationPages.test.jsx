@@ -250,4 +250,37 @@ describe('verification route protection', () => {
     await submit(host.querySelector('form'))
     expect(host.textContent).toContain('अपना मेडिकल रजिस्ट्रेशन नंबर दर्ज करें')
   })
+
+  it('blocks doctor submission and admin approval when required certificates are missing', async () => {
+    api.getMyVerification.mockResolvedValueOnce({
+      verification: {
+        ...record,
+        status: 'rejected',
+        rejectionReason: 'Missing degree certificate',
+        requiredDocumentTypes: ['registration_certificate', 'degree_certificate'],
+        missingDocumentTypes: ['degree_certificate'],
+      },
+    })
+    api.listMyCredentialDocuments.mockResolvedValueOnce({
+      documents: [{ id: 1, documentType: 'registration_certificate', filename: 'reg.pdf', mimeType: 'application/pdf', byteSize: 1024 }],
+    })
+    const docHost = await render(<DoctorVerificationPage />)
+    expect(docHost.textContent).toContain('Required certificates for verification')
+    await submit(docHost.querySelector('form.verification-form'))
+    expect(api.submitMyVerification).not.toHaveBeenCalled()
+    expect(docHost.textContent).toContain('Upload all required credential certificates')
+
+    api.getDoctorVerification.mockResolvedValueOnce({
+      verification: {
+        ...record,
+        requiredDocumentTypes: ['registration_certificate', 'degree_certificate'],
+        missingDocumentTypes: ['degree_certificate'],
+      },
+    })
+    const adminHost = await render(<AdminDoctorVerificationsPage />)
+    await click(button(adminHost, 'Review Dr. Test Doctor'))
+    expect(adminHost.textContent).toContain('Missing required certificates')
+    expect(button(adminHost, 'Approve')).toBeUndefined()
+    expect(button(adminHost, 'Reject')).toBeDefined()
+  })
 })

@@ -70,6 +70,10 @@ export function DoctorVerificationPage() {
       document.getElementById(`verification-${Object.keys(nextErrors)[0]}`)?.focus()
       return
     }
+    if (missingDocTypes.length > 0) {
+      setErrorState({ key: 'doctorVerification.requiredDocsMissingError' })
+      return
+    }
     busy.current = true
     setPending(true)
     setErrorState(null)
@@ -83,6 +87,8 @@ export function DoctorVerificationPage() {
     } catch (reason) {
       if (reason.code === 'VERIFICATION_CONFLICT') {
         setErrorState({ key: 'doctorVerification.conflictError' })
+      } else if (reason.code === 'CREDENTIAL_DOCUMENTS_REQUIRED') {
+        setErrorState({ key: 'doctorVerification.requiredDocsMissingError' })
       } else if (reason.code === 'CREDENTIALS_IN_USE' && reason.message) {
         setErrorState({ rawMessage: reason.message })
       } else {
@@ -96,6 +102,20 @@ export function DoctorVerificationPage() {
 
   const editable = verification && ['missing_credentials', 'rejected'].includes(verification.status)
   const docsLocked = verification?.status === 'approved'
+  const requiredDocTypes = verification?.requiredDocumentTypes ?? []
+  const presentDocTypes = new Set(documents.map(doc => doc.documentType))
+  const missingDocTypes = requiredDocTypes.filter(type => !presentDocTypes.has(type))
+
+  async function refreshVerificationStatus() {
+    try {
+      const refreshed = await getMyVerification()
+      if (refreshed?.verification) {
+        setVerification(refreshed.verification)
+      }
+    } catch {
+      // Keep current view state if background refresh fails; upload/delete feedback already succeeded.
+    }
+  }
 
   async function handleCredentialUpload(event) {
     event.preventDefault()
@@ -108,6 +128,7 @@ export function DoctorVerificationPage() {
       setDocFile(null)
       if (docInputRef.current) docInputRef.current.value = ''
       setDocFeedback({ type: 'success', key: 'doctorVerification.docUploaded' })
+      await refreshVerificationStatus()
     } catch (uploadError) {
       setDocFeedback({
         type: 'error',
@@ -142,6 +163,7 @@ export function DoctorVerificationPage() {
       await deleteMyCredentialDocument(doc.id)
       setDocuments(current => current.filter(item => item.id !== doc.id))
       setDocFeedback({ type: 'success', key: 'doctorVerification.docDeleted' })
+      await refreshVerificationStatus()
     } catch (deleteError) {
       setDocFeedback({
         type: 'error',
@@ -260,6 +282,28 @@ export function DoctorVerificationPage() {
           <section aria-labelledby="credential-docs-heading" className="verification-panel mt-6">
             <h2 id="credential-docs-heading">{t('doctorVerification.docsHeading')}</h2>
             <p className="mt-1 text-sm text-[#43545F]">{t('doctorVerification.docsGuidance')}</p>
+            {!docsLocked && requiredDocTypes.length > 0 && (
+              <div className="mt-3 rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-3.5">
+                <p className="text-xs font-semibold text-[#0F2747]">{t('doctorVerification.requiredDocsHeading')}</p>
+                {verification.status === 'pending' && missingDocTypes.length > 0 && (
+                  <p className="mt-1 text-xs font-medium text-amber-800">{t('doctorVerification.requiredDocsPendingNotice')}</p>
+                )}
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {requiredDocTypes.map(type => {
+                    const present = presentDocTypes.has(type)
+                    return (
+                      <li
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${present ? 'bg-[#E4EFE9] text-[#174E43]' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}
+                        key={type}
+                      >
+                        <span>{t(`doctorVerification.docTypes.${type}`)}</span>
+                        <span>· {present ? t('doctorVerification.docStatusPresent') : t('doctorVerification.docStatusMissing')}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
             {docsLocked && (
               <p className="mt-2 rounded-lg border border-[#2C7A68]/30 bg-[#E4EFE9] px-3 py-2 text-xs text-[#174E43]">
                 {t('doctorVerification.docsLockedNotice')}

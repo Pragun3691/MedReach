@@ -282,6 +282,11 @@ export const messages = {
       docDownloadError: 'Could not download credential document.',
       docDeleted: 'Credential document removed.',
       docDeleteError: 'Could not delete credential document.',
+      requiredDocsHeading: 'Required certificates for verification',
+      requiredDocsPendingNotice: 'Upload all required certificates below before an Admin can approve your profile.',
+      requiredDocsMissingError: 'Upload all required credential certificates before submitting for verification.',
+      docStatusPresent: 'Uploaded',
+      docStatusMissing: 'Required',
     },
     googleAuth: {
       orDivider: 'or continue with',
@@ -649,6 +654,11 @@ export const messages = {
       docDownloadError: 'क्रेडेंशियल दस्तावेज़ डाउनलोड नहीं हो सका।',
       docDeleted: 'क्रेडेंशियल दस्तावेज़ हटा दिया गया।',
       docDeleteError: 'क्रेडेंशियल दस्तावेज़ हटाया नहीं जा सका।',
+      requiredDocsHeading: 'सत्यापन के लिए आवश्यक प्रमाणपत्र',
+      requiredDocsPendingNotice: 'एडमिन द्वारा प्रोफाइल मंजूर करने से पहले नीचे सभी आवश्यक प्रमाणपत्र अपलोड करें।',
+      requiredDocsMissingError: 'समीक्षा के लिए भेजने से पहले सभी आवश्यक क्रेडेंशियल प्रमाणपत्र अपलोड करें।',
+      docStatusPresent: 'अपलोड हो गया',
+      docStatusMissing: 'आवश्यक',
     },
     googleAuth: {
       orDivider: 'या आगे बढ़ें',

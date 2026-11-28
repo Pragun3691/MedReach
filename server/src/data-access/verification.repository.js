@@ -4,6 +4,28 @@ import { AppError } from '../errors/app-error.js'
 const conflict = () => new AppError(409, 'VERIFICATION_CONFLICT', 'This request has changed or cannot be edited. Reload its latest status.')
 const notFound = () => new AppError(404, 'VERIFICATION_NOT_FOUND', 'Verification request not found.')
 
+async function getCredentialDocumentStatus(executor, doctorId) {
+  const [specResult, docsResult] = await Promise.all([
+    executor.query(
+      'SELECT EXISTS (SELECT 1 FROM doctor_specializations WHERE doctor_id = $1) AS has_specializations',
+      [doctorId],
+    ),
+    executor.query(
+      'SELECT DISTINCT document_type FROM doctor_credential_documents WHERE doctor_id = $1',
+      [doctorId],
+    ),
+  ])
+  const hasSpecializations = Boolean(specResult.rows[0]?.has_specializations)
+  const requiredDocumentTypes = [
+    'registration_certificate',
+    'degree_certificate',
+    ...(hasSpecializations ? ['specialization_certificate'] : []),
+  ]
+  const presentSet = new Set(docsResult.rows.map(row => row.document_type))
+  const missingDocumentTypes = requiredDocumentTypes.filter(type => !presentSet.has(type))
+  return { requiredDocumentTypes, missingDocumentTypes }
+}
+
 // Explicit allowlist: no patient, appointment, prescription or clinical tables.
 const detailColumns = `v.id, v.doctor_id AS "doctorId", v.status, v.version,
   v.registration_number AS "registrationNumber", v.issuing_authority AS "issuingAuthority",
@@ -51,7 +73,9 @@ export function createVerificationRepository(databaseProvider = getPool) {
     async get(id) {
       const result = await databaseProvider().query(`SELECT ${detailColumns} ${detailFrom} WHERE v.id = $1`, [id])
       if (!result.rows[0]) throw notFound()
-      return result.rows[0]
+      const row = result.rows[0]
+      const docStatus = await getCredentialDocumentStatus(databaseProvider(), row.doctorId)
+      return { ...row, ...docStatus }
     },
 
     async getMine(doctorId) {
@@ -61,9 +85,13 @@ export function createVerificationRepository(databaseProvider = getPool) {
           submitted_at AS "submittedAt", reviewed_at AS "reviewedAt"
          FROM doctor_verifications WHERE doctor_id = $1`, [doctorId],
       )
-      return result.rows[0] ?? {
-        id: null, status: 'missing_credentials', version: 0, registrationNumber: null,
-        issuingAuthority: null, rejectionReason: null, submittedAt: null, reviewedAt: null,
+      const docStatus = await getCredentialDocumentStatus(databaseProvider(), doctorId)
+      return {
+        ...(result.rows[0] ?? {
+          id: null, status: 'missing_credentials', version: 0, registrationNumber: null,
+          issuingAuthority: null, rejectionReason: null, submittedAt: null, reviewedAt: null,
+        }),
+        ...docStatus,
       }
     },
 
@@ -79,6 +107,14 @@ export function createVerificationRepository(databaseProvider = getPool) {
         const row = current.rows[0]
         if ((!row && input.version !== 0) || (row && (row.version !== input.version
           || !['missing_credentials', 'rejected'].includes(row.status)))) throw conflict()
+        const docStatus = await getCredentialDocumentStatus(client, doctorId)
+        if (docStatus.missingDocumentTypes.length > 0) {
+          throw new AppError(
+            409,
+            'CREDENTIAL_DOCUMENTS_REQUIRED',
+            'Upload all required credential certificates before submitting for verification.',
+          )
+        }
         const result = row
           ? await client.query(
             `UPDATE doctor_verifications SET registration_number = $2, issuing_authority = $3,
@@ -116,6 +152,16 @@ export function createVerificationRepository(databaseProvider = getPool) {
         if (!row.registration_number?.trim() || row.registration_number.trim().length < 2
           || !row.issuing_authority?.trim() || row.issuing_authority.trim().length < 2 || !row.submitted_at) {
           throw new AppError(409, 'CREDENTIALS_REQUIRED', 'Registration number and issuing authority are required before review.')
+        }
+        if (decision === 'approved') {
+          const docStatus = await getCredentialDocumentStatus(client, owner.rows[0].id)
+          if (docStatus.missingDocumentTypes.length > 0) {
+            throw new AppError(
+              409,
+              'CREDENTIAL_DOCUMENTS_REQUIRED',
+              'Required credential certificates must be uploaded before approval.',
+            )
+          }
         }
         const result = await client.query(
           `UPDATE doctor_verifications SET status = $2, rejection_reason = $3,

@@ -147,10 +147,35 @@ describe.skipIf(!hasDatabase)('Doctor credential documents integration', () => {
     expect(auditRows.rows).toHaveLength(1)
     expect(Number(auditRows.rows[0].actor_user_id)).toBe(Number(adminId))
 
-    // Approve Doctor A -> documents become locked
-    await adminAgent.post(`/api/admin/doctor-verifications/${verA.id}/approve`)
+    // Approval is blocked until degree_certificate is also uploaded
+    const blockedApprove = await adminAgent.post(`/api/admin/doctor-verifications/${verA.id}/approve`)
       .set('X-CSRF-Token', adminCsrf)
       .send({ version: verA.version })
+      .expect(409)
+    expect(blockedApprove.body.error.code).toBe('CREDENTIAL_DOCUMENTS_REQUIRED')
+
+    // Upload degree_certificate; note that uploading bumps verification version,
+    // so a stale admin approve with the old version fails with 409 VERIFICATION_CONFLICT.
+    await docA.agent.post('/api/doctors/me/verification/documents')
+      .set('X-CSRF-Token', docA.csrf)
+      .set('X-Credential-Type', 'degree_certificate')
+      .set('X-Document-Filename', encodeURIComponent('degree.pdf'))
+      .set('Content-Type', 'application/pdf')
+      .send(syntheticPdf)
+      .expect(201)
+
+    const staleApprove = await adminAgent.post(`/api/admin/doctor-verifications/${verA.id}/approve`)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({ version: verA.version })
+      .expect(409)
+    expect(staleApprove.body.error.code).toBe('VERIFICATION_CONFLICT')
+
+    const refreshed = await adminAgent.get(`/api/admin/doctor-verifications/${verA.id}`).expect(200)
+
+    // Approve Doctor A with current version -> documents become locked
+    await adminAgent.post(`/api/admin/doctor-verifications/${verA.id}/approve`)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({ version: refreshed.body.verification.version })
       .expect(200)
 
     await docA.agent.post('/api/doctors/me/verification/documents')

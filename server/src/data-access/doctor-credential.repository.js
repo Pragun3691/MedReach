@@ -109,6 +109,15 @@ export function createDoctorCredentialRepository(databaseProvider = getPool) {
           [doctorId, doc.id, documentType],
         )
 
+        // Bump verification version so any concurrent admin review using a stale
+        // snapshot fails with 409 VERIFICATION_CONFLICT and reloads the new files.
+        await client.query(
+          `UPDATE doctor_verifications
+           SET version = version + 1, updated_at = current_timestamp
+           WHERE doctor_id = $1 AND status <> 'approved'`,
+          [doctorId],
+        )
+
         return mapDocMetadata(doc)
       })
     },
@@ -128,9 +137,10 @@ export function createDoctorCredentialRepository(databaseProvider = getPool) {
         const ownerResult = await client.query(
           `SELECT u.id, v.status
            FROM users u
+           JOIN doctor_profiles p ON p.user_id = u.id
            LEFT JOIN doctor_verifications v ON v.doctor_id = u.id
            WHERE u.id = $1 AND u.role = 'doctor' AND u.is_enabled = TRUE
-           FOR UPDATE OF u`,
+           FOR UPDATE OF u, p`,
           [doctorId],
         )
         const owner = ownerResult.rows[0]
@@ -155,6 +165,13 @@ export function createDoctorCredentialRepository(databaseProvider = getPool) {
              doctor_id, actor_user_id, document_id, document_type, event_type
            ) VALUES ($1, $1, $2, $3, 'delete')`,
           [doctorId, deleted.id, deleted.document_type],
+        )
+
+        await client.query(
+          `UPDATE doctor_verifications
+           SET version = version + 1, updated_at = current_timestamp
+           WHERE doctor_id = $1 AND status <> 'approved'`,
+          [doctorId],
         )
         return true
       })

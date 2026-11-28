@@ -62,7 +62,11 @@ function ReviewDetails({ id, onReviewed }) {
       })
       onReviewed(`Request ${action === 'approve' ? 'approved' : 'rejected'} for ${verification.fullName}.`)
     } catch (cause) {
-      setError(cause.status === 409 ? 'This request changed or is no longer eligible. Reload its latest details before reviewing.' : 'The review could not be saved. Please try again.')
+      if (cause.code === 'CREDENTIAL_DOCUMENTS_REQUIRED') {
+        setError('Required credential certificates must be uploaded before this Doctor can be approved.')
+      } else {
+        setError(cause.status === 409 ? 'This request changed or is no longer eligible. Reload its latest details before reviewing.' : 'The review could not be saved. Please try again.')
+      }
       setAction(null)
       if (cause.status === 409) setVerification(null)
     } finally {
@@ -74,6 +78,8 @@ function ReviewDetails({ id, onReviewed }) {
   const eligible = verification?.status === 'pending' && verification.isEnabled
     && verification.registrationNumber?.trim().length >= 2 && verification.issuingAuthority?.trim().length >= 2
     && verification.submittedAt
+  const missingDocTypes = verification?.missingDocumentTypes ?? []
+  const canApprove = eligible && missingDocTypes.length === 0
   function reloadDetails() {
     setVerification(null)
     setError('')
@@ -137,7 +143,12 @@ function ReviewDetails({ id, onReviewed }) {
           )}
         </div>
         {!eligible && <p>{verification.status === 'missing_credentials' ? 'This Doctor must submit the missing credentials before review.' : verification.status === 'pending' ? 'This request cannot be reviewed while credentials are incomplete or the account is disabled.' : 'This review is complete. Further review requires a new submission.'}</p>}
-        {eligible && !action && <div className="verification-actions"><button className="verification-primary" type="button" onClick={() => { setError(''); setAction('approve') }}>Approve</button><button className="verification-danger" type="button" onClick={() => { setError(''); setAction('reject') }}>Reject</button></div>}
+        {eligible && missingDocTypes.length > 0 && (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900" role="status">
+            Missing required certificates ({missingDocTypes.map(type => adminDocTypeLabels[type] ?? type).join(', ')}). Approval is blocked until the doctor uploads them; you may still reject with guidance.
+          </p>
+        )}
+        {eligible && !action && <div className="verification-actions">{canApprove && <button className="verification-primary" type="button" onClick={() => { setError(''); setAction('approve') }}>Approve</button>}<button className="verification-danger" type="button" onClick={() => { setError(''); setAction('reject') }}>Reject</button></div>}
         {action && <form className="verification-confirmation" onSubmit={confirm}>
           <h3 ref={confirmation} tabIndex="-1">{action === 'approve' ? 'Confirm manual approval' : 'Confirm rejection'}</h3>
           <p>{action === 'approve' ? 'Confirm that you have manually reviewed this Doctor’s credentials. Approval makes this profile eligible for public discovery and availability management.' : 'Explain what the Doctor needs to correct. This reason will be visible to the Doctor.'}</p>
