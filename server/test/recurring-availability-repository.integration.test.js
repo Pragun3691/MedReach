@@ -23,16 +23,7 @@ import { createRecurringAvailabilityExtenderService } from '../src/services/recu
 const { Pool } = pg
 const describeWithPostgres = process.env.DATABASE_URL ? describe : describe.skip
 const now = new Date('2026-09-17T00:00:00.000Z')
-const raceDateValue = new Date()
-raceDateValue.setUTCHours(0, 0, 0, 0)
-raceDateValue.setUTCDate(raceDateValue.getUTCDate() + 14)
-const raceDate = raceDateValue.toISOString().slice(0, 10)
-const raceWeekday = raceDateValue.getUTCDay() || 7
-const raceClock = new Date(raceDateValue)
-raceClock.setUTCDate(raceClock.getUTCDate() - 1)
-const raceOriginalDateValue = new Date(raceDateValue)
-raceOriginalDateValue.setUTCDate(raceOriginalDateValue.getUTCDate() + 1)
-const raceOriginalDate = raceOriginalDateValue.toISOString().slice(0, 10)
+let raceDate, raceWeekday, raceClock, raceOriginalDate
 
 function migrationSql(migration) {
   const pgm = new MigrationBuilder({
@@ -124,6 +115,26 @@ describeWithPostgres('recurring availability repository', () => {
     } finally {
       client.release()
     }
+  }
+
+  async function futurePublicSlotFixture(days = 14) {
+    // Public listing and booking use PostgreSQL's clock. Keep every related date,
+    // weekday and injected clock in the same explicitly India-local calendar.
+    const result = await query(
+      `WITH calendar AS (
+         SELECT (current_timestamp AT TIME ZONE 'Asia/Kolkata')::date AS today
+       ), fixture AS (SELECT today, today + $1::int AS date FROM calendar)
+       SELECT current_timestamp AS now,
+         to_char(today, 'YYYY-MM-DD') AS starts_on,
+         to_char(date, 'YYYY-MM-DD') AS date,
+         to_char(date + 1, 'YYYY-MM-DD') AS original_date,
+         EXTRACT(ISODOW FROM date)::int AS weekday,
+         (date + TIME '09:00') AT TIME ZONE 'Asia/Kolkata' AS first_slot_at,
+         (today + 1 + TIME '00:00') AT TIME ZONE 'Asia/Kolkata' AS extension_clock,
+         (date - 1 + TIME '05:30') AT TIME ZONE 'Asia/Kolkata' AS race_clock
+       FROM fixture`, [days],
+    )
+    return result.rows[0]
   }
 
   async function insertDoctor(label, { enabled = true, verification = 'approved' } = {}) {
@@ -261,6 +272,15 @@ describeWithPostgres('recurring availability repository', () => {
   }
 
   beforeAll(async () => {
+    let target
+    try { target = new URL(process.env.DATABASE_URL) } catch {
+      throw new Error('Recurring integration tests require the disposable local medreach_test database')
+    }
+    if (!['postgres:', 'postgresql:'].includes(target.protocol)
+      || target.hostname !== '127.0.0.1' || (target.port || '5432') !== '5432'
+      || target.pathname !== '/medreach_test' || target.search || target.hash) {
+      throw new Error('Refusing a database target other than 127.0.0.1:5432/medreach_test without URL overrides')
+    }
     pool = new Pool({
       ...createDatabaseConfig(process.env),
       statement_timeout: 5000,
@@ -310,6 +330,11 @@ describeWithPostgres('recurring availability repository', () => {
     )
     patientId = Number(patient.rows[0].id)
     await query('INSERT INTO patient_profiles (user_id) VALUES ($1)', [patientId])
+    const race = await futurePublicSlotFixture()
+    raceDate = race.date
+    raceWeekday = race.weekday
+    raceClock = race.race_clock
+    raceOriginalDate = race.original_date
   })
 
   beforeEach(async () => {
@@ -443,48 +468,57 @@ describeWithPostgres('recurring availability repository', () => {
   })
 
   it('materializes through a future exception while the overlay remains authoritative', async () => {
+    // The first horizon ends at today + 90; extending one India-local day must
+    // materialize the matching weekday at +91, still future for real booking.
+    const fixture = await futurePublicSlotFixture(91)
+    const { date, weekday, now: fixtureNow } = fixture
     const exception = await repository.createException({
       doctorId,
-      date: '2026-12-17',
+      date,
       allDay: true,
-    }, now)
+    }, fixtureNow)
     const created = await create({
-      weekdays: [4],
-      startsOn: '2026-09-17',
+      weekdays: [weekday],
+      startsOn: fixture.starts_on,
       endsOn: null,
-    })
+    }, fixtureNow)
     const before = await generatedRows(created.rule.id)
-    expect(before.some(row => row.block_start_at.toISOString().startsWith('2026-12-17'))).toBe(false)
+    expect(before.some(row => row.block_start_at.toISOString().startsWith(date))).toBe(false)
 
     const extender = createRecurringAvailabilityExtenderService({
       repository,
-      clock: () => new Date('2026-09-18T00:00:00.000Z'),
+      clock: () => fixture.extension_clock,
     })
     await expect(extender.extend()).resolves.toEqual({ scanned: 1, extended: 1, skipped: 0, failed: 0 })
 
     const materialized = (await generatedRows(created.rule.id)).find(row => (
-      row.slot_start_at.toISOString() === '2026-12-17T03:30:00.000Z'
+      row.slot_start_at.toISOString() === fixture.first_slot_at.toISOString()
     ))
     expect(materialized).toMatchObject({ is_active: true })
-    expect(await publicRepository.findSlotsByDate(doctorId, '2026-12-17')).toEqual([])
+    const future = await query('SELECT start_at > current_timestamp AS is_future FROM slots WHERE id = $1', [materialized.slot_id])
+    expect(future.rows[0].is_future).toBe(true)
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
     await expect(appointmentRepository.book({
       patientId,
       patientName: 'Recurring Patient',
       slotId: Number(materialized.slot_id),
     })).rejects.toMatchObject({ code: 'SLOT_UNAVAILABLE' })
 
-    await repository.removeException({ doctorId, exceptionId: exception.id }, now)
-    const restored = await publicRepository.findSlotsByDate(doctorId, '2026-12-17')
+    await repository.removeException({ doctorId, exceptionId: exception.id }, fixtureNow)
+    const restored = await publicRepository.findSlotsByDate(doctorId, date)
     expect(restored.map(slot => Number(slot.id))).toContain(Number(materialized.slot_id))
   })
 
   it('does not reveal stopped recurring availability when its exception is removed', async () => {
-    const created = await create({ endsOn: '2026-09-21' })
-    const exception = await repository.createException(allDayException(), now)
-    await repository.stopRecurring({ doctorId, ruleId: created.rule.id, now })
-    await repository.removeException({ doctorId, exceptionId: exception.id }, now)
+    const { date, weekday, now: fixtureNow } = await futurePublicSlotFixture()
+    const created = await create({ weekdays: [weekday], startsOn: date, endsOn: date }, fixtureNow)
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toHaveLength(6)
+    const exception = await repository.createException(allDayException(date), fixtureNow)
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
+    await repository.stopRecurring({ doctorId, ruleId: created.rule.id, now: fixtureNow })
+    await repository.removeException({ doctorId, exceptionId: exception.id }, fixtureNow)
 
-    expect(await publicRepository.findSlotsByDate(doctorId, '2026-09-21')).toEqual([])
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
   })
 
   it('caps extension at ends_on and skips the fully evaluated rule afterward', async () => {
@@ -905,7 +939,7 @@ describeWithPostgres('recurring availability repository', () => {
       slotId: Number(slot.slot_id),
     })
     await bookingGate.acquired
-    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: created.rule.id, now })
+    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: created.rule.id, now: raceClock })
     await stopGate.attempted
 
     stopGate.resume()
@@ -937,7 +971,7 @@ describeWithPostgres('recurring availability repository', () => {
     const controlledAvailability = createAvailabilityRepository(stopGate.provider)
     const controlledAppointments = createAppointmentRepository(bookingGate.provider)
 
-    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: created.rule.id, now })
+    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: created.rule.id, now: raceClock })
     await stopGate.acquired
     const booking = controlledAppointments.book({
       patientId,
@@ -975,7 +1009,7 @@ describeWithPostgres('recurring availability repository', () => {
       slotId: Number(slot.slot_id),
     })
     await bookingGate.acquired
-    const exception = controlledAvailability.createException(allDayException(), now)
+    const exception = controlledAvailability.createException(allDayException(), raceClock)
     await exceptionGate.attempted
 
     bookingGate.resume()
@@ -1003,7 +1037,7 @@ describeWithPostgres('recurring availability repository', () => {
     const controlledAvailability = createAvailabilityRepository(exceptionGate.provider)
     const controlledAppointments = createAppointmentRepository(bookingGate.provider)
 
-    const exception = controlledAvailability.createException(allDayException(), now)
+    const exception = controlledAvailability.createException(allDayException(), raceClock)
     await exceptionGate.acquired
     const booking = controlledAppointments.book({
       patientId,
@@ -1041,10 +1075,10 @@ describeWithPostgres('recurring availability repository', () => {
       appointmentId: Number(original.id),
       patientId,
       slotId: Number(targetSlot.slot_id),
-      now,
+      now: raceClock,
     })
     await rescheduleGate.acquired
-    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: targetRule.rule.id, now })
+    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: targetRule.rule.id, now: raceClock })
     await stopGate.attempted
 
     stopGate.resume()
@@ -1078,13 +1112,13 @@ describeWithPostgres('recurring availability repository', () => {
     const controlledAvailability = createAvailabilityRepository(stopGate.provider)
     const controlledAppointments = createAppointmentRepository(rescheduleGate.provider)
 
-    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: targetRule.rule.id, now })
+    const stopping = controlledAvailability.stopRecurring({ doctorId, ruleId: targetRule.rule.id, now: raceClock })
     await stopGate.acquired
     const reschedule = controlledAppointments.reschedule({
       appointmentId: Number(original.id),
       patientId,
       slotId: Number(targetSlot.slot_id),
-      now,
+      now: raceClock,
     })
     await rescheduleGate.attempted
 
@@ -1118,10 +1152,10 @@ describeWithPostgres('recurring availability repository', () => {
       appointmentId: Number(original.id),
       patientId,
       slotId: Number(targetSlot.slot_id),
-      now,
+      now: raceClock,
     })
     await rescheduleGate.acquired
-    const exception = controlledAvailability.createException(allDayException(), now)
+    const exception = controlledAvailability.createException(allDayException(), raceClock)
     await exceptionGate.attempted
 
     rescheduleGate.resume()
@@ -1157,13 +1191,13 @@ describeWithPostgres('recurring availability repository', () => {
     const controlledAvailability = createAvailabilityRepository(exceptionGate.provider)
     const controlledAppointments = createAppointmentRepository(rescheduleGate.provider)
 
-    const exception = controlledAvailability.createException(allDayException(), now)
+    const exception = controlledAvailability.createException(allDayException(), raceClock)
     await exceptionGate.acquired
     const reschedule = controlledAppointments.reschedule({
       appointmentId: Number(original.id),
       patientId,
       slotId: Number(targetSlot.slot_id),
-      now,
+      now: raceClock,
     })
     await rescheduleGate.attempted
 
