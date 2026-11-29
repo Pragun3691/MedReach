@@ -14,6 +14,8 @@ const pageRoutes = [
   /^\/doctor\/(?:appointments|availability|verification)\/?$/i,
   /^\/admin\/doctor-verifications\/?$/i,
   /^\/admin\/medicines\/?$/,
+  /^\/admin\/medicine-orders\/?$/,
+  /^\/admin\/medicine-orders\/[1-9]\d{0,18}\/?$/,
 ]
 
 export function createFrontendRouter(directory = frontendDirectory) {

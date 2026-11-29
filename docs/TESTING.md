@@ -63,11 +63,21 @@ Automated coverage is in `client/src/components/PrescriptionMarketplace.test.jsx
 
 Automated tests in `client/src/pages/AdminMedicinesPage.test.jsx`, `client/src/lib/admin-medicine.test.js` and `client/src/lib/admin-medicine-api.test.js` exercise the actual App route, role rejection, active/inactive catalog filtering, stale list responses, required fields and numeric boundaries, safe image paths, exact money/string IDs/microsecond tokens, CSRF requests, referenced identity restrictions, activation, duplicate submissions, conflict review, preservation of untouched stock, repeated concurrent conflicts, draft preservation, account switches and English/Hindi UI. Header tests verify role-specific inventory navigation and localization. Server frontend tests cover the exact SPA route and rejection of unfinished Admin routes.
 
-- [ ] In a local synthetic Admin session, verify search/filter/pagination and inactive records at mobile and desktop widths. Confirm existing Doctor verification remains accessible and no Admin order-management link appears.
+- [ ] In a local synthetic Admin session, verify search/filter/pagination and inactive records at mobile and desktop widths. Confirm existing Doctor verification and the implemented Admin medicine-order routes remain accessible.
 - [ ] Use keyboard only to create/edit a fictional medicine; check input labels, validation focus, focus visibility, status announcements, Hindi content and decimal/stock limits.
 - [ ] Use two local Admin tabs (or synthetic test fixtures) to reproduce an inventory conflict. Verify no automatic retry, preserved draft, latest comparison, review checkbox and explicit retry. Confirm a price-only retry preserves newer checkout/cancellation stock.
 - [ ] Verify newly referenced identity locks, explicit identity reconciliation, deactivation/reactivation conflicts, ambiguous-create catalog review and account-switch cleanup. Do not use real clinical data.
 - [ ] Check layout and conflict-table scrolling, language switching, image fallback and direct refresh of `/admin/medicines`. No live-browser or assistive-technology acceptance is implied by Vitest.
+
+## M6.2 Admin medicine order acceptance
+
+Automated coverage is in `client/src/pages/AdminMedicineOrders.test.jsx`, `client/src/lib/admin-order-api.test.js`, header/inventory navigation tests and server SPA fallback tests. It covers actual App route authorization, list/filter/pagination/refresh, historical snapshots and exact money, minimal buyer rendering, all forward transitions, terminal restrictions, required confirmation/reasons, duplicate submission prevention, conflicts, ambiguous results, recoverable errors, reason preservation, revoked access, invalid IDs/statuses, stale navigation/account responses, CSRF and English/Hindi. Existing Patient order workflow tests remain part of full regression verification. DOM tests do not establish real-browser or database acceptance.
+
+- [ ] With synthetic local Admin/Patient accounts, refresh both Admin routes directly at mobile/tablet/desktop widths. Verify localized navigation back to inventory and Doctor verification, and preserved Patient navigation.
+- [ ] Use keyboard and assistive technology to check action-confirmation focus, labels, validation focus, disabled/pending controls, status/error announcements, cancellation reason preservation and English/Hindi layout.
+- [ ] Reproduce competing Admin transitions and Patient/Admin cancellation locally. Confirm conflict refresh, no automatic retry, terminal restrictions and backend-only inventory/entitlement restoration and notifications.
+- [ ] Simulate a lost successful action response and a failed detail refresh locally. Verify stale actions disappear and a new action requires explicit confirmation after reviewing server state.
+- [ ] Inspect local network requests/responses for minimal buyer fields and historical order snapshots, with no clinical/prescription/allocation requests. Verify logout/account-switch cleanup and unchanged Patient cart state.
 
 ## M7 final verification backlog
 
@@ -76,6 +86,11 @@ These existing fixture risks must be resolved before final project acceptance; t
 - [ ] `server/test/recurring-availability-repository.integration.test.js`: “materializes through a future exception while the overlay remains authoritative” uses fixed 17 December 2026 slots in public discovery and booking. Its positive restoration assertion expires with PostgreSQL's real clock. Keep rolling-horizon, weekday, exception and injected-clock fixtures coherent when correcting it.
 - [ ] The same file's “does not reveal stopped recurring availability when its exception is removed” uses 21 September 2026. Its empty public-slot assertion can pass because the slots are past. Require a genuinely future precondition while preserving the stopped-rule assertion.
 - [ ] Complete the M5.1 browser/keyboard checklist above and the M5.2 checklist; no real-browser, deployment or assistive-technology acceptance is implied by Vitest.
+- [ ] Complete M6.1/M6.2 browser, responsive and accessibility checklists with synthetic local accounts, including direct SPA navigation/refresh. Do not equate server fallback tests with browser verification.
+- [ ] Verify the documented cross-tab checkout limitations, especially the best-effort localStorage fallback without Web Locks, ambiguous attempts and same-product concurrent cart edits. Backend idempotency remains authoritative per key.
+- [ ] Review the production bundle-size warning (chunks over 500 kB) before final performance acceptance; no dependency or bundling redesign is included in M6.2.
+- [ ] Coordinate shared integration hotspots: `App.jsx`, headers/navigation, `ProtectedRoute`, API helpers, marketplace messages, `MedicineOrderUI` and server SPA fallback. Re-run combined Patient/Doctor/Admin regressions after final integration.
+- [ ] Complete final security and end-to-end checks for sessions, RBAC, CSRF, ownership, clinical privacy, exact money/IDs, stock locking, entitlement release, notifications and order retries using only disposable local `medreach_test`. No deployment verification is implied.
 
 ## Manual browser and external-service checks
 

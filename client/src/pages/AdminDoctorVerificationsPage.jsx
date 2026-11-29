@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useMarketplace } from '../hooks/useMarketplace.js'
+import { AdminMarketplaceNavigation } from '../components/AdminMarketplaceNavigation.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { getDoctorVerification, listDoctorVerifications, reviewDoctorVerification } from '../lib/api.js'
 import { verificationDate, verificationLabels } from '../lib/verification.js'
@@ -97,7 +96,6 @@ function ReviewDetails({ id, onReviewed }) {
 }
 
 export function AdminDoctorVerificationsPage() {
-  const { m } = useMarketplace()
   const [status, setStatus] = useState('pending')
   const [offset, setOffset] = useState(0)
   const [data, setData] = useState(null)
@@ -127,7 +125,7 @@ export function AdminDoctorVerificationsPage() {
       <main className="verification-shell verification-shell-wide">
         <p className="verification-eyebrow">Administration · Manual review</p>
         <h1>Doctor verification requests</h1>
-        <Link className="inline-block rounded py-3 underline focus-visible:ring-2" to="/admin/medicines">{m('inventory')}</Link>
+        <AdminMarketplaceNavigation />
         <p className="verification-intro">Review professional registration credentials and record a clear decision.</p>
         <div className="verification-filters" role="group" aria-label="Verification status">
           {['pending', 'approved', 'rejected', 'missing_credentials'].map(value => <button key={value} disabled={loading} aria-pressed={status === value} onClick={() => { beginQueueLoad(); setStatus(value); setOffset(0); setSelected(null); setSuccess(''); setReload(current => current + 1) }} type="button">{verificationLabels[value]}</button>)}

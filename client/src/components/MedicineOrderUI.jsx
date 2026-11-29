@@ -12,11 +12,11 @@ export function MedicineOrderSnapshot({order}) {
     <p>{m('quantity')}: {item.quantity}</p><p>{m('unitPrice')}: ₹{item.unitPrice} · {m('lineTotal')}: ₹{item.lineTotal}</p>
   </li>)}</ul><p className="my-5 text-xl font-semibold">{m('total')}: ₹{order.totalAmount}</p></>
 }
-export function MedicineOrderTimeline({order}) {
+export function MedicineOrderTimeline({order, timeZone}) {
   const {m,locale}=useMarketplace()
   const steps=[['placed',order.createdAt],['confirmed',order.confirmedAt],['processing',order.processingAt],['shipped',order.shippedAt],['delivered',order.deliveredAt]]
   if(order.cancelledAt)steps.push(['cancelled',order.cancelledAt])
   return <ol aria-label={m('timeline')} className="my-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{steps.map(([status,time])=><li className={`rounded-lg border p-3 ${time?'border-emerald-500 bg-emerald-50':'border-slate-200 text-slate-500'}`} key={status} aria-current={order.status===status?'step':undefined}>
-    <p className="font-semibold">{m(status)}</p>{time&&<time dateTime={time}>{new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'}).format(new Date(time))}</time>}
+    <p className="font-semibold">{m(status)}</p>{time&&<time dateTime={time}>{new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',...(timeZone?{timeZone}:{})}).format(new Date(time))}</time>}
   </li>)}</ol>
 }

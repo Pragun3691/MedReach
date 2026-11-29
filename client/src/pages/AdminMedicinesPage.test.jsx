@@ -61,6 +61,7 @@ describe('Admin inventory route and listing', () => {
     for (const text of ['Fictional Labs', 'Demo strength', 'Tablet', 'Other', '₹1.50', '10', 'Active', 'Inactive', 'Referenced', 'OTC']) expect(host.textContent).toContain(text)
     expect(api.listAdminMedicines.mock.calls[0][0]).toEqual({ limit: 12, offset: 0 })
     expect(host.querySelector('a[href="/admin/doctor-verifications"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/admin/medicine-orders"]')).not.toBeNull()
     expect(host.querySelector('a[href="/admin/orders"]')).toBeNull()
   })
   it('shows loading and empty states', async () => {

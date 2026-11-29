@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { listAdminMedicines } from '../lib/api.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useMarketplace } from '../hooks/useMarketplace.js'
@@ -7,6 +7,7 @@ import { useMarketplaceResource } from '../hooks/useMarketplaceResource.js'
 import { MarketplaceFrame, MarketplaceMessage, MedicineImage } from '../components/MarketplaceUI.jsx'
 import { AdminMedicineForm } from '../components/AdminMedicineForm.jsx'
 import { medicineCategories } from '../i18n/marketplace-messages.js'
+import { AdminMarketplaceNavigation } from '../components/AdminMarketplaceNavigation.jsx'
 
 const fieldClass = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:ring-2 focus-visible:ring-emerald-700'
 function Inventory() {
@@ -33,7 +34,7 @@ function Inventory() {
   }
   function page(nextOffset) { const next = new URLSearchParams(params); next.set('offset', String(nextOffset)); setParams(next) }
   return <MarketplaceFrame>
-    <nav className="mb-5 flex flex-wrap gap-4" aria-label={m('inventory')}><Link className="underline" to="/admin/doctor-verifications">{m('verificationNavigation')}</Link><Link className="underline" to="/medicines">{m('medicines')}</Link></nav>
+    <AdminMarketplaceNavigation />
     <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-semibold text-[#173960]">{m('adminMedicines')}</h1><button className="min-h-11 rounded-lg bg-[#174E43] px-4 py-2 text-white disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-emerald-700" disabled={Boolean(selection)} onClick={() => { setSuccess(''); setSelection({ medicine: null }) }}>{m('addProduct')}</button></div>
     {success && <p role="status" className="my-4 text-emerald-900">{m('productSaved', { name: medicineName(success) })}</p>}
     {selection && <AdminMedicineForm key={selection.medicine?.id ?? 'new'} medicine={selection.medicine} onClose={() => { setSelection(null); state.retry() }} onSaved={medicine => { setSuccess(medicine); setSelection(null); state.retry() }} />}

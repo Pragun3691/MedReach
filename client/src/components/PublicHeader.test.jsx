@@ -35,6 +35,15 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren())
 
 describe('PublicHeader role-aware navigation', () => {
+  it.each(['/admin/medicine-orders', '/admin/medicine-orders/9007199254740993'])('provides localized Admin order navigation on %s', async path => {
+    const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional Admin', role: 'admin' }, path)
+    expect(host.querySelectorAll('a[href="/admin/medicine-orders"]')).toHaveLength(2)
+    expect(host.querySelector('a[href="/admin/medicines"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/cart"], a[href="/orders"]')).toBeNull()
+    await act(async () => host.querySelector('button[lang=hi]').click())
+    expect(host.textContent).toContain('दवा ऑर्डर'); expect(host.textContent).toContain('लॉग आउट')
+    await act(async () => root.unmount())
+  })
   it('provides inventory navigation and Hindi header controls on the implemented Admin marketplace route', async () => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional Admin', role: 'admin' }, '/admin/medicines')
     expect(host.querySelectorAll('a[href="/admin/medicines"]')).toHaveLength(2)
@@ -48,6 +57,7 @@ describe('PublicHeader role-aware navigation', () => {
   it.each(['patient', 'doctor'])('does not show inventory navigation to %s', async role => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional User', role }, '/medicines')
     expect(host.querySelector('a[href="/admin/medicines"]')).toBeNull()
+    expect(host.querySelector('a[href="/admin/medicine-orders"]')).toBeNull()
     await act(async () => root.unmount())
   })
   it.each(['doctor','admin'])('supports Hindi language switching on marketplace pages for %s', async role => {

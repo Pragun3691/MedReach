@@ -89,6 +89,24 @@ export function cancelMedicineOrder(id, reason, signal) {
   return clinicalMutation(`/api/marketplace/orders/${id}/cancel`, 'POST', reason?.trim() ? { reason: reason.trim() } : {}, signal)
 }
 
+export function listAdminMedicineOrders({ status, offset = 0, limit = 10 } = {}, signal) {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (status) query.set('status', status)
+  return requestJson(`/api/admin/medicine-orders?${query}`, { signal })
+}
+export function getAdminMedicineOrder(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404, code: 'MEDICINE_ORDER_NOT_FOUND' }))
+  return requestJson(`/api/admin/medicine-orders/${id}`, { signal })
+}
+export function transitionAdminMedicineOrder(id, status, signal) {
+  if (!isMarketplaceId(id) || !['confirmed', 'processing', 'shipped', 'delivered'].includes(status)) return Promise.reject(Object.assign(new Error('Invalid order transition'), { status: 400, code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicine-orders/${id}/status`, 'PATCH', { status }, signal)
+}
+export function cancelAdminMedicineOrder(id, reason, signal) {
+  if (!isMarketplaceId(id) || typeof reason !== 'string' || !reason.trim() || reason.trim().length > 1000) return Promise.reject(Object.assign(new Error('Invalid cancellation'), { status: 400, code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicine-orders/${id}/cancel`, 'POST', { reason: reason.trim() }, signal)
+}
+
 export function searchDoctors(searchParams, signal) {
   const query = searchParams.toString()
   return requestJson(`/api/doctors${query ? `?${query}` : ''}`, { signal })
