@@ -38,6 +38,30 @@ export function getMedicine(id, signal) {
   if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR', status: 400 }))
   return requestJson(`/api/medicines/${id}`, { signal })
 }
+export function listAdminMedicines(filters = {}, signal) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== undefined && value !== null) query.set(key, String(value))
+  return requestJson(`/api/admin/medicines?${query}`, { signal })
+}
+export function createAdminMedicine(payload, signal) {
+  return clinicalMutation('/api/admin/medicines', 'POST', payload, signal)
+}
+export function updateAdminMedicine(id, payload, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicines/${id}`, 'PATCH', payload, signal)
+}
+// The existing Admin API has no detail route. Scan the unfiltered catalog so
+// renamed and inactive medicines can still be reviewed after a conflict.
+export async function findAdminMedicine(id, signal) {
+  if (!isMarketplaceId(id)) throw Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR' })
+  for (let offset = 0; ; offset += 50) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    const page = await listAdminMedicines({ limit: 50, offset }, signal)
+    const medicine = page.items.find(item => item.id === id)
+    if (medicine) return medicine
+    if (!page.items.length || offset + 50 >= page.total) throw Object.assign(new Error('Medicine not found'), { code: 'MEDICINE_NOT_FOUND', status: 404 })
+  }
+}
 export function getMedicineEligibility(ids, { appointmentId, signal } = {}) {
   if (!ids.length || ids.length > 50 || !ids.every(isMarketplaceId) || (appointmentId !== undefined && !isMarketplaceId(appointmentId))) return Promise.reject(Object.assign(new Error('Invalid medicine identifiers'), { code: 'VALIDATION_ERROR' }))
   const query = new URLSearchParams({ medicineIds: ids.join(',') })

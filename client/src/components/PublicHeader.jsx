@@ -6,6 +6,7 @@ import { translateMessage } from '../i18n/messages.js'
 import { listNotifications } from '../lib/api.js'
 import { Brand } from './Brand.jsx'
 import { MarketplaceNavigation } from './MarketplaceNavigation.jsx'
+import { marketplaceText } from '../i18n/marketplace-messages.js'
 
 function firstName(fullName) {
   return fullName.replace(/^Dr\.\s*/i, '').trim().split(/\s+/)[0]
@@ -69,7 +70,8 @@ function NotificationEntry({ userId, inverse = false, editorial = false, t }) {
 
 export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false }) {
   const { status, currentUser, logout } = useAuth()
-  const marketplacePage = useLocation().pathname.startsWith('/medicines')
+  const pathname = useLocation().pathname
+  const marketplacePage = pathname.startsWith('/medicines') || pathname.startsWith('/admin/medicines')
   const languageState = useLanguage()
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
@@ -77,7 +79,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
   const appointmentPath = currentUser?.role === 'admin' ? '/admin/doctor-verifications' : currentUser?.role === 'doctor' ? '/doctor/appointments' : '/appointments'
   const patientFacing = !forceEnglish && (marketplacePage || status !== 'authenticated' || currentUser?.role === 'patient')
   const t = patientFacing ? languageState.t : (key, values) => translateMessage('en', key, values)
-  const appointmentLabel = currentUser?.role === 'admin' ? 'Doctor verification' : currentUser?.role === 'doctor' ? t('navigation.appointments') : t('navigation.myAppointments')
+  const appointmentLabel = currentUser?.role === 'admin' ? (marketplacePage && !forceEnglish ? marketplaceText(languageState.language, 'verificationNavigation') : 'Doctor verification') : currentUser?.role === 'doctor' ? t('navigation.appointments') : t('navigation.myAppointments')
   const inverse = overlay && !hasScrolled
 
   useEffect(() => {

@@ -51,6 +51,7 @@ describe('production frontend serving', () => {
     '/doctor/verification?returnTo=availability', '/admin/doctor-verifications?status=pending',
     '/medicines', '/medicines/', '/medicines/9007199254740993', '/medicines/12?language=hi',
     '/cart', '/checkout', '/orders', '/orders/9007199254740993', '/orders/12/',
+    '/admin/medicines', '/admin/medicines/', '/admin/medicines?isActive=false',
   ])('serves the React shell for HTML navigation to %s', async pathname => {
     const response = await request(app).get(pathname)
       .set('Accept', 'text/html').set('Sec-Fetch-Mode', 'navigate').set('Sec-Fetch-Dest', 'document')
@@ -105,6 +106,7 @@ describe('production frontend serving', () => {
     '/server/.env', '/server/src/app.js', '/client/src/App.jsx', '/package.json',
     '/assets/%2e%2e/%2e%2e/package.json',
     '/medicines/missing.js', '/medicines/01', '/medicines/12/extra', '/orders/01', '/orders/12.js', '/checkout/extra',
+    '/admin/medicines/new', '/admin/medicines/12', '/admin/medicines.js', '/admin/orders',
   ])('returns 404 instead of the React shell for %s', async pathname => {
     const response = await request(app).get(pathname).set('Accept', 'text/html')
     expect(response.status).toBe(404)

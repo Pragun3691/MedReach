@@ -20,6 +20,7 @@ import { CartPage } from './pages/CartPage.jsx'
 import { CheckoutPage } from './pages/CheckoutPage.jsx'
 import { MedicineOrdersPage } from './pages/MedicineOrdersPage.jsx'
 import { MedicineOrderDetailPage } from './pages/MedicineOrderDetailPage.jsx'
+import { AdminMedicinesPage } from './pages/AdminMedicinesPage.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -43,6 +44,7 @@ function NotFoundPage() {
 function App() {
   return (
     <MarketplaceCartProvider><Routes>
+      <Route path="/admin/medicines" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicinesPage /></ProtectedRoute>} />
       <Route path="/cart" element={<ProtectedRoute allowedRoles={['patient']}><CartPage /></ProtectedRoute>} />
       <Route path="/checkout" element={<ProtectedRoute allowedRoles={['patient']}><CheckoutPage /></ProtectedRoute>} />
       <Route path="/orders" element={<ProtectedRoute allowedRoles={['patient']}><MedicineOrdersPage /></ProtectedRoute>} />

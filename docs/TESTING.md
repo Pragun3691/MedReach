@@ -59,6 +59,16 @@ Automated coverage is in `client/src/components/PrescriptionMarketplace.test.jsx
 - [ ] In a completed Patient record, check expiry and entitlement, individual/bulk additions, partial skip feedback, another tab's cart edits and account switching in English/Hindi.
 - [ ] Check focus visibility, input labels and status/error announcements with keyboard and assistive technology. Automated DOM tests are not browser acceptance evidence.
 
+## M6.1 Admin medicine inventory acceptance
+
+Automated tests in `client/src/pages/AdminMedicinesPage.test.jsx`, `client/src/lib/admin-medicine.test.js` and `client/src/lib/admin-medicine-api.test.js` exercise the actual App route, role rejection, active/inactive catalog filtering, stale list responses, required fields and numeric boundaries, safe image paths, exact money/string IDs/microsecond tokens, CSRF requests, referenced identity restrictions, activation, duplicate submissions, conflict review, preservation of untouched stock, repeated concurrent conflicts, draft preservation, account switches and English/Hindi UI. Header tests verify role-specific inventory navigation and localization. Server frontend tests cover the exact SPA route and rejection of unfinished Admin routes.
+
+- [ ] In a local synthetic Admin session, verify search/filter/pagination and inactive records at mobile and desktop widths. Confirm existing Doctor verification remains accessible and no Admin order-management link appears.
+- [ ] Use keyboard only to create/edit a fictional medicine; check input labels, validation focus, focus visibility, status announcements, Hindi content and decimal/stock limits.
+- [ ] Use two local Admin tabs (or synthetic test fixtures) to reproduce an inventory conflict. Verify no automatic retry, preserved draft, latest comparison, review checkbox and explicit retry. Confirm a price-only retry preserves newer checkout/cancellation stock.
+- [ ] Verify newly referenced identity locks, explicit identity reconciliation, deactivation/reactivation conflicts, ambiguous-create catalog review and account-switch cleanup. Do not use real clinical data.
+- [ ] Check layout and conflict-table scrolling, language switching, image fallback and direct refresh of `/admin/medicines`. No live-browser or assistive-technology acceptance is implied by Vitest.
+
 ## M7 final verification backlog
 
 These existing fixture risks must be resolved before final project acceptance; they are not covered by the M5.1 exception-file correction:
