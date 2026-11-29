@@ -1,5 +1,6 @@
 import { authRepository } from '../data-access/auth.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { parseBigintId } from '../lib/marketplace-ids.js'
 import { hashPassword, verifyPassword } from '../security/password.js'
 
 const invalidCredentials = () => new AppError(
@@ -20,7 +21,7 @@ async function getDummyPasswordHash() {
 
 function mapPublicUser(row) {
   return {
-    id: Number(row.id),
+    id: parseBigintId(row.id),
     fullName: row.full_name,
     email: row.email,
     role: row.role,

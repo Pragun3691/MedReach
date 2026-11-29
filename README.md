@@ -1,6 +1,6 @@
 # MedReach
 
-MedReach is a full-stack healthcare discovery and remote-consultation project. Patients can find doctors, book appointments, and use supported consultation and follow-up features. Doctors manage availability, appointments, verification submissions, and consultation records. Admin functionality is currently focused on doctor verification.
+MedReach is a full-stack healthcare discovery and remote-consultation project. Patients can find doctors, book appointments, and use supported consultation and follow-up features. Doctors manage availability, appointments, verification submissions, and consultation records. The integrated Medicine Marketplace supports catalog browsing, local carts and simulated orders; Admins manage doctor verification, medicines and simulated order status.
 
 This repository contains a React frontend and an Express API backed by PostgreSQL. The application is designed to serve the built frontend and API from one Node.js process in production.
 
@@ -15,6 +15,8 @@ This repository contains a React frontend and an Express API backed by PostgreSQ
 Authentication uses `express-session` with PostgreSQL-backed sessions and Argon2id password hashing. The API uses role and ownership checks. Video consultation is integrated with JaaS through server-issued short-lived tokens; it requires JaaS credentials and has not been verified against a live provider as part of this documentation update.
 
 ## Project documentation
+
+Current central-integration security, database recovery and verification evidence: [Central integration verification](docs/CENTRAL-INTEGRATION-VERIFICATION.md). Historical feature-branch test counts and security status are superseded only where that record provides newer evidence. The integration cluster uses port 55459; the existing `server/.env` selects a different database and must not be assumed to target it.
 
 - [Architecture](docs/ARCHITECTURE.md) — frontend/API/database flow, authentication, and lifecycle overview.
 - [Database and migrations](docs/DATABASE.md) — schema relationships, migration order, and database safety notes.

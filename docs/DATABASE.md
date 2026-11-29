@@ -2,6 +2,8 @@
 
 This document summarizes schema definitions in `server/migrations/`; the migration files remain the authoritative schema source. No production database was inspected for this document.
 
+Current local cluster discovery, dedicated test-role verification, backup evidence and fresh/upgrade migration results are in [CENTRAL-INTEGRATION-VERIFICATION.md](CENTRAL-INTEGRATION-VERIFICATION.md). Its dated evidence supersedes historical statements below that no local backup or database had been inspected. No production backup/restore procedure has been verified.
+
 ## Main entities and relationships
 
 - `users` stores identity, password hash, role, and enabled state. The application creates `patient_profiles` for Patients and `doctor_profiles` for Doctors; each profile points to its user. The schema allows `patient`, `doctor`, and `admin` roles.

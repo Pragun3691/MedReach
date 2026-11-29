@@ -35,6 +35,8 @@ export async function runMigrationCommand({
       migrationsTable: 'pgmigrations',
       direction,
       checkOrder: true,
+      // Only inspect the fixed repository directory; never evaluate glob input.
+      useGlob: false,
       singleTransaction: true,
       noLock: false,
       fake: false,

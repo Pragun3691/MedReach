@@ -7,19 +7,19 @@ export function createAppointmentRouter(service, authenticate) {
   const router = Router()
   const controller = createAppointmentController(service)
 
-  router.post('/', authenticate, authorizeRoles('patient'), controller.book)
+  router.post('/', authenticate, authorizeRoles('patient'), requireCsrf, controller.book)
   router.get('/me', authenticate, authorizeRoles('patient'), controller.listMine)
   router.get('/:appointmentId', authenticate, authorizeRoles('patient', 'doctor'), controller.getById)
-  router.post('/:appointmentId/cancel', authenticate, authorizeRoles('patient', 'doctor'), controller.cancel)
-  router.post('/:appointmentId/reschedule', authenticate, authorizeRoles('patient'), controller.reschedule)
-  router.post('/:appointmentId/ready', authenticate, authorizeRoles('patient'), controller.markReady)
-  router.post('/:appointmentId/open-room', authenticate, authorizeRoles('doctor'), controller.openRoom)
-  router.post('/:appointmentId/begin-consultation', authenticate, authorizeRoles('doctor'), controller.beginConsultation)
-  router.post('/:appointmentId/no-show', authenticate, authorizeRoles('doctor'), controller.markNoShow)
+  router.post('/:appointmentId/cancel', authenticate, authorizeRoles('patient', 'doctor'), requireCsrf, controller.cancel)
+  router.post('/:appointmentId/reschedule', authenticate, authorizeRoles('patient'), requireCsrf, controller.reschedule)
+  router.post('/:appointmentId/ready', authenticate, authorizeRoles('patient'), requireCsrf, controller.markReady)
+  router.post('/:appointmentId/open-room', authenticate, authorizeRoles('doctor'), requireCsrf, controller.openRoom)
+  router.post('/:appointmentId/begin-consultation', authenticate, authorizeRoles('doctor'), requireCsrf, controller.beginConsultation)
+  router.post('/:appointmentId/no-show', authenticate, authorizeRoles('doctor'), requireCsrf, controller.markNoShow)
   router.get('/:appointmentId/consultation', authenticate, authorizeRoles('patient', 'doctor'), controller.getClinicalWorkspace)
   router.patch('/:appointmentId/consultation', authenticate, authorizeRoles('doctor'), requireCsrf, controller.saveClinicalDraft)
   router.post('/:appointmentId/consultation/finish', authenticate, authorizeRoles('doctor'), requireCsrf, controller.finishConsultation)
-  router.post('/:appointmentId/video-token', authenticate, authorizeRoles('patient', 'doctor'), controller.createVideoSession)
+  router.post('/:appointmentId/video-token', authenticate, authorizeRoles('patient', 'doctor'), requireCsrf, controller.createVideoSession)
 
   return router
 }

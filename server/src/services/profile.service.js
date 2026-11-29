@@ -1,9 +1,10 @@
+import { serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { profileRepository } from '../data-access/profile.repository.js'
 import { AppError } from '../errors/app-error.js'
 
 function mapPatientProfile(row) {
   return {
-    id: Number(row.id),
+    id: serializeLegacyBigintId(row.id),
     fullName: row.full_name,
     email: row.email,
     role: row.role,
@@ -23,7 +24,7 @@ function mapPatientProfile(row) {
 
 function mapDoctorProfile(row) {
   return {
-    id: Number(row.id),
+    id: serializeLegacyBigintId(row.id),
     fullName: row.full_name,
     email: row.email,
     role: row.role,

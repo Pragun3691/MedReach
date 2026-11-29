@@ -1,3 +1,4 @@
+import { parseBigintId } from '../lib/marketplace-ids.js'
 import { getPool } from '../db/pool.js'
 import { digestsEqual, hashOtpSecret } from '../security/contact.js'
 
@@ -292,7 +293,7 @@ export function createAccountVerificationRepository(databaseProvider = getPool) 
 
         return {
           status: 'CREATED',
-          user: { id: Number(user.id), email: user.email, fullName: user.full_name },
+          user: { id: parseBigintId(user.id), email: user.email, fullName: user.full_name },
         }
       })
     },
@@ -336,7 +337,7 @@ export function createAccountVerificationRepository(databaseProvider = getPool) 
           [user.id],
         )
 
-        return { status: 'RESET_COMPLETE', userId: Number(user.id) }
+        return { status: 'RESET_COMPLETE', userId: parseBigintId(user.id) }
       })
     },
   }

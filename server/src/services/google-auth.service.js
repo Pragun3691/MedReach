@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createGoogleAuthRepository, googleAuthRepository } from '../data-access/google-auth.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { parseBigintId } from '../lib/marketplace-ids.js'
 import { createGoogleIdTokenVerifier } from '../security/google-oidc.js'
 import { verifyPassword } from '../security/password.js'
 
@@ -21,7 +22,7 @@ function extractJwtNonce(credential) {
 
 function mapGoogleUser(row) {
   return {
-    id: Number(row.id),
+    id: parseBigintId(row.id),
     fullName: row.full_name,
     email: row.email,
     role: row.role,

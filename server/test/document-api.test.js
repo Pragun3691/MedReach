@@ -21,7 +21,7 @@ function createAuthedTestApp({
       return activeUser
     },
     async getSessionUser(id) {
-      return activeUser && activeUser.id === id ? activeUser : null
+      return activeUser && String(activeUser.id) === id ? activeUser : null
     },
   }
   const documents = createDocumentService(repository)

@@ -40,6 +40,27 @@ export function parseBigintId(value) {
   return parsed.toString()
 }
 
+export function tryParseBigintId(value) {
+  try {
+    return parseBigintId(value)
+  } catch {
+    return null
+  }
+}
+
+export function sameBigintId(left, right) {
+  const leftId = tryParseBigintId(left)
+  const rightId = tryParseBigintId(right)
+  return leftId !== null && leftId === rightId
+}
+
+// Preserve the legacy numeric response contract only where it is lossless.
+// Authentication/session identifiers always use parseBigintId instead.
+export function serializeLegacyBigintId(value) {
+  const id = parseBigintId(value)
+  return BigInt(id) <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(id) : id
+}
+
 /**
  * Compares two positive PostgreSQL bigint identifiers using exact BigInt ordering.
  */

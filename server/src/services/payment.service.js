@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { appointmentRepository } from '../data-access/appointment.repository.js'
 import { PaymentDataError, paymentRepository } from '../data-access/payment.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { sameBigintId, serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { defaultDeliveryProviders, sendBookingConfirmationEmailSafely } from './delivery-provider.js'
 import { defaultPaymentProvider } from './razorpay.service.js'
 
@@ -12,7 +13,7 @@ function mapPayment(row) {
     id: Number(row.id),
     appointmentId: row.appointment_id == null ? null : Number(row.appointment_id),
     slotId: Number(row.slot_id),
-    doctorId: Number(row.doctor_id),
+    doctorId: serializeLegacyBigintId(row.doctor_id),
     ...(row.patient_name ? { patientName: row.patient_name } : {}),
     ...(row.doctor_name ? { doctorName: row.doctor_name } : {}),
     ...(row.start_at ? { slotStartAt: row.start_at, slotEndAt: row.end_at } : {}),
@@ -249,7 +250,7 @@ export function createPaymentService({
 
     async verifyAndConfirm({ patientId, patientName, razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
       const paymentRow = await repository.findByOrderId(razorpayOrderId)
-      if (!paymentRow || Number(paymentRow.patient_id) !== patientId) {
+      if (!paymentRow || !sameBigintId(paymentRow.patient_id, patientId)) {
         throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment order not found.')
       }
 

@@ -58,7 +58,7 @@ export function createAuthRouter(
   router.post('/register/patient', registerLimiter, controller.registerPatient)
   router.post('/register/doctor', registerLimiter, controller.registerDoctor)
   router.post('/login', loginLimiter, controller.login)
-  router.post('/logout', authenticate, controller.logout)
+  router.post('/logout', authenticate, requireCsrf, controller.logout)
   router.get('/me', authenticate, controller.me)
   router.get('/csrf', authenticate, issueCsrfToken)
 

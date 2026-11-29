@@ -8,7 +8,9 @@ This route inventory is derived from `server/src/app.js`, `server/src/routes/`, 
 - **Authenticated:** a valid session for an enabled user is required; any role unless stated otherwise.
 - **Patient / Doctor / Admin:** authenticated user with the named role.
 - Role middleware is not the only access check: appointment services also require the authenticated Patient to own the appointment or the Doctor to be assigned to it. Availability and verification derive the Doctor ID from the session.
-- Doctor verification submission, Admin approve/reject, account profile updates, patient document upload/delete, and appointment document share/revoke require `X-CSRF-Token`, obtained from authenticated `GET /api/auth/csrf`. Other older mutation routes do not all use this explicit CSRF middleware.
+- Authenticated mutations require `X-CSRF-Token`, obtained from authenticated `GET /api/auth/csrf`. This includes logout, booking/cancel/reschedule/check-in/consultation/video-token operations, availability/rules/exceptions, mark-notification-read, profile/document/verification/payment and Marketplace mutations. Login/registration and signed provider webhook routes have their separate authentication contracts.
+- Authentication responses serialize user IDs as canonical decimal strings, including small IDs. Safe numeric legacy session IDs are accepted; unsafe numeric session IDs are rejected and the session destroyed. Legacy non-auth user-ID response fields retain safe numbers and use strings above JavaScript's safe-integer limit. Compare identities without numeric rounding.
+- Invalid, oversized and unsupported parsed JSON bodies return bounded `INVALID_REQUEST_BODY` errors (400/413/415), without echoing submitted content. JSON inflation remains supported.
 - Zod validation failures return HTTP 400. Unknown API routes return HTTP 404 JSON. Exact response fields are only described where directly evident from controllers; consult code for complete payloads.
 
 ## Health and discovery

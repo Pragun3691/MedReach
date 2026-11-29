@@ -7,13 +7,17 @@ import { medicineFixtures } from '../src/seed/marketplace-data.js'
 import { createMedicineSchema } from '../src/validation/marketplace.schemas.js'
 
 export function assertDemoDatabase(environment) {
+  const development = environment.MARKETPLACE_DEMO_TARGET === 'local-development'
   let target
   try { target = new URL(environment.DATABASE_URL) } catch { throw new Error('Configure the approved disposable local database first.') }
   if (environment.NODE_ENV === 'production' || !['postgres:', 'postgresql:'].includes(target.protocol)
-    || target.hostname !== '127.0.0.1' || target.port !== '5432' || target.pathname !== '/medreach_test'
+    || target.hostname !== '127.0.0.1'
+    || target.port !== (development ? '55459' : '5432')
+    || target.pathname !== (development ? '/postgres' : '/medreach_test')
+    || (development && target.username !== 'medreach_dev')
     || target.search || target.hash || environment.PGOPTIONS || environment.PGSERVICE || environment.PGSERVICEFILE
     || (environment.DATABASE_SSL && environment.DATABASE_SSL !== 'false') || environment.DATABASE_SSL_CA) {
-    throw new Error('Refusing any target other than disposable 127.0.0.1:5432/medreach_test without overrides.')
+    throw new Error('Refusing unapproved demo target; local development requires explicit MARKETPLACE_DEMO_TARGET=local-development and the fixed local development endpoint/role.')
   }
   return createDatabaseConfig(environment)
 }
@@ -27,7 +31,9 @@ export async function seedMarketplaceDemo(environment = process.env, databasePro
   const result = { inserted: 0, skipped: 0, fixtures: products.length, records: [] }
   try {
     client = await pool.connect()
-    const identity = (await client.query("SELECT current_database()='medreach_test' AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=5432 AS approved")).rows[0]
+    const development = environment.MARKETPLACE_DEMO_TARGET === 'local-development'
+    const identity = (await client.query("SELECT current_database()=$1 AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=$2 AND (NOT $3 OR current_user='medreach_dev') AS approved",
+      [development ? 'postgres' : 'medreach_test', development ? 55459 : 5432, development])).rows[0]
     if (!identity?.approved) throw new Error('Connected target is not approved.')
     await client.query('BEGIN'); begun = true
     await client.query('SET LOCAL search_path TO public')
@@ -61,7 +67,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await seedMarketplaceDemo()
     console.log(`Fictional demo seed: ${result.inserted} inserted, ${result.skipped} preserved. No existing records changed.`)
-    const status = { completedAt: new Date().toISOString(), target: '127.0.0.1:5432/medreach_test', ...result }
+    const status = { completedAt: new Date().toISOString(), target: process.env.MARKETPLACE_DEMO_TARGET === 'local-development' ? '127.0.0.1:55459/postgres' : '127.0.0.1:5432/medreach_test', ...result }
     await writeFile(fileURLToPath(new URL('../m72-demo-seed-status.json', import.meta.url)), JSON.stringify(status, null, 2))
   } catch {
     console.error('Local demo seed failed or was refused. Connection details withheld. No reset or migration attempted; an active transaction is rolled back.')

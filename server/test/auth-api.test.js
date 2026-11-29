@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { createAuthService } from '../src/services/auth.service.js'
 
@@ -89,7 +89,7 @@ function createRepository() {
     },
 
     async findSafeUserById(userId) {
-      return users.find(user => user.id === userId) ?? null
+      return users.find(user => String(user.id) === userId) ?? null
     },
 
     disable(email) {
@@ -133,7 +133,7 @@ describe('authentication API', () => {
 
     expect(response.status).toBe(201)
     expect(response.body.user).toEqual({
-      id: 1,
+      id: '1',
       fullName: 'Ananya Rao',
       email: 'ananya.rao@example.com',
       role: 'patient',
@@ -280,7 +280,8 @@ describe('authentication API', () => {
       password: patientPayload.password,
     })
 
-    const logout = await agent.post('/api/auth/logout')
+    const csrf = await agent.get('/api/auth/csrf')
+    const logout = await agent.post('/api/auth/logout').set('X-CSRF-Token', csrf.body.csrfToken)
     const afterLogout = await agent.get('/api/auth/me')
 
     expect(logout.status).toBe(200)
@@ -328,5 +329,62 @@ describe('authentication API', () => {
 
     expect(response.status).toBe(401)
     expect(response.body.error.code).toBe('INVALID_CREDENTIALS')
+  })
+
+  it('preserves adjacent bigint user IDs above Number.MAX_SAFE_INTEGER and rejects unsafe numeric sessions (SEC-01)', async () => {
+    const { hashPassword } = await import('../src/security/password.js')
+    const { createAuthenticationMiddleware } = await import('../src/middleware/authenticate.js')
+    const { sameBigintId } = await import('../src/lib/marketplace-ids.js')
+    const pwHash = await hashPassword(patientPayload.password)
+
+    repository.users.push(
+      {
+        id: '9007199254740992',
+        full_name: 'BigInt User A',
+        email: 'bigint.a@example.test',
+        password_hash: pwHash,
+        role: 'patient',
+        is_enabled: true,
+      },
+      {
+        id: '9007199254740993',
+        full_name: 'BigInt User B',
+        email: 'bigint.b@example.test',
+        password_hash: pwHash,
+        role: 'patient',
+        is_enabled: true,
+      },
+    )
+
+    const agentA = request.agent(app)
+    const loginA = await agentA.post('/api/auth/login').send({
+      email: 'bigint.a@example.test',
+      password: patientPayload.password,
+    })
+    expect(loginA.status).toBe(200)
+    expect(loginA.body.user.id).toBe('9007199254740992')
+
+    const agentB = request.agent(app)
+    const loginB = await agentB.post('/api/auth/login').send({
+      email: 'bigint.b@example.test',
+      password: patientPayload.password,
+    })
+    expect(loginB.status).toBe(200)
+    expect(loginB.body.user.id).toBe('9007199254740993')
+
+    const meA = await agentA.get('/api/auth/me')
+    const meB = await agentB.get('/api/auth/me')
+    expect(meA.body.user.id).toBe('9007199254740992')
+    expect(meB.body.user.id).toBe('9007199254740993')
+    expect(sameBigintId(meA.body.user.id, meB.body.user.id)).toBe(false)
+
+    // Unsafe numeric legacy session (> Number.MAX_SAFE_INTEGER) must be rejected and destroyed
+    const authenticate = createAuthenticationMiddleware(createAuthService(repository))
+    const destroyMock = vi.fn(cb => cb?.())
+    const req = { session: { userId: 9007199254740992, destroy: destroyMock } }
+    let nextErr = null
+    await authenticate(req, {}, err => { nextErr = err })
+    expect(destroyMock).toHaveBeenCalledTimes(1)
+    expect(nextErr).toMatchObject({ status: 401, code: 'AUTHENTICATION_REQUIRED' })
   })
 })

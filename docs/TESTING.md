@@ -1,5 +1,7 @@
 # Testing and verification
 
+Current integrated-branch execution evidence and environment safety details are in [CENTRAL-INTEGRATION-VERIFICATION.md](CENTRAL-INTEGRATION-VERIFICATION.md). The older feature-branch counts and pre-safeguard two-pass instructions below are historical. Current server setup requires explicit `TEST_DATABASE_URL` for database tests, strips provider credentials, overrides any inherited development URL, and runs one worker. Final host verification uses the restricted local test role and `npm --prefix server test -- --testTimeout=15000`; no `.env` is loaded by this command.
+
 This guide describes available package scripts and test organization. Dated verification records below distinguish executed checks from pending manual acceptance. A command being available is not evidence that it passed or that production is ready.
 
 ## Current final-verification instructions — 29 November 2026

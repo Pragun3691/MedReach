@@ -154,7 +154,7 @@ export function login(credentials) {
 }
 
 export function logout() {
-  return requestJson('/api/auth/logout', { method: 'POST' })
+  return csrfMutation('/api/auth/logout', {})
 }
 
 export function registerPatientAccount(account) {
@@ -314,10 +314,7 @@ export function reviewDoctorVerification(id, decision, input) {
 }
 
 export function bookAppointment(slotId) {
-  return requestJson('/api/appointments', {
-    method: 'POST',
-    body: JSON.stringify({ slotId }),
-  })
+  return csrfMutation('/api/appointments', { slotId })
 }
 
 export function getPaymentConfig(signal) {
@@ -365,14 +362,11 @@ export function listDoctorAvailability(signal) {
 }
 
 export function createDoctorAvailability(availability) {
-  return requestJson('/api/doctors/me/availability', {
-    method: 'POST',
-    body: JSON.stringify(availability),
-  })
+  return csrfMutation('/api/doctors/me/availability', availability)
 }
 
 export function deleteDoctorAvailability(blockId) {
-  return requestJson(`/api/doctors/me/availability/${blockId}`, { method: 'DELETE' })
+  return csrfMutation(`/api/doctors/me/availability/${blockId}`, undefined, 'DELETE')
 }
 
 export function getAvailabilityExceptions(signal) {
@@ -380,18 +374,15 @@ export function getAvailabilityExceptions(signal) {
 }
 
 export function createAvailabilityException(exception) {
-  return requestJson('/api/doctors/me/availability/exceptions', {
-    method: 'POST',
-    body: JSON.stringify(exception),
-  })
+  return csrfMutation('/api/doctors/me/availability/exceptions', exception)
 }
 
 export function deleteAvailabilityException(exceptionId) {
-  return requestJson(`/api/doctors/me/availability/exceptions/${exceptionId}`, { method: 'DELETE' })
+  return csrfMutation(`/api/doctors/me/availability/exceptions/${exceptionId}`, undefined, 'DELETE')
 }
 
 export function deleteAvailabilityExceptionRange(rangeId) {
-  return requestJson(`/api/doctors/me/availability/exceptions/ranges/${rangeId}`, { method: 'DELETE' })
+  return csrfMutation(`/api/doctors/me/availability/exceptions/ranges/${rangeId}`, undefined, 'DELETE')
 }
 
 export function listDoctorRecurringAvailability(signal) {
@@ -399,14 +390,11 @@ export function listDoctorRecurringAvailability(signal) {
 }
 
 export function createDoctorRecurringAvailability(rule) {
-  return requestJson('/api/doctors/me/availability/rules', {
-    method: 'POST',
-    body: JSON.stringify(rule),
-  })
+  return csrfMutation('/api/doctors/me/availability/rules', rule)
 }
 
 export function stopDoctorRecurringAvailability(ruleId) {
-  return requestJson(`/api/doctors/me/availability/rules/${ruleId}`, { method: 'DELETE' })
+  return csrfMutation(`/api/doctors/me/availability/rules/${ruleId}`, undefined, 'DELETE')
 }
 
 export function getAppointment(appointmentId, signal) {
@@ -414,29 +402,23 @@ export function getAppointment(appointmentId, signal) {
 }
 
 export function cancelAppointment(appointmentId, reason) {
-  return requestJson(`/api/appointments/${appointmentId}/cancel`, {
-    method: 'POST',
-    body: JSON.stringify(reason ? { reason } : {}),
-  })
+  return csrfMutation(`/api/appointments/${appointmentId}/cancel`, reason ? { reason } : {})
 }
 
 export function rescheduleAppointment(appointmentId, slotId) {
-  return requestJson(`/api/appointments/${appointmentId}/reschedule`, {
-    method: 'POST',
-    body: JSON.stringify({ slotId }),
-  })
+  return csrfMutation(`/api/appointments/${appointmentId}/reschedule`, { slotId })
 }
 
 export function markAppointmentReady(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/ready`, { method: 'POST' })
+  return csrfMutation(`/api/appointments/${appointmentId}/ready`, {})
 }
 
 export function openAppointmentRoom(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/open-room`, { method: 'POST' })
+  return csrfMutation(`/api/appointments/${appointmentId}/open-room`, {})
 }
 
 export function beginAppointmentConsultation(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/begin-consultation`, { method: 'POST' })
+  return csrfMutation(`/api/appointments/${appointmentId}/begin-consultation`, {})
 }
 
 export function getAppointmentConsultation(appointmentId, signal) {
@@ -460,14 +442,11 @@ async function clinicalMutation(path, method, body, signal, headers={}) {
 }
 
 export function markAppointmentNoShow(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/no-show`, { method: 'POST' })
+  return csrfMutation(`/api/appointments/${appointmentId}/no-show`, {})
 }
 
 export function getAppointmentVideoSession(appointmentId, signal) {
-  return requestJson(`/api/appointments/${appointmentId}/video-token`, {
-    method: 'POST',
-    signal,
-  })
+  return clinicalMutation(`/api/appointments/${appointmentId}/video-token`, 'POST', undefined, signal)
 }
 
 export function listNotifications({ limit = 20, offset = 0, signal } = {}) {
@@ -476,7 +455,7 @@ export function listNotifications({ limit = 20, offset = 0, signal } = {}) {
 }
 
 export function markNotificationRead(notificationId) {
-  return requestJson(`/api/notifications/${notificationId}/read`, { method: 'PATCH' })
+  return csrfMutation(`/api/notifications/${notificationId}/read`, {}, 'PATCH')
 }
 
 export function getHomeDiscovery(signal) {

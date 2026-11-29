@@ -1,0 +1,78 @@
+# Central integration verification — 29 November 2026
+
+This record supersedes historical Marketplace security status for the current `integrate/medreach-final` working tree. Starting checkpoint: `bb55084`. All seventeen interrupted Antigravity paths were preserved and reviewed; additional changes finish identity, parser and test compatibility. No package manifest, migration definition, production configuration or `.env` was changed. No push, deployment, Neon connection, Health Hub merge or real provider operation is authorized by this record.
+
+## Environment recovery and safety
+
+The repository is the host Windows checkout at `C:\dev\MedReach`, not a separate cloud checkout. Sandbox process/service/network visibility initially hid the existing cluster. Read-only checks outside the sandbox confirmed PostgreSQL **17.11**, PID **20148**, listening on **127.0.0.1:55459**. Data directory: `C:\Users\pragu\AppData\Local\Temp\medreach_browser_pg`; executable: `C:\Program Files\PostgreSQL\17\bin\postgres.exe`. The cluster was already running; nothing was initialized, restored or restarted. A separate Windows PostgreSQL service listens on 5432.
+
+`server/.env` points at `localhost:5432/medreach`, not this integration cluster. It was inspected programmatically for variable names and non-secret target metadata only, and remains untouched. Integration operations inject the verified target into the child process. Never run the generic dotenv-based development command assuming it selects port 55459.
+
+Actual connected development identity: database `postgres`, role `medreach_dev`, address `127.0.0.1`, port `55459`. Baseline: **28 users, 21 Doctor profiles, 14 approved Doctors, 610 slots, 2 appointments, 18 migrations**. Before testing, all 29 public tables received sorted-row hashes and counts. After the first complete verification runs, **all 29 matched**, including sessions and migration history. Reports contain hashes/counts, not row contents.
+
+Actual connected test identity: `medreach_test`, `medreach_tester`, same loopback server/port. The role has no superuser, create-database or create-role privileges. Tests retain the explicit `TEST_DATABASE_URL`, connected-target assertions, one worker and provider-credential stripping. No test used the development database. Sandbox-blocked HTTP tests were rerun outside the sandbox; the failed restricted run is not counted as a verification pass.
+
+Existing backup `C:\Users\pragu\medreach_backups\postgres_dev_20261129_pre_marketplace.sql`: **205369 bytes**, dump header and completion marker present, SHA-256 `654a4ff66160ccd106d7780b2bd3029ba0311598b99ea87a1f64f707654987c0`. This validates file presence/completeness markers, not restoreability. No backup was restored over development.
+
+## Security remediation
+
+| Item | Reviewed result |
+| --- | --- |
+| SEC-01 | Authentication and Google public-user IDs are canonical positive decimal strings. Middleware rejects/destroys unsafe numeric or invalid legacy sessions and normalizes safe legacy values before lookup. Exact ownership comparisons cover appointments, clinical workspaces, documents and payment verification. Two additional cross-Doctor rescheduling comparisons were repaired. Account-recovery IDs and recurring-extension Doctor IDs preserve precision. Existing non-auth response contracts retain safe numeric IDs, returning strings for larger user IDs through `serializeLegacyBigintId`. |
+| SEC-02 | Lockfile resolves body-parser **2.4.0** under unchanged Express **5.2.1**. Invalid JSON, compressed JSON and oversized bodies have process-survival regressions. Recognized parser failures return bounded 400/413/415 errors without echoing/logging submitted bodies. |
+| SEC-03 | Lockfile resolves Zod **4.6.7**. Recurring weekdays are bounded at seven; strict/refined input validation remains enabled. Oversized weekdays and unknown properties are rejected. |
+| SEC-04 | All seventeen inventoried authenticated mutations require the existing session CSRF middleware. Frontend helpers fetch tokens before mutations; video-token abort propagation remains intact. The route matrix rejects missing, malformed, forged and other/stale-session values without invoking service mutations. Existing valid workflow tests now send CSRF tokens rather than bypassing the middleware. |
+| SEC-05 | Compatible tooling lockfile updates preserved. **Residual advisories remain**: glob **13.0.7**, minimatch **10.2.6**, and their parent node-pg-migrate **9.0.0**, all moderate per npm. No forced override/downgrade was applied. See the exposure decision below; this is not an advisory-free production release. |
+
+Authentication IDs are intentionally strings even for small IDs. Callers must compare canonical IDs and must not round them through `Number`. Legacy resource IDs outside user identity remain numeric where historically defined; this work does not migrate every entity identifier contract.
+
+### SEC-05 exposure decision
+
+The server audit reports [glob cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) and [minimatch amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249). npm's proposed fix downgrades node-pg-migrate to 7.6.1, a major compatibility change. The existing 9.0.0 dependency declares glob ~13; forcing glob/minimatch majors underneath it is not a reviewed compatible fix.
+
+Source inspection of installed node-pg-migrate shows `getMigrationFilePaths` uses `readdir` unless `useGlob` is enabled. The application runner now explicitly passes `useGlob: false`, with a fixed repository migration directory and no HTTP-supplied filename/pattern. The migration-command regression asserts this setting. Therefore the vulnerable glob traversal/pattern processing is not exercised by this application's runner. This is a bounded local containment decision, not removal of the vulnerable packages. Keep the migration dependency advisories tracked for an upstream compatible release and separate production review. Do not invoke the upstream CLI with untrusted glob patterns.
+
+Client audit: **0 advisories**. Server audit: **3 moderate, 0 high, 0 critical**. Audit registry queries were actually performed outside the sandbox after sandbox DNS failed. No `npm audit fix --force`, new dependency or manifest override was used.
+
+## Verification record
+
+- Both linters and production build passed. Build retains the existing ~886 kB JavaScript chunk warning.
+- Complete frontend suite: **677 passed, 0 failed, 0 skipped**.
+- Final complete backend result: **1080 passed, 0 failed, 0 skipped, 64 files**. The preceding full run had **1077 passed, 1 failed, 0 skipped**; the failure hit the five-second limit in the multi-login doctor-verification scenario. Its isolated rerun passed **19/19**. The final suite used `--testTimeout=15000` for sufficient time on this Windows host, without removing assertions or authentication work. This final total includes the new migration/seed/security tests; focused counts below overlap it.
+- Focused security/API pass before final additions: **167 passed**, no failures/skips. These overlap the full suite and are not added to its unique total.
+- Real runner fresh/upgrade plus command/seed focused pass: **31 passed**, no failures/skips, including two new disposable-schema runner tests. Fresh creates all 19 ordered migrations; upgrade applies 18, inserts a synthetic sentinel, applies only migration 19, preserves the first 18 history rows and sentinel, then verifies an idempotent no-op. Only the random test-created schemas are dropped.
+- Both dependency trees pass `npm ls --depth=0`. `git diff --check` passed during review and before checkpoint preparation.
+
+## Local activation plan and results
+
+Development activation proceeded after final test verification, the reviewed SEC-05 local containment decision and a fresh verified backup. Migration `1792200000000_create-medicine-marketplace-schema.js` follows all eighteen existing migrations. It creates `medicines`, `medicine_orders`, `medicine_order_items`, and `medicine_prescription_allocations`, their indexes/checks/FKs, and nullable catalog authorization columns on `consultation_prescription_items`. Existing manual prescriptions and legacy rows are preserved. The existing runner uses ordering checks, an advisory lock and a single transaction. Dependencies are the existing users, Patient profiles and clinical tables from prior migrations. Its down operation deletes Marketplace data and is not the recovery procedure. On migration failure, the transaction rolls back; after commit, recovery requires an operator-reviewed backup/restore plan. No restore is automatic.
+
+The synthetic medicine seed remains insert-only, locked and idempotent. The original disposable `127.0.0.1:5432/medreach_test` guard remains available. The explicitly requested development destination additionally requires `MARKETPLACE_DEMO_TARGET=local-development`, exact `127.0.0.1:55459/postgres` and `medreach_dev`, then verifies actual connected database/address/port/role before beginning a transaction. Existing names/images, stock, activation and renamed demo rows are preserved. Unknown remote/production targets and connection overrides are refused.
+
+New backup: `C:\Users\pragu\medreach_backups\postgres_dev_codex_pre_marketplace_20261129.dump`, **132231 bytes**, SHA-256 `298dc5257cac70b4499e1cc7691aa7e87a08af9bc03caf74c27e37536adbc442`. `pg_restore --list` successfully read its 283-line table of contents. No restore rehearsal is claimed.
+
+The existing `npm --prefix server run migrate:up` runner applied **exactly one** migration after a final unchanged-data check. Database now has **19 applied migrations**. A subsequent comparison preserved all 29 legacy table contents and the first eighteen history rows; the two new nullable prescription columns were excluded from the legacy row projection. Initial comparison incorrectly assumed history IDs 1–18; actual old IDs have gaps (1–11, 34–40), so the corrected check compares the first eighteen rows in ID order. No migration history was changed to close those gaps.
+
+Seed first run: **13 inserted, 0 skipped**. Repeat: **0 inserted, 13 preserved**. Verified **12 active**, **618 units** before purchase, and **0 missing product image files**. No pre-existing records were updated by the seed.
+
+Browser acceptance was performed against `http://127.0.0.1:5173` with the real local API on port 3000 and the confirmed development database. Two new fictitious accounts were created using existing Patient registration and Admin bootstrap services; no existing account was promoted or replaced. The acceptance API binds to loopback, disables external-provider credentials and email delivery, disables payment enforcement, and does not start the recurring availability extender. The existing Vite development script serves the frontend. `server/.env` remains untouched. These are isolated process settings; a future ordinary `npm start` still needs the correct injected target and provider policy.
+
+Observed passes: Patient login; 12-active-product catalog and prescription/out-of-stock restrictions; MellowMint Demo add-to-cart; cart line/quantity/₹64 estimate; server checkout preview; explicit **simulated order #1**, one bottle for **₹64**, status **placed**; cleared cart; Patient logout; Admin login; Doctor Verification → Medicine inventory → Medicine orders navigation; inventory listing with 13 medicines and MellowMint stock **27**; Admin order list/detail showing the correct synthetic buyer/order; Admin logout. An order-detail screenshot was visually inspected at the browser's normal viewport. Captured browser error log was empty. No real purchase, payment, email, SMS or clinical action occurred.
+
+Final read-only counts: **30 users** (28 preserved plus two new synthetic accounts), **21 Doctors**, **14 approved**, **610 slots**, **2 appointments**, **19 migrations**, **13 medicines**. The intentional simulation consumed one bottle (total medicine stock **617**). No Admin edit, status transition, cancellation, real Rx completion, cross-tab race, full Hindi workflow or multi-width responsive acceptance was performed.
+
+After both synthetic logouts, the final comparison of all 29 legacy tables matched the baseline again, excluding only the added synthetic user/profile rows and migration additions. Original session rows also matched. Raw JSON test reports and fingerprints were retained under the host temporary directory, outside the Git checkpoint. Local API/frontend processes remain running on loopback for owner review; no real-provider credentials were loaded into the acceptance API.
+
+## DocSentry read-only findings
+
+`server/src/security/docsentry-scanner.js` is an isolated disabled-by-default client, and no upload route imports it. It uses `FormData`, a three-second timeout, optional `X-Scanner-Token`, and graceful disabled/unavailable/malformed-response results. Its two existing mocked tests exercise the client; they do not launch the Python service or validate model accuracy. No DocSentry code/configuration was modified or enabled.
+
+The historical [feasibility report](docsentry-feasibility.md) describes the separate FastAPI/XGBoost/static-feature service, local model artifacts and `/scan` contract. Its reported model metrics and memory limits are historical inspection evidence, not newly measured here. Before integration: obtain a runnable inference-only service and artifacts, authenticate the scan endpoint, restrict transport/access, benchmark memory/latency and false positives, define an advisory review workflow, and add upload/storage/status integration with retention/audit policy. Current client also needs stronger probability/timing response validation before operational use.
+
+No third-party paid scanning API is inherently required by that self-hosted design. A separate Python service adds compute, memory, operations and possibly hosting expense; no current vendor quote was obtained. Medical PDF bytes and filenames would cross to that service, so TLS/private transport, least privilege, non-content logging and a retention policy are required. The historical report notes small benign PDFs can be falsely flagged and recommends advisory review rather than blocking uploads. Recommendation: keep it disabled for final evaluation unless a separate scoped integration/validation effort is approved; an unmeasured ML service is not a prerequisite for demonstrating Marketplace.
+
+## Remaining acceptance and deployment limits
+
+Render/Neon deployment remains planned and unverified. Local simulation does not verify production migrations, mail/SMS, Google OAuth, JaaS or real payments. Shared cross-tab account refresh, lost-checkout-payload reconciliation and clinical-modal accessibility remain separate historical acceptance items. Browser coverage will be described precisely after execution; it does not imply all responsive, concurrency, Rx, cancellation or Admin state-transition scenarios passed.
+
+No outgoing local commits existed before this work relative to available remote-tracking refs. The changed-line scan found no credential patterns. Scanning all 46 staged files additionally identified two unchanged baseline Razorpay-shaped fixtures in `booking-payments.integration.test.js`: an intentionally rejected live-mode key and a mocked test-mode key. Both were reviewed in their test context and excluded as synthetic fixtures; no real credential was identified. Private-key, Google secret/key and GitHub-token patterns were also checked. This is pattern-based review, not a guarantee that every possible secret format is detectable. The final local commit hash is returned in the completion message; no push is performed.

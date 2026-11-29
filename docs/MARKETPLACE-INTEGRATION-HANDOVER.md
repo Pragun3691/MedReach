@@ -1,5 +1,7 @@
 # Marketplace integration handover — M7.3B/C
 
+The later `integrate/medreach-final` takeover, security remediation, host database recovery and verification results are recorded in [CENTRAL-INTEGRATION-VERIFICATION.md](CENTRAL-INTEGRATION-VERIFICATION.md). This handover remains historical feature-branch evidence, including earlier security findings and file inventories.
+
 ## M7.4 approved local source checkpoint — 29 November 2026
 
 This section supersedes earlier instructions prohibiting local staging/commits and earlier outstanding-file counts as current status. Those sections remain historical review evidence. The developer explicitly authorized local commits for all 74 reviewed candidates, excluding the two runtime status files. No push, merge, rebase, deployment, dependency change or database operation is authorized or performed in M7.4.

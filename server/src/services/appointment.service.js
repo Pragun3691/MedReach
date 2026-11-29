@@ -3,6 +3,7 @@ import {
   appointmentRepository,
 } from '../data-access/appointment.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { sameBigintId, serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { consultationTimes, isConsultationEditable, isWithin } from './consultation-lifecycle.js'
 import { JaasConfigurationError, jaasTokenService } from './jaas-token.service.js'
 import { defaultDeliveryProviders, sendBookingConfirmationEmailSafely } from './delivery-provider.js'
@@ -45,8 +46,8 @@ function mapAppointment(row, user, now = new Date()) {
   } : null
   const times = consultationTimes(row.start_at, row.end_at)
   const instant = new Date(now).getTime()
-  const isOwner = user?.role === 'patient' && Number(row.patient_id) === user.id
-  const isAssignedDoctor = user?.role === 'doctor' && Number(row.doctor_id) === user.id
+  const isOwner = user?.role === 'patient' && sameBigintId(row.patient_id, user.id)
+  const isAssignedDoctor = user?.role === 'doctor' && sameBigintId(row.doctor_id, user.id)
   const isBooked = row.status === 'booked'
   const hasConsultation = Boolean(consultation)
   const beforeNoShowCutoff = instant < times.noShowAvailableAt.getTime()
@@ -54,11 +55,11 @@ function mapAppointment(row, user, now = new Date()) {
     id: Number(row.id),
     status: row.status,
     patient: {
-      id: Number(row.patient_id),
+      id: serializeLegacyBigintId(row.patient_id),
       fullName: row.patient_name,
     },
     doctor: {
-      id: Number(row.doctor_id),
+      id: serializeLegacyBigintId(row.doctor_id),
       fullName: row.doctor_name,
       specializations: row.specializations.map(item => ({
         id: Number(item.id),
@@ -88,7 +89,7 @@ function mapAppointment(row, user, now = new Date()) {
     rescheduledFromAppointmentId: optionalNumber(row.rescheduled_from_appointment_id),
     replacementAppointmentId: optionalNumber(row.replacement_appointment_id),
     cancellation: row.cancelled_at ? {
-      cancelledByUserId: Number(row.cancelled_by_user_id),
+      cancelledByUserId: serializeLegacyBigintId(row.cancelled_by_user_id),
       reason: row.cancellation_reason,
       cancelledAt: row.cancelled_at,
     } : null,
@@ -196,8 +197,8 @@ export function createAppointmentService(
       const row = await repository.findById(appointmentId)
       if (!row) throw new AppError(404, 'APPOINTMENT_NOT_FOUND', 'Appointment not found')
 
-      const isOwner = user.role === 'patient' && Number(row.patient_id) === user.id
-      const isAssignedDoctor = user.role === 'doctor' && Number(row.doctor_id) === user.id
+      const isOwner = user.role === 'patient' && sameBigintId(row.patient_id, user.id)
+      const isAssignedDoctor = user.role === 'doctor' && sameBigintId(row.doctor_id, user.id)
       if (!isOwner && !isAssignedDoctor) {
         throw new AppError(403, 'APPOINTMENT_ACCESS_DENIED', 'You cannot access this appointment')
       }

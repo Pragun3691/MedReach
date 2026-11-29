@@ -1,4 +1,5 @@
 import { getPool } from '../db/pool.js'
+import { sameBigintId } from '../lib/marketplace-ids.js'
 
 export class DocumentDataError extends Error {
   constructor(code) {
@@ -238,7 +239,7 @@ export function createDocumentRepository(databaseProvider = getPool) {
           [appointmentId],
         )
         const appointment = appointmentResult.rows[0]
-        if (!appointment || Number(appointment.patient_id) !== patientId) {
+        if (!appointment || !sameBigintId(appointment.patient_id, patientId)) {
           throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
         }
         if (appointment.status !== 'booked' || appointment.finished_at != null) {
@@ -253,7 +254,7 @@ export function createDocumentRepository(databaseProvider = getPool) {
           [documentId],
         )
         const document = documentResult.rows[0]
-        if (!document || Number(document.patient_id) !== patientId) {
+        if (!document || !sameBigintId(document.patient_id, patientId)) {
           throw new DocumentDataError('DOCUMENT_NOT_FOUND')
         }
 
@@ -316,7 +317,7 @@ export function createDocumentRepository(databaseProvider = getPool) {
           [appointmentId],
         )
         const appointment = appointmentResult.rows[0]
-        if (!appointment || Number(appointment.patient_id) !== patientId) {
+        if (!appointment || !sameBigintId(appointment.patient_id, patientId)) {
           throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
         }
 
@@ -325,7 +326,7 @@ export function createDocumentRepository(databaseProvider = getPool) {
           [documentId],
         )
         const document = documentResult.rows[0]
-        if (!document || Number(document.patient_id) !== patientId) {
+        if (!document || !sameBigintId(document.patient_id, patientId)) {
           throw new DocumentDataError('DOCUMENT_NOT_FOUND')
         }
 

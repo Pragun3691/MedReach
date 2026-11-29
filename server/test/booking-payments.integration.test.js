@@ -255,7 +255,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       razorpayPaymentId: 'pay_test_1',
     })
 
-    const cancelled = await patient.agent.post(`/api/appointments/${appointmentId}/cancel`)
+    const cancelled = await patient.agent.post(`/api/appointments/${appointmentId}/cancel`).set("X-CSRF-Token", patient.csrf)
       .send({ reason: 'Cannot attend' })
       .expect(200)
     expect(cancelled.body.appointment.status).toBe('cancelled')
@@ -341,7 +341,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .send({ slotId: freeSlotId })
       .expect(409)
     expect(freeOrder.body.error.code).toBe('FREE_SLOT_NO_PAYMENT')
-    await patA.agent.post('/api/appointments').send({ slotId: freeSlotId }).expect(201)
+    await patA.agent.post('/api/appointments').set("X-CSRF-Token", patA.csrf).send({ slotId: freeSlotId }).expect(201)
 
     // Checkout cancellation releases slot immediately
     const cancelledOrder = await patA.agent.post('/api/payments/orders')
@@ -469,9 +469,9 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     }
 
     // 1. Direct /api/appointments bypass blocked on paid slot when payment provider is enabled; free slot still allowed
-    const bypassAttempt = await p1.agent.post('/api/appointments').send({ slotId: paidSlotId }).expect(409)
+    const bypassAttempt = await p1.agent.post('/api/appointments').set("X-CSRF-Token", p1.csrf).send({ slotId: paidSlotId }).expect(409)
     expect(bypassAttempt.body.error.code).toBe('PAYMENT_REQUIRED')
-    await p1.agent.post('/api/appointments').send({ slotId: freeSlotId }).expect(201)
+    await p1.agent.post('/api/appointments').set("X-CSRF-Token", p1.csrf).send({ slotId: freeSlotId }).expect(201)
 
     // 2. Concurrent reservation race allows exactly one 201 and one 409
     const [race1, race2] = await Promise.all([
@@ -525,17 +525,17 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       [highFeeBlock.rows[0].id],
     )
 
-    const blockedReschedule = await winner.agent.post(`/api/appointments/${apptId}/reschedule`)
+    const blockedReschedule = await winner.agent.post(`/api/appointments/${apptId}/reschedule`).set("X-CSRF-Token", winner.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(409)
     expect(blockedReschedule.body.error.code).toBe('RESCHEDULE_PAYMENT_MISMATCH')
 
-    const rescheduled = await winner.agent.post(`/api/appointments/${apptId}/reschedule`)
+    const rescheduled = await winner.agent.post(`/api/appointments/${apptId}/reschedule`).set("X-CSRF-Token", winner.csrf)
       .send({ slotId: Number(sameFeeSlot.rows[0].id) })
       .expect(200)
     expect(rescheduled.body.appointment.payment.status).toBe('captured')
 
-    const cancelledRescheduled = await winner.agent.post(`/api/appointments/${rescheduled.body.appointment.id}/cancel`)
+    const cancelledRescheduled = await winner.agent.post(`/api/appointments/${rescheduled.body.appointment.id}/cancel`).set("X-CSRF-Token", winner.csrf)
       .send({ reason: 'Changed mind' })
       .expect(200)
     expect(cancelledRescheduled.body.appointment.payment.refundStatus).toBe('refund_required')
@@ -567,7 +567,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(503)
     expect(unavailRes.body.error.code).toBe('PAYMENT_PROVIDER_UNAVAILABLE')
-    const disabledBypass = await pDisabled.agent.post('/api/appointments')
+    const disabledBypass = await pDisabled.agent.post('/api/appointments').set("X-CSRF-Token", pDisabled.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(503)
     expect(disabledBypass.body.error.code).toBe('PAYMENT_PROVIDER_UNAVAILABLE')
@@ -583,7 +583,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .set('X-CSRF-Token', pLegacy.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(409)
-    await pLegacy.agent.post('/api/appointments')
+    await pLegacy.agent.post('/api/appointments').set("X-CSRF-Token", pLegacy.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(201)
 
@@ -679,7 +679,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       })
       .expect(200)
 
-    await pat.agent.post(`/api/appointments/${verified.body.appointmentId}/cancel`)
+    await pat.agent.post(`/api/appointments/${verified.body.appointmentId}/cancel`).set("X-CSRF-Token", pat.csrf)
       .send({ reason: 'Need refund' })
       .expect(200)
 
@@ -803,7 +803,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       })
       .expect(200)
 
-    await pat.agent.post(`/api/appointments/${verified.body.appointmentId}/cancel`)
+    await pat.agent.post(`/api/appointments/${verified.body.appointmentId}/cancel`).set("X-CSRF-Token", pat.csrf)
       .send({ reason: 'Refund test' })
       .expect(200)
 

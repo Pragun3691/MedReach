@@ -19,6 +19,15 @@ function database({ approved = true, failInsert = false } = {}) {
   return { rows, statements, client, provider: () => ({ connect: async () => client }) }
 }
 describe('explicit disposable-local marketplace demo seed', () => {
+  it('requires explicit opt-in for the fixed development endpoint and role', async () => {
+    const development = { DATABASE_URL: 'postgresql://medreach_dev@127.0.0.1:55459/postgres', MARKETPLACE_DEMO_TARGET: 'local-development' }
+    expect(() => assertDemoDatabase({ DATABASE_URL: development.DATABASE_URL })).toThrow()
+    expect(() => assertDemoDatabase({ ...development, DATABASE_URL: development.DATABASE_URL.replace('medreach_dev', 'medreach_tester') })).toThrow()
+    const db = database()
+    expect((await seedMarketplaceDemo(development, db.provider)).inserted).toBe(medicineFixtures.length)
+    const identity = db.client.query.mock.calls.find(([sql]) => sql.includes('current_database()'))
+    expect(identity[1]).toEqual(['postgres', 55459, true])
+  })
   it.each([
     {}, { DATABASE_URL: 'postgresql://remote.example/medreach_test' },
     { DATABASE_URL: 'postgresql://127.0.0.1:5432/other' },

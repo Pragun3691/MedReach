@@ -1,5 +1,5 @@
 import { getPool } from '../db/pool.js'
-import { sortUniqueBigintIds } from '../lib/marketplace-ids.js'
+import { sameBigintId, sortUniqueBigintIds } from '../lib/marketplace-ids.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
 
 const slotExceptionSql = activeAvailabilityExceptionExistsSql({
@@ -384,9 +384,9 @@ export function createAppointmentRepository(databaseProvider = getPool) {
   async getClinicalWorkspace({ appointmentId, userId, userRole }) {
     const workspace = await findClinicalWorkspace(databaseProvider(), appointmentId)
     if (!workspace) throw new AppointmentDataError('CLINICAL_WORKSPACE_UNAVAILABLE')
-    const isAssignedDoctor = userRole === 'doctor' && Number(workspace.doctor_id) === userId
+    const isAssignedDoctor = userRole === 'doctor' && sameBigintId(workspace.doctor_id, userId)
     const isFinishedOwner = userRole === 'patient'
-      && Number(workspace.patient_id) === userId
+      && sameBigintId(workspace.patient_id, userId)
       && workspace.appointment_status === 'completed'
       && Boolean(workspace.finished_at)
     if (!isAssignedDoctor && !isFinishedOwner) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
@@ -397,7 +397,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.doctor_id) !== doctorId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.doctor_id, doctorId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       if (appointment.status !== 'booked' || !consultation || consultation.finished_at) {
         throw new AppointmentDataError('CLINICAL_WORKSPACE_LOCKED')
@@ -444,8 +444,8 @@ export function createAppointmentRepository(databaseProvider = getPool) {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
 
-      const ownsAppointment = actorRole === 'patient' && Number(appointment.patient_id) === actorId
-      const isAssignedDoctor = actorRole === 'doctor' && Number(appointment.doctor_id) === actorId
+      const ownsAppointment = actorRole === 'patient' && sameBigintId(appointment.patient_id, actorId)
+      const isAssignedDoctor = actorRole === 'doctor' && sameBigintId(appointment.doctor_id, actorId)
       if (!ownsAppointment && !isAssignedDoctor) {
         throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       }
@@ -505,7 +505,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const originalOwner = await resolveAppointmentDoctor(client, appointmentId)
       if (!originalOwner) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(originalOwner.patient_id) !== patientId) {
+      if (!sameBigintId(originalOwner.patient_id, patientId)) {
         throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       }
       const targetDoctorId = await resolveSlotDoctorId(client, slotId)
@@ -513,7 +513,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
 
       const original = await lockAppointment(client, appointmentId)
       if (!original) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(original.patient_id) !== patientId) {
+      if (!sameBigintId(original.patient_id, patientId)) {
         throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       }
       const consultation = await lockConsultation(client, appointmentId)
@@ -537,7 +537,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
       const paidPayment = paidResult.rows[0] ?? null
       if (paidPayment) {
         const newFeePaise = feeSnapshot == null ? 0 : Math.round(Number(feeSnapshot) * 100)
-        if (Number(newSlot.doctor_id) !== Number(original.doctor_id) || newFeePaise > Number(paidPayment.amount_paise)) {
+        if (!sameBigintId(newSlot.doctor_id, original.doctor_id) || newFeePaise > Number(paidPayment.amount_paise)) {
           throw new AppointmentDataError('RESCHEDULE_PAYMENT_MISMATCH')
         }
       }
@@ -582,7 +582,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
         `${original.patient_name} rescheduled their appointment.`,
         appointmentId,
       )
-      if (Number(newSlot.doctor_id) !== Number(original.doctor_id)) {
+      if (!sameBigintId(newSlot.doctor_id, original.doctor_id)) {
         await createNotification(
           client,
           newSlot.doctor_id,
@@ -600,7 +600,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.patient_id) !== patientId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.patient_id, patientId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       const opensAt = new Date(new Date(appointment.start_at).getTime() - 15 * 60 * 1000)
       if (
@@ -624,7 +624,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.doctor_id) !== doctorId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.doctor_id, doctorId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       const opensAt = new Date(new Date(appointment.start_at).getTime() - 5 * 60 * 1000)
       if (
@@ -648,7 +648,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.doctor_id) !== doctorId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.doctor_id, doctorId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       if (appointment.status === 'booked' && consultation?.finished_at == null && consultation) {
         return findAppointment(client, appointmentId)
@@ -675,7 +675,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.doctor_id) !== doctorId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.doctor_id, doctorId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       const availableAt = new Date(new Date(appointment.start_at).getTime() + 15 * 60 * 1000)
       if (appointment.status !== 'booked' || consultation || !atOrAfter(now, availableAt)) {
@@ -697,7 +697,7 @@ export function createAppointmentRepository(databaseProvider = getPool) {
     return withTransaction(databaseProvider, async client => {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
-      if (Number(appointment.doctor_id) !== doctorId) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
+      if (!sameBigintId(appointment.doctor_id, doctorId)) throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       const consultation = await lockConsultation(client, appointmentId)
       if (appointment.status === 'completed' && consultation?.finished_at) {
         return findAppointment(client, appointmentId)
@@ -733,8 +733,8 @@ export function createAppointmentRepository(databaseProvider = getPool) {
       const appointment = await lockAppointment(client, appointmentId)
       if (!appointment) throw new AppointmentDataError('APPOINTMENT_NOT_FOUND')
 
-      const ownsAppointment = userRole === 'patient' && Number(appointment.patient_id) === userId
-      const isAssignedDoctor = userRole === 'doctor' && Number(appointment.doctor_id) === userId
+      const ownsAppointment = userRole === 'patient' && sameBigintId(appointment.patient_id, userId)
+      const isAssignedDoctor = userRole === 'doctor' && sameBigintId(appointment.doctor_id, userId)
       if (!ownsAppointment && !isAssignedDoctor) {
         throw new AppointmentDataError('APPOINTMENT_ACCESS_DENIED')
       }

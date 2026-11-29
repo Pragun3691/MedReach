@@ -112,7 +112,7 @@ describe('availability exception API helpers', () => {
 
   it('posts the partial exception JSON payload', async () => {
     const exception = { date: '2026-09-24', allDay: false, startTime: '13:00', endTime: '15:00' }
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 7, ...exception }), {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: "availability-token" }))).mockResolvedValueOnce(new Response(JSON.stringify({ id: 7, ...exception }), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },
     }))
@@ -128,7 +128,7 @@ describe('availability exception API helpers', () => {
 
   it('posts the all-day exception JSON payload without time fields', async () => {
     const exception = { date: '2026-10-03', allDay: true }
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 8, ...exception }), {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: "availability-token" }))).mockResolvedValueOnce(new Response(JSON.stringify({ id: 8, ...exception }), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },
     }))
@@ -142,7 +142,7 @@ describe('availability exception API helpers', () => {
 
   it('posts the all-day range payload without single-day or time fields', async () => {
     const range = { startDate: '2026-10-12', endDate: '2026-10-16', allDay: true }
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ range: { rangeId: 'range-id', ...range } }), {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'availability-token' }))).mockResolvedValueOnce(new Response(JSON.stringify({ range: { rangeId: 'range-id', ...range } }), {
       status: 201,
       headers: { 'Content-Type': 'application/json' },
     }))
@@ -155,7 +155,7 @@ describe('availability exception API helpers', () => {
   })
 
   it('deletes the owned exception by id', async () => {
-    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: "availability-token" }))).mockResolvedValueOnce(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetch)
 
     await expect(deleteAvailabilityException(17)).resolves.toBeNull()
@@ -163,7 +163,7 @@ describe('availability exception API helpers', () => {
   })
 
   it('deletes an owned exception range by range id', async () => {
-    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: "availability-token" }))).mockResolvedValueOnce(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetch)
 
     await expect(deleteAvailabilityExceptionRange('f5476d25-45d7-4f21-93bb-5cbad11f634f')).resolves.toBeNull()

@@ -310,7 +310,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
       expect((await request(app).get(`/api/doctors/${doctor.id}`)).status).toBe(404)
       expect((await request(app).get(`/api/doctors?name=${encodeURIComponent(doctor.input.fullName)}`)).body.items.some(item => item.id === doctor.id)).toBe(false)
       expect((await owner.agent.get('/api/doctors/me/availability')).status).toBe(403)
-      expect((await owner.agent.post('/api/doctors/me/availability').send(availability)).status).toBe(403)
+      expect((await owner.agent.post('/api/doctors/me/availability').set("X-CSRF-Token", owner.csrf).send(availability)).status).toBe(403)
     }
     await assertPrivate()
     await review(admin, doctor.verification, 'reject', { reason: 'Needs correction' })
@@ -320,7 +320,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     const pending = await repository.getMine(doctor.id)
     expect((await review(admin, pending, 'approve')).status).toBe(200)
     expect((await request(app).get(`/api/doctors/${doctor.id}`)).status).toBe(200)
-    expect((await owner.agent.post('/api/doctors/me/availability').send(availability)).status).toBe(201)
+    expect((await owner.agent.post('/api/doctors/me/availability').set("X-CSRF-Token", owner.csrf).send(availability)).status).toBe(201)
     expect((await owner.agent.get('/api/doctors/me/availability')).status).toBe(200)
   })
 

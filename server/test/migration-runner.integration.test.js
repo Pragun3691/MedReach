@@ -1,0 +1,49 @@
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+import { runner } from 'node-pg-migrate'
+import { describe, expect, it } from 'vitest'
+import { assertConnectedTestDatabase, assertSafeTestDatabaseUrl } from '../src/config/test-database.js'
+
+const quiet = { info() {}, warn() {}, error() {}, debug() {} }
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)('ordered migration runner on disposable schemas', () => {
+  it.each(['fresh', 'upgrade'])('verifies %s installation with all nineteen ordered migrations', async mode => {
+    const config = assertSafeTestDatabaseUrl(process.env.TEST_DATABASE_URL)
+    const client = new pg.Client({ connectionString: config.connectionString })
+    const schema = `mr_runner_${randomUUID().replaceAll('-', '')}`
+    let created = false
+    try {
+      await client.connect()
+      await assertConnectedTestDatabase(client)
+      await client.query(`CREATE SCHEMA "${schema}"`)
+      created = true
+      const options = {
+        dbClient: client, dir: fileURLToPath(new URL('../migrations', import.meta.url)),
+        schema, migrationsSchema: schema, migrationsTable: 'pgmigrations',
+        direction: 'up', checkOrder: true, singleTransaction: true,
+        noLock: false, logger: quiet,
+      }
+      if (mode === 'upgrade') {
+        expect(await runner({ ...options, count: 18 })).toHaveLength(18)
+        await client.query(`INSERT INTO "${schema}".users (full_name,email,password_hash,role) VALUES ('Synthetic migration sentinel','migration@example.test','non-login-fixture','patient')`)
+        const before = (await client.query(`SELECT * FROM "${schema}".pgmigrations ORDER BY id`)).rows
+        expect(await runner(options)).toHaveLength(1)
+        expect((await client.query(`SELECT * FROM "${schema}".pgmigrations ORDER BY id LIMIT 18`)).rows).toEqual(before)
+        expect((await client.query(`SELECT full_name FROM "${schema}".users WHERE email='migration@example.test'`)).rows[0].full_name).toBe('Synthetic migration sentinel')
+      } else {
+        expect(await runner(options)).toHaveLength(19)
+      }
+      expect((await client.query(`SELECT count(*)::int AS count FROM "${schema}".pgmigrations`)).rows[0].count).toBe(19)
+      expect((await client.query('SELECT to_regclass($1) AS table', [`${schema}.medicines`])).rows[0].table).toBeTruthy()
+      expect(await runner(options)).toHaveLength(0)
+    } finally {
+      if (created) {
+        await assertConnectedTestDatabase(client)
+        await client.query('SET search_path TO public')
+        await client.query(`DROP SCHEMA "${schema}" CASCADE`)
+      }
+      await client.end()
+    }
+  }, 30000)
+})
