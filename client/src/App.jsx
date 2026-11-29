@@ -8,6 +8,7 @@ import { DoctorAvailabilityPage } from './pages/DoctorAvailabilityPage.jsx'
 import { DoctorProfilePage } from './pages/DoctorProfilePage.jsx'
 import { DoctorResultsPage } from './pages/DoctorResultsPage.jsx'
 import { HomePage } from './pages/HomePage.jsx'
+import { InformationPage } from './pages/InformationPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { NotificationsPage } from './pages/NotificationsPage.jsx'
 import { RegisterPage } from './pages/RegisterPage.jsx'
@@ -51,11 +52,12 @@ const AdminArticlesPage = lazy(() =>
 )
 
 function RouteLoadingFallback() {
+  const { t } = useLanguage()
   return (
     <main aria-live="polite" className="grid min-h-screen place-items-center bg-[#f8f6f1] px-5">
       <div className="text-center" role="status">
         <span className="mx-auto block size-10 animate-pulse rounded-full bg-[#2c7a68]/20" />
-        <p className="mt-4 text-sm font-medium text-slate-700">Loading workspace…</p>
+        <p className="mt-4 text-sm font-medium text-slate-700">{t('dialog.loadingWorkspace')}</p>
       </div>
     </main>
   )
@@ -101,6 +103,9 @@ function App() {
       <Route path="/medicines" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicinesPage /></ProtectedRoute>} />
       <Route path="/medicines/:medicineId" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicineDetailPage /></ProtectedRoute>} />
       <Route path="/" element={<HomePage />} />
+      <Route path="/about" element={<InformationPage section="about" />} />
+      <Route path="/privacy" element={<InformationPage section="privacy" />} />
+      <Route path="/terms" element={<InformationPage section="terms" />} />
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
       <Route path="/health-hub" element={<Suspense fallback={<RouteLoadingFallback />}><HealthHubPage /></Suspense>} />

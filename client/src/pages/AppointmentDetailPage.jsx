@@ -1,3 +1,4 @@
+import { useModalDialog } from '../hooks/useModalDialog.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppointmentDocumentsPanel } from '../components/AppointmentDocumentsPanel.jsx'
@@ -30,18 +31,25 @@ function DisplayStatus({ appointment, t }) {
 }
 
 function ConfirmDialog({ heading, message, confirmLabel, pending, onCancel, onConfirm }) {
-  return <div className="consultation-dialog-backdrop" role="presentation"><section aria-labelledby="confirm-heading" aria-modal="true" className="consultation-dialog consultation-dialog--confirm" role="dialog">
-    <p className="consultation-dialog__eyebrow">Confirm action</p><h2 id="confirm-heading">{heading}</h2><p className="consultation-dialog__intro">{message}</p>
-    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={pending} onClick={onCancel} type="button">Cancel</button><button className="consultation-primary-button" disabled={pending} onClick={onConfirm} type="button">{pending ? 'Please wait…' : confirmLabel}</button></div>
+  const { t } = useLanguage()
+  const dialogRef = useRef(null), cancelRef = useRef(null)
+  const close = useCallback(() => { if (!pending) onCancel() }, [pending, onCancel])
+  useModalDialog({ open: true, onClose: close, dialogRef, initialFocusRef: cancelRef })
+  return <div className="consultation-dialog-backdrop" role="presentation"><section ref={dialogRef} tabIndex={-1} aria-labelledby="confirm-heading" aria-modal="true" className="consultation-dialog consultation-dialog--confirm" role="dialog">
+    <p className="consultation-dialog__eyebrow">{t('dialog.confirmAction')}</p><h2 id="confirm-heading">{heading}</h2><p className="consultation-dialog__intro">{message}</p>
+    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" ref={cancelRef} disabled={pending} onClick={onCancel} type="button">{t('dialog.cancel')}</button><button className="consultation-primary-button" disabled={pending} onClick={onConfirm} type="button">{pending ? t('dialog.wait') : confirmLabel}</button></div>
   </section></div>
 }
 
 function PreCallDialog({ appointment, pending, error, forceEnglish, onClose, onJoin, t }) {
-  return <div className="consultation-dialog-backdrop" role="presentation"><section aria-labelledby="precall-heading" aria-modal="true" className="consultation-dialog consultation-dialog--precall" role="dialog">
+  const dialogRef = useRef(null), closeRef = useRef(null)
+  const close = useCallback(() => { if (!pending) onClose() }, [pending, onClose])
+  useModalDialog({ open: true, onClose: close, dialogRef, initialFocusRef: closeRef })
+  return <div className="consultation-dialog-backdrop" role="presentation"><section ref={dialogRef} tabIndex={-1} aria-labelledby="precall-heading" aria-modal="true" className="consultation-dialog consultation-dialog--precall" role="dialog">
     <p className="consultation-dialog__eyebrow">{t('consultation.remote')}</p><h2 id="precall-heading">{t('consultation.withDoctor', { name: appointment.doctor.fullName })}</h2>
     <p className="consultation-dialog__intro">{t('consultation.preCallCopy')}</p><DeviceCheck forceEnglish={forceEnglish} />
     {error && <p className="consultation-action-error" role="alert">{error}</p>}
-    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={pending} onClick={onClose} type="button">{t('consultation.back')}</button><button className="consultation-primary-button" disabled={pending} onClick={onJoin} type="button">{pending ? t('consultation.authorizing') : t('consultation.join')}</button></div>
+    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" ref={closeRef} disabled={pending} onClick={onClose} type="button">{t('consultation.back')}</button><button className="consultation-primary-button" disabled={pending} onClick={onJoin} type="button">{pending ? t('consultation.authorizing') : t('consultation.join')}</button></div>
   </section></div>
 }
 

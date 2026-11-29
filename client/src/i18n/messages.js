@@ -1,5 +1,6 @@
 export const messages = {
   en: {
+    dialog: { confirmAction: 'Confirm action', cancel: 'Cancel', wait: 'Please wait…', loadingWorkspace: 'Loading workspace…' },
     language: { label: 'Language', english: 'English', hindi: 'हिंदी' },
     navigation: {
       primary: 'Primary navigation', account: 'Account navigation', findDoctors: 'Find Doctors', healthHub: 'Health Hub', articles: 'Articles', articleModeration: 'Article moderation', myAppointments: 'My Appointments', appointments: 'Appointments', availability: 'Availability', verification: 'Verification', doctorVerification: 'Doctor Verification', refunds: 'Refunds', notifications: 'Notifications',
@@ -597,6 +598,7 @@ export const messages = {
     },
   },
   hi: {
+    dialog: { confirmAction: 'कार्रवाई की पुष्टि करें', cancel: 'रद्द करें', wait: 'कृपया प्रतीक्षा करें…', loadingWorkspace: 'कार्यस्थान लोड हो रहा है…' },
     language: { label: 'भाषा', english: 'English', hindi: 'हिंदी' },
     navigation: {
       primary: 'मुख्य नेविगेशन', account: 'अकाउंट नेविगेशन', findDoctors: 'डॉक्टर खोजें', healthHub: 'हेल्थ हब', articles: 'लेख', articleModeration: 'लेख समीक्षा', myAppointments: 'मेरी बुकिंग्स', appointments: 'बुकिंग्स', availability: 'उपलब्धता', verification: 'वेरिफिकेशन', doctorVerification: 'डॉक्टर वेरिफिकेशन', refunds: 'रिफंड', notifications: 'नोटिफिकेशन',

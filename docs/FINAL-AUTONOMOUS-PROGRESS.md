@@ -35,3 +35,8 @@ Started 30 November 2026 on `integrate/medreach-final` at `577f6534372c1c78c0d2e
 - Existing local test results reported by the preceding checkpoint: 1,267 server / 844 client, zero failures/skips. These are historical evidence until fresh runs complete.
 
 Update this ledger and create a meaningful local commit after each verified phase. If interrupted, resume from actual Git status and the latest ledger rather than restarting completed work.
+
+## Completeness / accessibility checkpoint
+
+Added a module status matrix, repaired three broken footer routes with bilingual demonstration notices, localized common loading/confirmation text, and added keyboard containment/restoration to appointment dialogs. Fresh focused client checks: 80 existing tests plus 5 new tests passed. Root lint and git diff --check passed. All-role and six-width browser acceptance remains unverified.
+
