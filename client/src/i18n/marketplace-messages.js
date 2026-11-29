@@ -2,8 +2,12 @@ import { purchasingMessages } from './purchasing-messages.js'
 import { prescriptionShoppingMessages } from './prescription-shopping-messages.js'
 import { adminMedicineMessages } from './admin-medicine-messages.js'
 import { adminOrderMessages } from './admin-order-messages.js'
+import { marketplacePolishMessages } from './marketplace-polish-messages.js'
+import { prescriptionSyncMessages } from './prescription-sync-messages.js'
 export const marketplaceMessages = {
   en: {
+    ...marketplacePolishMessages.en,
+    ...prescriptionSyncMessages.en,
     ...purchasingMessages.en,
     ...prescriptionShoppingMessages.en,
     ...adminMedicineMessages.en,
@@ -27,6 +31,8 @@ export const marketplaceMessages = {
     bottle: 'Bottle', tube: 'Tube', vial: 'Vial', sachet: 'Sachet', dropper: 'Dropper', ampoule: 'Ampoule', unit: 'Unit',
   },
   hi: {
+    ...marketplacePolishMessages.hi,
+    ...prescriptionSyncMessages.hi,
     ...purchasingMessages.hi,
     ...prescriptionShoppingMessages.hi,
     ...adminMedicineMessages.hi,

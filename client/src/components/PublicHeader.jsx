@@ -71,7 +71,7 @@ function NotificationEntry({ userId, inverse = false, editorial = false, t }) {
 export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false }) {
   const { status, currentUser, logout } = useAuth()
   const pathname = useLocation().pathname
-  const marketplacePage = pathname.startsWith('/medicines') || pathname.startsWith('/admin/medicines') || pathname.startsWith('/admin/medicine-orders')
+  const marketplacePage = /^\/(medicines|cart|checkout|orders|admin\/medicines|admin\/medicine-orders)(\/|$)/.test(pathname)
   const languageState = useLanguage()
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutError, setLogoutError] = useState(false)

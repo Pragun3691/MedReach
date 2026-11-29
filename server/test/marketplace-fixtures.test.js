@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseMoneyToPaise } from '../src/lib/marketplace-money.js'
 import { medicineFixtures } from '../src/seed/marketplace-data.js'
+import { readFileSync } from 'node:fs'
+import { createMedicineSchema } from '../src/validation/marketplace.schemas.js'
 
 const allowedSellingUnits = new Set([
   'tablet',
@@ -16,6 +18,23 @@ const allowedSellingUnits = new Set([
 ])
 
 describe('marketplace synthetic fixtures', () => {
+  it('provides twelve active original demo products, nine OTC and three Rx, with real safe bilingual packaging assets',()=>{
+    const active=medicineFixtures.filter(product=>product.isActive)
+    expect(active).toHaveLength(12)
+    expect(active.filter(product=>product.prescriptionClassification==='otc')).toHaveLength(9)
+    expect(active.filter(product=>product.prescriptionClassification==='prescription_only')).toHaveLength(3)
+    expect(active.filter(product=>product.stockQuantity===0)).toHaveLength(1)
+    expect(new Set(medicineFixtures.map(product=>product.imagePath)).size).toBe(medicineFixtures.length)
+    for(const product of medicineFixtures){
+      expect(()=>createMedicineSchema.parse(product)).not.toThrow()
+      expect(product.imagePath).toMatch(/^\/images\/medicines\/demo-\d{2}\.svg$/)
+      expect(product.strength).toContain('DEMO')
+      const image=readFileSync(new URL('../../client/public'+product.imagePath,import.meta.url),'utf8')
+      expect(image).toContain('SIMULATION ONLY')
+      expect(image).not.toMatch(/<script|<foreignObject|\bon\w+=|\b(?:href|src)=/i)
+      expect(Buffer.byteLength(image)).toBeLessThan(10000)
+    }
+  })
   it('covers OTC, prescription-only, stock states, inactive items, and bilingual fields', () => {
     expect(medicineFixtures.length).toBeGreaterThanOrEqual(8)
 
