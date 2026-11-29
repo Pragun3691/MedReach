@@ -1,0 +1,37 @@
+# Final local stabilization progress
+
+Started 30 November 2026 on `integrate/medreach-final` at `577f6534372c1c78c0d2e92373b0029eed6be1c3`, with a clean working tree. Work is sequential. No push, production connection, deployment, real provider transaction/delivery, paid service or mandatory DocSentry activation is authorized.
+
+## Resume and safety
+
+- Normal API paused during verification to stop background data changes; restore ordinary `npm start` before the final checkpoint. Existing Vite may remain running.
+- Confirmed local development: `postgres` / `medreach_dev` at 127.0.0.1:55459; 44 public tables and 23 migrations. Normal payment policy is enabled Razorpay Test Mode / required; DocSentry and normal TEST_DATABASE_URL are absent.
+- Non-secret baseline: `%TEMP%/medreach-final-release-baseline.json` (table counts/content hashes, environment-file hash). Never retrieve real medical blobs or print environment secrets.
+- Prior development backup verified readable and hash-matched: `postgres_dev_pre_medicine_payment_activation_1795985130883.dump`, SHA-256 `6e2dd75049ef6fe79357a53a99f2b94a40083f73afcbcedda6d75ade6c21304e`. It precedes the last additive payment migration; it is not a fresh final release backup.
+- Before database tests: verify explicit TEST_DATABASE_URL, actual local database and restricted role. Tests and acceptance fixtures use only disposable local schemas/databases. Preserve development fingerprints.
+
+## Phase ledger
+
+| Phase | State | Checkpoint/evidence |
+| --- | --- | --- |
+| 1. Review preceding work | Verified | 98 focused payment/upload/migration/database-safety/disabled-scanner tests passed, zero failures/skips. Actual restricted test identity verified first. |
+| 2. Completeness audit | Started | Existing seeds/docs/routes inventoried; canonical status matrix pending. |
+| 3. DocSentry decision | Reviewed | Keep disabled; prior measured assessment and synthetic evidence retained. |
+| 4. UI/responsive acceptance | Pending | Six requested widths must be measured, never assumed from override requests. |
+| 5. Security/dependencies | Started | Registry still reports 3 moderate migration-tool advisories; latest node-pg-migrate 9.0.0 requires glob ~13.0.0, with no compatible fixed 13.x/minimatch 10.x release available. No forced update. |
+| 6. Coordinated synthetic data | Pending | Preserve 14 bookable fictional Doctors, 13 medicines/photos and 10 seeded articles; no development reseed without a specific safe reason. |
+| 7. Dedicated role provisioning | Pending | Secure stdin secrets, no hardcoded working password, no broad seed-account login enablement. |
+| 8. Deployment preparation | Pending | Offline plan/runbooks only; no Render/Neon access. |
+| 9. Canonical documentation | Pending | Review all Markdown/config examples, preserve historical incident evidence. |
+| 10. Handover/viva | Pending | Derive contributions/incidents from verified history. |
+| 11. Final regression | Pending | Full tests/lint/build/audits/migrations/seeds/browser and preservation comparison. |
+| 12. Local release checkpoint | Pending | Final review, secret scan, clean tree, readiness report and manual owner actions. |
+
+## Decisions / findings
+
+- Historical `seed-public-discovery.js` is separate from the guarded synthetic seed; root `npm run seed` still points to that older workflow. Review and consolidate the public entry point without weakening existing local-only guards.
+- Older synthetic document seed bytes are signature-only and no longer satisfy the hardened upload validator. Replace seed fixtures with valid, clearly synthetic documents.
+- A fixed example URL in deployment docs is not an actual deployed hostname. Canonical docs must use explicit placeholders.
+- Existing local test results reported by the preceding checkpoint: 1,267 server / 844 client, zero failures/skips. These are historical evidence until fresh runs complete.
+
+Update this ledger and create a meaningful local commit after each verified phase. If interrupted, resume from actual Git status and the latest ledger rather than restarting completed work.
