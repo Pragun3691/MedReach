@@ -94,12 +94,12 @@ describe('BookingBoundaryDialog Razorpay payment flow', () => {
     expect(payButton.disabled).toBe(true)
   })
 
-  it('preserves legacy booking flow when payments are intentionally disabled', async () => {
+  it('never offers direct paid booking when a provider policy disables payments', async () => {
     apiMocks.getPaymentConfig.mockResolvedValueOnce({ enabled: false, paymentRequired: false, provider: null, mode: 'test', keyId: null, enforcement: 'disabled' })
     const host = await renderDialog(paidSlot)
-    expect(host.textContent).toContain('No payment is taken now')
-    const confirmBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent.includes('Confirm appointment'))
-    expect(confirmBtn.disabled).toBe(false)
+    const payButton = [...host.querySelectorAll('button')].find(btn => btn.textContent.includes('Pay'))
+    expect(payButton.disabled).toBe(true)
+    expect([...host.querySelectorAll('button')].some(btn => btn.textContent.includes('Confirm appointment'))).toBe(false)
   })
 
   it('creates order, opens Razorpay Checkout, verifies on backend, and navigates only after verification', async () => {

@@ -92,7 +92,7 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
     mode: paymentConfigState.mode,
     keyId: paymentConfigState.keyId,
   }
-  const isPaidBooking = isPaidSlot && paymentConfig.paymentRequired
+  const isPaidBooking = isPaidSlot
 
   useEffect(() => {
     if (!docsKey) return undefined

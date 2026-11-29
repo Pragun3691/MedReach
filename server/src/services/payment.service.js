@@ -91,7 +91,7 @@ export function createPaymentService({
     async createOrder({ patientId, patientName, slotId, idempotencyKey }) {
       const config = provider.getClientConfig()
       if (!config.paymentRequired) {
-        throw new AppError(409, 'PAYMENT_DISABLED', 'Online payment is currently disabled. Book directly without payment.')
+        throw new AppError(409, 'PAYMENT_DISABLED', 'Online payment is currently disabled. Paid consultations cannot be booked.')
       }
       if (!config.enabled) {
         // Trigger explicit provider check (surfaces live-mode rejection or unavailable cleanly).

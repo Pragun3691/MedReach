@@ -150,7 +150,7 @@ describeWithPostgres('recurring availability repository', () => {
     const id = Number(user.rows[0].id)
     await query(
       `INSERT INTO doctor_profiles (user_id, qualification, default_fee)
-       VALUES ($1, 'MBBS', 500)`,
+       VALUES ($1, 'MBBS', 0)`,
       [id],
     )
     await query(

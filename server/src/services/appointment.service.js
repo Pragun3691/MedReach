@@ -173,7 +173,8 @@ export function createAppointmentService(
           patientId: patient.id,
           patientName: patient.fullName,
           slotId,
-          blockPaidWithoutCheckout: Boolean(paymentConfig.paymentRequired),
+          // Direct booking is for free slots only. Provider policy must never
+          // authorize a paid appointment without the verified checkout path.
           paymentProviderAvailable: Boolean(paymentConfig.enabled),
         })
         await sendBookingConfirmationEmailSafely(emailProvider, row)

@@ -323,13 +323,13 @@ function atOrAfter(value, boundary) {
 
 export function createAppointmentRepository(databaseProvider = getPool) {
   return {
-  async book({ patientId, patientName, slotId, blockPaidWithoutCheckout = false, paymentProviderAvailable = true }) {
+  async book({ patientId, patientName, slotId, paymentProviderAvailable = false }) {
     return withTransaction(databaseProvider, async client => {
       const doctorId = await resolveSlotDoctorId(client, slotId)
       await lockDoctorAvailabilityShared(client, doctorId)
       const slot = await lockSlot(client, slotId)
       const feeSnapshot = slot.effective_fee ?? slot.default_fee
-      if (blockPaidWithoutCheckout && feeSnapshot != null && Number(feeSnapshot) > 0) {
+      if (feeSnapshot != null && Number(feeSnapshot) > 0) {
         throw new AppointmentDataError(paymentProviderAvailable ? 'PAYMENT_REQUIRED' : 'PAYMENT_PROVIDER_UNAVAILABLE')
       }
       const result = await client.query(
@@ -535,6 +535,9 @@ export function createAppointmentRepository(databaseProvider = getPool) {
         [appointmentId],
       )
       const paidPayment = paidResult.rows[0] ?? null
+      if (!paidPayment && Number(feeSnapshot) > 0) {
+        throw new AppointmentDataError('PAYMENT_REQUIRED')
+      }
       if (paidPayment) {
         const newFeePaise = feeSnapshot == null ? 0 : Math.round(Number(feeSnapshot) * 100)
         if (!sameBigintId(newSlot.doctor_id, original.doctor_id) || newFeePaise > Number(paidPayment.amount_paise)) {

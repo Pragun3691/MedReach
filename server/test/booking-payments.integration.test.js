@@ -471,7 +471,11 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     // 1. Direct /api/appointments bypass blocked on paid slot when payment provider is enabled; free slot still allowed
     const bypassAttempt = await p1.agent.post('/api/appointments').set("X-CSRF-Token", p1.csrf).send({ slotId: paidSlotId }).expect(409)
     expect(bypassAttempt.body.error.code).toBe('PAYMENT_REQUIRED')
-    await p1.agent.post('/api/appointments').set("X-CSRF-Token", p1.csrf).send({ slotId: freeSlotId }).expect(201)
+    const freeBooking = await p1.agent.post('/api/appointments').set("X-CSRF-Token", p1.csrf).send({ slotId: freeSlotId }).expect(201)
+    const unpaidReschedule = await p1.agent.post(`/api/appointments/${freeBooking.body.appointment.id}/reschedule`)
+      .set('X-CSRF-Token', p1.csrf).send({ slotId: paidSlotId }).expect(409)
+    expect(unpaidReschedule.body.error.code).toBe('PAYMENT_REQUIRED')
+    expect((await pool.query('SELECT status FROM appointments WHERE id=$1', [freeBooking.body.appointment.id])).rows[0].status).toBe('booked')
 
     // 2. Concurrent reservation race allows exactly one 201 and one 409
     const [race1, race2] = await Promise.all([
@@ -572,7 +576,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .expect(503)
     expect(disabledBypass.body.error.code).toBe('PAYMENT_PROVIDER_UNAVAILABLE')
 
-    // 6b. PAYMENT_ENFORCEMENT=disabled preserves legacy /api/appointments booking
+    // 6b. A disabled-provider policy cannot authorize an unpaid paid appointment.
     const legacyProvider = createRazorpayProvider({ PAYMENT_PROVIDER: 'razorpay', PAYMENT_ENFORCEMENT: 'disabled' })
     const legacyApp = createApp({
       payments: createPaymentService({ provider: legacyProvider }),
@@ -583,9 +587,19 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .set('X-CSRF-Token', pLegacy.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
       .expect(409)
-    await pLegacy.agent.post('/api/appointments').set("X-CSRF-Token", pLegacy.csrf)
+    const blockedLegacy = await pLegacy.agent.post('/api/appointments').set("X-CSRF-Token", pLegacy.csrf)
       .send({ slotId: Number(highFeeSlot.rows[0].id) })
-      .expect(201)
+      .expect(503)
+    expect(blockedLegacy.body.error.code).toBe('PAYMENT_PROVIDER_UNAVAILABLE')
+    expect((await pool.query('SELECT id FROM appointments WHERE slot_id=$1', [highFeeSlot.rows[0].id])).rows).toHaveLength(0)
+    for (const enforcement of ['auto', 'disabled']) {
+      const configured = createRazorpayProvider({ PAYMENT_ENFORCEMENT: enforcement, RAZORPAY_KEY_ID: testKeyId, RAZORPAY_KEY_SECRET: testKeySecret })
+      const guardedApp = createApp({ appointments: createAppointmentService(appointmentRepository, () => new Date(), undefined, configured) })
+      const guardedPatient = await registerAndLoginPatient(guardedApp, `guarded-${enforcement}@example.test`)
+      const rejected = await guardedPatient.agent.post('/api/appointments').set('X-CSRF-Token', guardedPatient.csrf)
+        .send({ slotId: Number(highFeeSlot.rows[0].id) }).expect(409)
+      expect(rejected.body.error.code).toBe('PAYMENT_REQUIRED')
+    }
 
     // 7. Unapproved doctor slot is rejected (409 SLOT_UNAVAILABLE)
     await pool.query("UPDATE doctor_verifications SET status = 'pending' WHERE doctor_id = $1", [doctorId])

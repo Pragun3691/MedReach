@@ -176,7 +176,7 @@ describeWithPostgres('availability PostgreSQL concurrency', () => {
       patientId = await insertUser(client, 'patient', 'patient')
       await client.query(
         `INSERT INTO doctor_profiles (user_id, qualification, experience_years, default_fee)
-         VALUES ($1, 'MBBS', 1, 500)`,
+         VALUES ($1, 'MBBS', 1, 0)`,
         [doctorId],
       )
       await client.query(
