@@ -1,3 +1,7 @@
+export const MAX_COVER_IMAGE_BYTES = 2 * 1024 * 1024
+export const MAX_COVER_ALT_LENGTH = 200
+export const ALLOWED_COVER_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
 export function unicodeLength(value) {
   return [...value].length
 }
@@ -12,7 +16,37 @@ export function hasNoDisallowedMultilineControlCharacters(value) {
   )
 }
 
-export function validateArticleDraft({ language, title, summary, bodyMarkdown }) {
+export function validateCoverImageFile(file) {
+  if (!file) {
+    return { error: 'Select an image file first.', isValid: false }
+  }
+  if (file.size <= 0) {
+    return { error: 'Cover image file cannot be empty.', isValid: false }
+  }
+  if (file.size > MAX_COVER_IMAGE_BYTES) {
+    return { error: 'Cover image must be 2 MiB or smaller.', isValid: false }
+  }
+  if (!ALLOWED_COVER_IMAGE_MIMES.has(file.type)) {
+    return { error: 'Cover image must be a JPEG, PNG, or WebP file.', isValid: false }
+  }
+  return { error: null, isValid: true }
+}
+
+export function validateCoverImageAlt(value) {
+  const trimmed = (value ?? '').trim()
+  if (trimmed === '') {
+    return { error: null, trimmed: null, isValid: true }
+  }
+  if (unicodeLength(trimmed) > MAX_COVER_ALT_LENGTH) {
+    return { error: 'Image alternative text must be 200 characters or fewer.', trimmed, isValid: false }
+  }
+  if (!hasNoControlCharacters(trimmed)) {
+    return { error: 'Control characters are not allowed in image alternative text.', trimmed, isValid: false }
+  }
+  return { error: null, trimmed, isValid: true }
+}
+
+export function validateArticleDraft({ language, title, summary, bodyMarkdown, coverImageAlt }) {
   const errors = {}
   const trimmedTitle = (title ?? '').trim()
   const trimmedSummary = (summary ?? '').trim()
@@ -40,11 +74,16 @@ export function validateArticleDraft({ language, title, summary, bodyMarkdown })
     errors.bodyMarkdown = 'Unsupported control characters are not allowed in the body.'
   }
 
+  const altValidation = validateCoverImageAlt(coverImageAlt)
+  if (!altValidation.isValid) {
+    errors.coverImageAlt = altValidation.error
+  }
+
   return { errors, isValid: Object.keys(errors).length === 0 }
 }
 
-export function validateArticleComplete({ categoryId, language, title, summary, bodyMarkdown }) {
-  const { errors } = validateArticleDraft({ language, title, summary, bodyMarkdown })
+export function validateArticleComplete({ categoryId, language, title, summary, bodyMarkdown, coverImageAlt }) {
+  const { errors } = validateArticleDraft({ language, title, summary, bodyMarkdown, coverImageAlt })
   const numericCategoryId = categoryId === null || categoryId === '' || categoryId === undefined ? null : Number(categoryId)
   const trimmedTitle = (title ?? '').trim()
   const rawBody = bodyMarkdown ?? ''
@@ -72,6 +111,7 @@ export function toFormSnapshot(article) {
       title: '',
       summary: '',
       bodyMarkdown: '',
+      coverImageAlt: '',
     }
   }
 
@@ -81,6 +121,7 @@ export function toFormSnapshot(article) {
     title: article.title ?? '',
     summary: article.summary ?? '',
     bodyMarkdown: article.bodyMarkdown ?? '',
+    coverImageAlt: article.coverImageAlt ?? '',
   }
 }
 
@@ -92,6 +133,7 @@ export function hasUnsavedArticleChanges(form, baselineArticle) {
     || form.title.trim() !== base.title.trim()
     || form.summary.trim() !== base.summary.trim()
     || form.bodyMarkdown !== base.bodyMarkdown
+    || (Boolean(baselineArticle?.hasCoverImage) && (form.coverImageAlt ?? '').trim() !== (base.coverImageAlt ?? '').trim())
   )
 }
 
@@ -123,6 +165,10 @@ export function buildPatchArticlePayload(form, baselineArticle) {
   }
   if (form.bodyMarkdown !== base.bodyMarkdown) {
     patch.bodyMarkdown = form.bodyMarkdown
+  }
+  if (baselineArticle?.hasCoverImage && (form.coverImageAlt ?? '').trim() !== (base.coverImageAlt ?? '').trim()) {
+    const trimmedAlt = (form.coverImageAlt ?? '').trim()
+    patch.coverImageAlt = trimmedAlt === '' ? null : trimmedAlt
   }
 
   if (Object.keys(patch).length === 0) {

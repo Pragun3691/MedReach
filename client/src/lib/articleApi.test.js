@@ -5,6 +5,7 @@ import {
   createDoctorArticleDraft,
   getAdminArticle,
   getDoctorArticle,
+  getDoctorArticleCoverUrl,
   getPublicArticle,
   listAdminArticleModerationEvents,
   listAdminArticleRevisions,
@@ -13,8 +14,10 @@ import {
   listDoctorArticles,
   listPublicArticles,
   rejectAdminArticle,
+  removeDoctorArticleCover,
   submitDoctorArticle,
   updateDoctorArticle,
+  uploadDoctorArticleCover,
   withdrawDoctorArticle,
 } from './articleApi.js'
 
@@ -303,5 +306,63 @@ describe('articleApi CSRF mutations', () => {
       status: 409,
       details: [{ field: 'version' }],
     })
+  })
+
+  it('uploads doctor cover via FormData with CSRF and without JSON Content-Type, removes cover via DELETE, and builds cover URLs', async () => {
+    expect(getDoctorArticleCoverUrl('42/extra')).toBe('/api/doctors/me/articles/42%2Fextra/cover')
+    expect(getDoctorArticleCoverUrl(42, 3)).toBe('/api/doctors/me/articles/42/cover?v=3')
+
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'cover.png', { type: 'image/png' })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'cover-csrf-1' }))
+      .mockResolvedValueOnce(jsonResponse({ article: { id: 42, version: 2, hasCoverImage: true } }))
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'cover-csrf-2' }))
+      .mockResolvedValueOnce(jsonResponse({ article: { id: 42, version: 3, hasCoverImage: false } }))
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'cover-csrf-3' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { code: 'COVER_IMAGE_TOO_LARGE', message: 'Cover image must be 2 MiB or smaller.' } }, 413),
+      )
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(
+      uploadDoctorArticleCover(42, { file, version: 1, coverImageAlt: '  Blood pressure cuff  ' }),
+    ).resolves.toEqual({ article: { id: 42, version: 2, hasCoverImage: true } })
+
+    const [uploadPath, uploadOptions] = fetch.mock.calls[1]
+    expect(uploadPath).toBe('/api/doctors/me/articles/42/cover')
+    expect(uploadOptions.method).toBe('POST')
+    expect(uploadOptions.credentials).toBe('include')
+    expect(uploadOptions.headers['X-CSRF-Token']).toBe('cover-csrf-1')
+    expect(uploadOptions.headers['Content-Type']).toBeUndefined()
+    expect(uploadOptions.body).toBeInstanceOf(FormData)
+    expect(uploadOptions.body.get('cover')).toBe(file)
+    expect(uploadOptions.body.get('version')).toBe('1')
+    expect(uploadOptions.body.get('coverImageAlt')).toBe('Blood pressure cuff')
+
+    await expect(removeDoctorArticleCover(42, 2)).resolves.toEqual({
+      article: { id: 42, version: 3, hasCoverImage: false },
+    })
+    expect(fetch.mock.calls[3]).toEqual([
+      '/api/doctors/me/articles/42/cover',
+      expect.objectContaining({
+        method: 'DELETE',
+        credentials: 'include',
+        headers: expect.objectContaining({
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': 'cover-csrf-2',
+        }),
+        body: JSON.stringify({ version: 2 }),
+      }),
+    ])
+
+    await expect(uploadDoctorArticleCover(42, { file, version: 3 })).rejects.toMatchObject({
+      code: 'COVER_IMAGE_TOO_LARGE',
+      status: 413,
+    })
+
+    // Existing JSON request behavior remains intact (application/json for JSON bodies, omitted on GET).
+    fetch.mockResolvedValueOnce(jsonResponse({ article: { id: 42, version: 4 } }))
+    await expect(getDoctorArticle(42)).resolves.toEqual({ article: { id: 42, version: 4 } })
+    expect(fetch.mock.calls[6][1].headers['Content-Type']).toBeUndefined()
   })
 })

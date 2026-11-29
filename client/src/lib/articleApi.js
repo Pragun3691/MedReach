@@ -70,6 +70,35 @@ export function withdrawDoctorArticle(articleId, version) {
   })
 }
 
+export function getDoctorArticleCoverUrl(articleId, version) {
+  const base = `/api/doctors/me/articles/${encodeURIComponent(articleId)}/cover`
+  if (version === undefined || version === null || version === '') return base
+  return `${base}?v=${encodeURIComponent(version)}`
+}
+
+export async function uploadDoctorArticleCover(articleId, { file, version, coverImageAlt } = {}) {
+  const formData = new FormData()
+  formData.append('cover', file)
+  formData.append('version', String(version))
+  if (coverImageAlt !== undefined && coverImageAlt !== null && String(coverImageAlt).trim() !== '') {
+    formData.append('coverImageAlt', String(coverImageAlt).trim())
+  }
+
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  return requestJson(`/api/doctors/me/articles/${encodeURIComponent(articleId)}/cover`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: formData,
+  })
+}
+
+export function removeDoctorArticleCover(articleId, version) {
+  return mutateWithCsrf(`/api/doctors/me/articles/${encodeURIComponent(articleId)}/cover`, {
+    method: 'DELETE',
+    body: { version },
+  })
+}
+
 export function listAdminArticles({ status, editedAfterPublish, limit, offset, signal } = {}) {
   const query = buildQueryString({
     status,

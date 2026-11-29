@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArticleConfirmDialog } from '../components/ArticleConfirmDialog.jsx'
 import { ArticleMarkdownRenderer } from '../components/ArticleMarkdownRenderer.jsx'
 import { ArticleStatusBadge } from '../components/ArticleStatusBadge.jsx'
+import { DoctorArticleCoverSection } from '../components/DoctorArticleCoverSection.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import {
@@ -10,8 +11,10 @@ import {
   getDoctorArticle,
   listArticleCategories,
   listDoctorArticles,
+  removeDoctorArticleCover,
   submitDoctorArticle,
   updateDoctorArticle,
+  uploadDoctorArticleCover,
   withdrawDoctorArticle,
 } from '../lib/articleApi.js'
 import {
@@ -25,7 +28,31 @@ import {
 } from '../lib/articleValidation.js'
 
 const EDITABLE_STATUSES = new Set(['draft', 'rejected', 'published'])
-const KNOWN_FORM_FIELDS = new Set(['categoryId', 'language', 'title', 'summary', 'bodyMarkdown'])
+const KNOWN_FORM_FIELDS = new Set(['categoryId', 'language', 'title', 'summary', 'bodyMarkdown', 'coverImageAlt'])
+
+const COVER_ERROR_MESSAGES = {
+  COVER_IMAGE_TOO_LARGE: 'Cover image must be 2 MiB or smaller.',
+  COVER_IMAGE_EMPTY: 'Cover image file cannot be empty.',
+  COVER_IMAGE_INVALID: 'Uploaded file is not a valid JPEG, PNG, or WebP image.',
+  COVER_IMAGE_UNSUPPORTED_FORMAT: 'Cover image must be a JPEG, PNG, or WebP file.',
+  COVER_IMAGE_DIMENSIONS_EXCEEDED: 'Cover image dimensions must be at most 4096 x 4096 pixels.',
+  COVER_IMAGE_ANIMATED_NOT_ALLOWED: 'Animated or multi-frame cover images are not supported.',
+  COVER_UPLOAD_BUSY: 'Too many cover uploads are currently in progress. Please wait a moment and try again.',
+  COVER_STORAGE_UNAVAILABLE: 'Cover image storage is currently unavailable in this environment. You can still edit and save article text.',
+  COVER_UPLOAD_OUTCOME_UNCERTAIN: 'Unable to confirm whether the cover upload completed. Reload the latest article version before trying again.',
+  COVER_REMOVAL_OUTCOME_UNCERTAIN: 'Unable to confirm whether the cover removal completed. Reload the latest article version before trying again.',
+  ARTICLE_CONFLICT: 'This article has changed on the server. Reload the latest version before making further changes.',
+}
+
+function formatCoverErrorMessage(err) {
+  if (err?.code && COVER_ERROR_MESSAGES[err.code]) {
+    return COVER_ERROR_MESSAGES[err.code]
+  }
+  if (!err?.status) {
+    return 'Network error while updating the cover image. Reload the article to verify its latest state before retrying.'
+  }
+  return err?.message || 'Could not update the cover image.'
+}
 
 function formatDateTime(value) {
   if (!value) return null
@@ -111,6 +138,8 @@ function DoctorArticleEditorSession() {
 
   const [pendingAction, setPendingAction] = useState(null)
   const [mobilePane, setMobilePane] = useState('write')
+  const [coverSelectionResetToken, setCoverSelectionResetToken] = useState(0)
+  const pendingCoverUploadRef = useRef(null)
 
   const isMountedRef = useRef(true)
   const mutatingRef = useRef(false)
@@ -162,6 +191,7 @@ function DoctorArticleEditorSession() {
   const confirmError = uiState.key === routeKey ? uiState.confirmError : ''
 
   const articleRef = useRef(null)
+  const staleLockRef = useRef(false)
   const navStateRef = useRef(location.state)
   useEffect(() => {
     articleRef.current = article
@@ -329,8 +359,147 @@ function DoctorArticleEditorSession() {
     })
   }, [reloadToken])
 
+  const syncCoverUpdatedArticle = useCallback((updatedArticle, nextNotice = '') => {
+    const nextKey = `${updatedArticle.id}:${reloadToken}`
+    articleRef.current = updatedArticle
+    setArticleState({ key: nextKey, article: updatedArticle, error: null })
+    // Preserve any unsaved text edits while synchronizing authoritative version and coverImageAlt.
+    setFormState(prev => {
+      const baseValues = prev.key === routeKey ? prev.values : toFormSnapshot(updatedArticle)
+      return {
+        key: nextKey,
+        values: {
+          ...baseValues,
+          coverImageAlt: updatedArticle.coverImageAlt ?? '',
+        },
+      }
+    })
+    setUiState(prev => {
+      const base = prev.key === routeKey ? prev.fieldErrors : {}
+      const nextErrors = { ...base }
+      delete nextErrors.coverImageAlt
+      return {
+        key: nextKey,
+        fieldErrors: nextErrors,
+        actionError: null,
+        notice: nextNotice,
+        confirmMode: null,
+        confirmError: '',
+      }
+    })
+    setCoverSelectionResetToken(token => token + 1)
+  }, [reloadToken, routeKey])
+
+  const executeCoverUpload = useCallback(async ({ file, coverImageAlt }) => {
+    const currentArticle = articleRef.current
+    if (mutatingRef.current || staleLockRef.current || loading || !currentArticle) return false
+
+    const opRouteKey = routeKey
+    const opId = activeOperationIdRef.current + 1
+    activeOperationIdRef.current = opId
+    mutatingRef.current = true
+    setPendingAction('cover-upload')
+    patchUi({ confirmMode: null, confirmError: '', actionError: null, notice: '' })
+
+    try {
+      const { article: updated } = await uploadDoctorArticleCover(currentArticle.id, {
+        file,
+        version: currentArticle.version,
+        coverImageAlt,
+      })
+      if (!isMountedRef.current || activeRouteKeyRef.current !== opRouteKey || activeOperationIdRef.current !== opId) {
+        return false
+      }
+      pendingCoverUploadRef.current = null
+      syncCoverUpdatedArticle(
+        updated,
+        currentArticle.status === 'published'
+          ? 'Cover image updated and live.'
+          : 'Cover image uploaded.',
+      )
+      return true
+    } catch (err) {
+      if (!isMountedRef.current || activeRouteKeyRef.current !== opRouteKey || activeOperationIdRef.current !== opId) {
+        return false
+      }
+      if (isAuthOrAccessError(err)) {
+        applyServerError(err, { actionType: 'cover-upload' })
+      } else {
+        const message = formatCoverErrorMessage(err)
+        const nextErr = Object.assign(new Error(message), {
+          code: err?.code,
+          status: err?.status,
+          isUncertainCoverFailure: !err?.status,
+        })
+        patchUi({ confirmMode: null, confirmError: '', actionError: nextErr })
+      }
+      return false
+    } finally {
+      if (activeOperationIdRef.current === opId) {
+        mutatingRef.current = false
+        if (isMountedRef.current) setPendingAction(null)
+      }
+    }
+  }, [applyServerError, loading, patchUi, routeKey, syncCoverUpdatedArticle])
+
+  const handleRequestUploadCover = useCallback(async ({ file, coverImageAlt }) => {
+    const currentArticle = articleRef.current
+    if (mutatingRef.current || staleLockRef.current || loading || !currentArticle) return false
+    if (currentArticle.status === 'published') {
+      pendingCoverUploadRef.current = { file, coverImageAlt }
+      patchUi({ confirmError: '', confirmMode: 'cover-upload' })
+      return false
+    }
+    return executeCoverUpload({ file, coverImageAlt })
+  }, [executeCoverUpload, loading, patchUi])
+
+  const executeCoverRemove = useCallback(async () => {
+    const currentArticle = articleRef.current
+    if (mutatingRef.current || staleLockRef.current || loading || !currentArticle) return
+
+    const opRouteKey = routeKey
+    const opId = activeOperationIdRef.current + 1
+    activeOperationIdRef.current = opId
+    mutatingRef.current = true
+    setPendingAction('cover-remove')
+    patchUi({ confirmError: '', actionError: null, notice: '' })
+
+    try {
+      const { article: updated } = await removeDoctorArticleCover(currentArticle.id, currentArticle.version)
+      if (!isMountedRef.current || activeRouteKeyRef.current !== opRouteKey || activeOperationIdRef.current !== opId) {
+        return
+      }
+      syncCoverUpdatedArticle(
+        updated,
+        currentArticle.status === 'published'
+          ? 'Cover image removed from published article.'
+          : 'Cover image removed.',
+      )
+    } catch (err) {
+      if (!isMountedRef.current || activeRouteKeyRef.current !== opRouteKey || activeOperationIdRef.current !== opId) {
+        return
+      }
+      if (isAuthOrAccessError(err)) {
+        applyServerError(err, { actionType: 'cover-remove' })
+      } else {
+        const message = formatCoverErrorMessage(err)
+        const nextErr = Object.assign(new Error(message), {
+          code: err?.code,
+          status: err?.status,
+          isUncertainCoverFailure: !err?.status,
+        })
+        patchUi({ confirmMode: null, confirmError: '', actionError: nextErr })
+      }
+    } finally {
+      if (activeOperationIdRef.current === opId) {
+        mutatingRef.current = false
+        if (isMountedRef.current) setPendingAction(null)
+      }
+    }
+  }, [applyServerError, loading, patchUi, routeKey, syncCoverUpdatedArticle])
+
   const handleSave = useCallback(async () => {
-    if (mutatingRef.current || loading || !eligibilityVerified) return
+    if (mutatingRef.current || staleLockRef.current || loading || !eligibilityVerified) return
     const currentArticle = articleRef.current
     const isPublished = currentArticle?.status === 'published'
 
@@ -397,7 +566,7 @@ function DoctorArticleEditorSession() {
   }, [applyServerError, eligibilityVerified, form, loading, navigate, patchUi, routeKey, syncSavedArticle])
 
   const handleSubmitForReview = useCallback(async () => {
-    if (mutatingRef.current || loading || !eligibilityVerified) return
+    if (mutatingRef.current || staleLockRef.current || loading || !eligibilityVerified) return
     const validation = validateArticleComplete(form)
     if (!validation.isValid) {
       patchUi({
@@ -477,7 +646,7 @@ function DoctorArticleEditorSession() {
 
   const handleConfirmWithdraw = useCallback(async () => {
     const currentArticle = articleRef.current
-    if (mutatingRef.current || !currentArticle) return
+    if (mutatingRef.current || staleLockRef.current || !currentArticle) return
 
     const opRouteKey = routeKey
     const opId = activeOperationIdRef.current + 1
@@ -542,6 +711,15 @@ function DoctorArticleEditorSession() {
   const isRejected = status === 'rejected'
   const isArchived = status === 'archived'
   const isConflict = effectiveActionError?.code === 'ARTICLE_CONFLICT'
+  const isUncertainOutcome = (
+    effectiveActionError?.code === 'COVER_UPLOAD_OUTCOME_UNCERTAIN'
+    || effectiveActionError?.code === 'COVER_REMOVAL_OUTCOME_UNCERTAIN'
+    || Boolean(effectiveActionError?.isUncertainCoverFailure)
+  )
+  const isStaleOrUncertain = isConflict || isUncertainOutcome
+  useEffect(() => {
+    staleLockRef.current = isStaleOrUncertain
+  }, [isStaleOrUncertain])
 
   const titleCount = unicodeLength(form.title.trim())
   const summaryCount = unicodeLength(form.summary.trim())
@@ -708,7 +886,7 @@ function DoctorArticleEditorSession() {
             {effectiveActionError && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950" role="alert">
                 <p className="font-medium">{effectiveActionError.message}</p>
-                {isConflict && (
+                {isStaleOrUncertain && (
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     {isDirty && (
                       <span className="text-xs text-rose-800">
@@ -834,6 +1012,21 @@ function DoctorArticleEditorSession() {
                   </div>
                 </section>
 
+                <DoctorArticleCoverSection
+                  article={article}
+                  coverImageAlt={form.coverImageAlt}
+                  coverImageAltError={fieldErrors.coverImageAlt}
+                  isEditable
+                  isNewMode={isNewMode}
+                  isPublished={isPublished}
+                  key={`${article?.id ?? 'new'}:${coverSelectionResetToken}`}
+                  onCoverImageAltChange={value => updateField('coverImageAlt', value)}
+                  onRequestRemoveCover={() => patchUi({ confirmError: '', confirmMode: 'cover-remove' })}
+                  onUploadCover={handleRequestUploadCover}
+                  pendingAction={pendingAction}
+                  staleLock={isStaleOrUncertain}
+                />
+
                 <section className="overflow-hidden rounded-2xl border border-[#d9d1c5] bg-white p-5 shadow-xs sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -910,7 +1103,7 @@ function DoctorArticleEditorSession() {
                   <div className="flex flex-wrap gap-3">
                     <button
                       className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#0f2747]/30 bg-white px-5 py-2.5 text-sm font-semibold text-[#0f2747] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] disabled:cursor-wait disabled:opacity-60"
-                      disabled={Boolean(pendingAction)}
+                      disabled={Boolean(pendingAction) || isStaleOrUncertain}
                       onClick={handleSave}
                       type="button"
                     >
@@ -926,7 +1119,7 @@ function DoctorArticleEditorSession() {
                     {(status === 'draft' || isRejected) && (
                       <button
                         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#2c7a68] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#236354] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] disabled:cursor-wait disabled:opacity-60"
-                        disabled={Boolean(pendingAction)}
+                        disabled={Boolean(pendingAction) || isStaleOrUncertain}
                         onClick={handleSubmitForReview}
                         type="button"
                       >
@@ -942,7 +1135,7 @@ function DoctorArticleEditorSession() {
                   {isPublished && (
                     <button
                       className="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 bg-rose-50 px-5 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-wait disabled:opacity-60"
-                      disabled={Boolean(pendingAction)}
+                      disabled={Boolean(pendingAction) || isStaleOrUncertain}
                       onClick={() => patchUi({ confirmError: '', confirmMode: 'withdraw' })}
                       type="button"
                     >
@@ -971,6 +1164,18 @@ function DoctorArticleEditorSession() {
                   </p>
                 )}
 
+                <DoctorArticleCoverSection
+                  article={article}
+                  coverImageAlt={article?.coverImageAlt ?? ''}
+                  isEditable={false}
+                  isNewMode={false}
+                  isPublished={false}
+                  onCoverImageAltChange={() => {}}
+                  onRequestRemoveCover={() => {}}
+                  onUploadCover={async () => false}
+                  pendingAction={pendingAction}
+                />
+
                 <div className="border-t border-slate-200 pt-5" data-testid="article-readonly-body">
                   <ArticleMarkdownRenderer markdown={article?.bodyMarkdown ?? ''} />
                 </div>
@@ -979,7 +1184,7 @@ function DoctorArticleEditorSession() {
                   <div className="border-t border-slate-200 pt-5">
                     <button
                       className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#0f2747]/30 bg-white px-5 py-2.5 text-sm font-semibold text-[#0f2747] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] disabled:cursor-wait disabled:opacity-60"
-                      disabled={Boolean(pendingAction)}
+                      disabled={Boolean(pendingAction) || isStaleOrUncertain}
                       onClick={() => patchUi({ confirmError: '', confirmMode: 'withdraw' })}
                       type="button"
                     >
@@ -1024,6 +1229,44 @@ function DoctorArticleEditorSession() {
         }}
         open={confirmMode === 'leave'}
         title="Discard unsaved changes?"
+      />
+
+      <ArticleConfirmDialog
+        cancelLabel="Cancel"
+        confirmLabel={article?.hasCoverImage ? 'Replace live cover' : 'Publish cover image'}
+        confirmTone="primary"
+        description="This article is currently published. Updating its cover image becomes publicly visible immediately and creates a new published revision."
+        eyebrow="Live article cover"
+        onClose={() => {
+          pendingCoverUploadRef.current = null
+          patchUi({ confirmMode: null })
+        }}
+        onConfirm={() => {
+          const pending = pendingCoverUploadRef.current
+          if (pending) {
+            executeCoverUpload(pending)
+          }
+        }}
+        open={confirmMode === 'cover-upload'}
+        pending={pendingAction === 'cover-upload'}
+        title="Update live cover image?"
+      />
+
+      <ArticleConfirmDialog
+        cancelLabel="Cancel"
+        confirmLabel="Remove cover"
+        confirmTone="danger"
+        description={
+          isPublished
+            ? 'Removing the cover image from a published article becomes publicly visible immediately and clears its alternative text.'
+            : 'Removing this cover image clears the image and its alternative text from this article.'
+        }
+        eyebrow={isPublished ? 'Live article cover' : 'Remove cover image'}
+        onClose={() => patchUi({ confirmMode: null })}
+        onConfirm={executeCoverRemove}
+        open={confirmMode === 'cover-remove'}
+        pending={pendingAction === 'cover-remove'}
+        title="Remove cover image?"
       />
 
       <PublicFooter />
