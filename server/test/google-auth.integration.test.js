@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js'
 import { createGoogleAuthRepository } from '../src/data-access/google-auth.repository.js'
 import { getPool } from '../src/db/pool.js'
 import { createGoogleIdTokenVerifier } from '../src/security/google-oidc.js'
+import { hashPassword } from '../src/security/password.js'
 import { createGoogleAuthService } from '../src/services/google-auth.service.js'
 
 const hasDatabase = Boolean(process.env.DATABASE_URL)
@@ -475,5 +476,117 @@ describe.skipIf(!hasDatabase)('Google Patient sign-in, linking, and onboarding i
       .send({ credential: token })
       .expect(401)
     expect(replayRes.body.error.code).toBe('GOOGLE_NONCE_INVALID')
+  })
+
+  it('supports doctor Google registration, enforces doctor onboarding guard, prevents cross-role sign-in, and links existing doctors securely', async () => {
+    const specResult = await pool.query(
+      "INSERT INTO specializations (name) VALUES ('General Medicine') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+    )
+    const specId = Number(specResult.rows[0].id)
+
+    // 1. Register a new Doctor via Google (role: 'doctor')
+    const docAgent = request.agent(app)
+    const cfg1 = await docAgent.get('/api/auth/google/config').expect(200)
+    const docToken = await issueGoogleToken({
+      sub: 'sub-new-doctor',
+      email: 'dr.google@gmail.com',
+      name: 'Dr. Kavita Iyer',
+      nonce: cfg1.body.nonce,
+    })
+
+    const regRes = await docAgent.post('/api/auth/google')
+      .send({ credential: docToken, role: 'doctor' })
+      .expect(200)
+    expect(regRes.body.status).toBe('ONBOARDING_REQUIRED')
+    expect(regRes.body.user.role).toBe('doctor')
+    expect(regRes.body.user.onboardingRequired).toBe(true)
+
+    // 2. Incomplete Google Doctor is blocked from protected doctor endpoints (403 ONBOARDING_REQUIRED)
+    const blockedProfile = await docAgent.get('/api/doctors/me/profile').expect(403)
+    expect(blockedProfile.body.error.code).toBe('ONBOARDING_REQUIRED')
+    const blockedVerif = await docAgent.get('/api/doctors/me/verification').expect(403)
+    expect(blockedVerif.body.error.code).toBe('ONBOARDING_REQUIRED')
+
+    // 3. Complete doctor Google onboarding
+    const csrfRes = await docAgent.get('/api/auth/csrf').expect(200)
+    const onboardRes = await docAgent.post('/api/auth/google/complete-doctor-onboarding')
+      .set('X-CSRF-Token', csrfRes.body.csrfToken)
+      .send({
+        fullName: 'Dr. Kavita Iyer',
+        mobileNumber: '9876543211',
+        qualification: 'MBBS, MD',
+        experienceYears: 8,
+        specializationIds: [specId],
+        clinicState: 'Karnataka',
+        clinicDistrict: 'Bengaluru (Bangalore) Urban',
+        clinicCity: 'Bengaluru',
+        defaultFee: 650,
+      })
+      .expect(200)
+    expect(onboardRes.body.user.onboardingRequired).toBe(false)
+
+    // Verification is now accessible and still requires mandatory documents (never auto-approved)
+    const verifRes = await docAgent.get('/api/doctors/me/verification').expect(200)
+    expect(verifRes.body.verification.status).toBe('missing_credentials')
+    expect(verifRes.body.verification.missingDocumentTypes).toContain('registration_certificate')
+    expect(verifRes.body.verification.missingDocumentTypes).toContain('degree_certificate')
+    expect(verifRes.body.verification.missingDocumentTypes).toContain('specialization_certificate')
+
+    // 4. Cross-role isolation: Doctor Google account cannot sign in on Patient portal
+    const patPortalAgent = request.agent(app)
+    const cfgCross = await patPortalAgent.get('/api/auth/google/config').expect(200)
+    const crossToken = await issueGoogleToken({
+      sub: 'sub-new-doctor',
+      email: 'dr.google@gmail.com',
+      nonce: cfgCross.body.nonce,
+    })
+    const crossRes = await patPortalAgent.post('/api/auth/google')
+      .send({ credential: crossToken, role: 'patient' })
+      .expect(403)
+    expect(crossRes.body.error.code).toBe('GOOGLE_ROLE_NOT_ALLOWED')
+
+    // 5. Existing password-registered Doctor does NOT auto-link on Google sign-in, and can link with password reauth
+    const pwHash = await hashPassword('DoctorSecurePass2026!')
+    const existingDoc = await pool.query(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES ('Dr. Existing', 'dr.existing@gmail.com', $1, 'doctor')
+       RETURNING id`,
+      [pwHash],
+    )
+    await pool.query(
+      "INSERT INTO doctor_profiles (user_id, qualification, experience_years) VALUES ($1, 'MBBS', 5)",
+      [existingDoc.rows[0].id],
+    )
+
+    const unlinkedAgent = request.agent(app)
+    const cfgUnlinked = await unlinkedAgent.get('/api/auth/google/config').expect(200)
+    const unlinkedToken = await issueGoogleToken({
+      sub: 'sub-existing-doc',
+      email: 'dr.existing@gmail.com',
+      nonce: cfgUnlinked.body.nonce,
+    })
+    const unlinkedRes = await unlinkedAgent.post('/api/auth/google')
+      .send({ credential: unlinkedToken, role: 'doctor' })
+      .expect(409)
+    expect(unlinkedRes.body.error.code).toBe('ACCOUNT_LINKING_REQUIRED')
+
+    await unlinkedAgent.post('/api/auth/login')
+      .send({ email: 'dr.existing@gmail.com', password: 'DoctorSecurePass2026!' })
+      .expect(200)
+    const docCsrf = await unlinkedAgent.get('/api/auth/csrf').expect(200)
+    const cfgLink = await unlinkedAgent.get('/api/auth/google/config').expect(200)
+    const linkToken = await issueGoogleToken({
+      sub: 'sub-existing-doc',
+      email: 'dr.existing@gmail.com',
+      nonce: cfgLink.body.nonce,
+    })
+    await unlinkedAgent.post('/api/auth/google/link')
+      .set('X-CSRF-Token', docCsrf.body.csrfToken)
+      .send({ credential: linkToken, currentPassword: 'DoctorSecurePass2026!' })
+      .expect(200)
+
+    const profRes = await unlinkedAgent.get('/api/doctors/me/profile').expect(200)
+    expect(profRes.body.profile.googleLinked).toBe(true)
+    expect(profRes.body.profile.googleEmail).toBe('dr.existing@gmail.com')
   })
 })

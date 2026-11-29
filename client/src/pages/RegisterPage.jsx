@@ -371,13 +371,18 @@ export function RegisterPage() {
     setSubmitting(true)
     setApiError('')
     try {
-      const result = await signInWithGoogle(credential)
+      const result = await signInWithGoogle(credential, role)
       await authContext?.refresh?.()
+      const resolvedRole = result?.user?.role || role
       if (result.status === 'ONBOARDING_REQUIRED') {
-        const onboardingQuery = roleReturnTo ? `?${new URLSearchParams({ returnTo: roleReturnTo }).toString()}` : ''
-        navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+        if (resolvedRole === 'doctor') {
+          navigate('/doctor/google/onboarding', { replace: true })
+        } else {
+          const onboardingQuery = roleReturnTo ? `?${new URLSearchParams({ returnTo: roleReturnTo }).toString()}` : ''
+          navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+        }
       } else {
-        navigate(roleAwareReturnTo(returnTo, 'patient'), { replace: true })
+        navigate(roleAwareReturnTo(returnTo, resolvedRole), { replace: true })
       }
     } catch (error) {
       setApiError(mapGoogleAuthError(error, t))
@@ -918,7 +923,7 @@ export function RegisterPage() {
         </form>
 
         <div className="mt-5 border-t border-[#EAE5DA] pt-4 text-sm text-[#43545F]">
-          {role === 'patient' && currentStep === 1 && googleConfig.enabled && (
+          {currentStep === 1 && googleConfig.enabled && (
             <div className="mb-5 space-y-3">
               <div className="flex items-center gap-3 text-xs text-[#5B6B76]">
                 <span className="h-px flex-1 bg-[#E5DEC9]" />

@@ -107,7 +107,7 @@ describe('LoginPage role tabs and onboarding integration', () => {
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
   })
 
-  it('shows Google sign-in container only on Patient tab when Google auth is enabled', async () => {
+  it('shows Google sign-in container on both Patient and Doctor tabs when Google auth is enabled', async () => {
     getGoogleAuthConfigMock.mockResolvedValueOnce({
       enabled: true,
       clientId: 'test-google-client-id',
@@ -120,7 +120,7 @@ describe('LoginPage role tabs and onboarding integration', () => {
 
     const doctorTab = document.getElementById('login-tab-doctor')
     await act(async () => doctorTab.click())
-    expect(host.querySelector('[data-testid="google-signin-container"]')).toBeNull()
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
   })
 
   it('redirects doctors away from patient-only returnTo=/profile and preserves patient booking redirects', async () => {

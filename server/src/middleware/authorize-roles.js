@@ -13,8 +13,8 @@ export function authorizeRoles(...args) {
       return
     }
 
-    if (!allowIncompleteOnboarding && request.authUser.role === 'patient' && request.authUser.onboardingRequired) {
-      next(new AppError(403, 'ONBOARDING_REQUIRED', 'Complete patient onboarding before accessing this feature'))
+    if (!allowIncompleteOnboarding && ['patient', 'doctor'].includes(request.authUser.role) && request.authUser.onboardingRequired) {
+      next(new AppError(403, 'ONBOARDING_REQUIRED', 'Complete onboarding before accessing this feature'))
       return
     }
 

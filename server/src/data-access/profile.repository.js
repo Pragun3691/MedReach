@@ -67,6 +67,8 @@ async function queryDoctorProfile(queryable, userId) {
        v.submitted_at,
        v.reviewed_at,
        v.rejection_reason,
+       (gi.id IS NOT NULL) AS google_linked,
+       gi.provider_email AS google_email,
        COALESCE((
          SELECT jsonb_agg(
            jsonb_build_object('id', s.id, 'name', s.name)
@@ -79,6 +81,7 @@ async function queryDoctorProfile(queryable, userId) {
      FROM users u
      JOIN doctor_profiles d ON d.user_id = u.id
      LEFT JOIN doctor_verifications v ON v.doctor_id = d.user_id
+     LEFT JOIN user_external_identities gi ON gi.user_id = u.id AND gi.provider = 'google'
      WHERE u.id = $1 AND u.role = 'doctor'`,
     [userId],
   )

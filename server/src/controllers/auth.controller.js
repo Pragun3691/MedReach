@@ -4,6 +4,7 @@ import { googleAuthService } from '../services/google-auth.service.js'
 import { destroySession, regenerateSession, saveSession } from '../session/session-lifecycle.js'
 import { sessionCookieName, sessionCookieOptions } from '../session/session.js'
 import {
+  doctorGoogleOnboardingSchema,
   doctorRegistrationSchema,
   forgotPasswordSchema,
   googleLinkSchema,
@@ -174,7 +175,7 @@ export function createAuthController(
     },
 
     async googleSignIn(request, response) {
-      const { credential } = googleSignInSchema.parse(request.body)
+      const { credential, role } = googleSignInSchema.parse(request.body)
       let expectedNonce
       if (typeof googleAuth.consumeNonce === 'function') {
         expectedNonce = await googleAuth.consumeNonce({ sessionId: request.sessionID, credential })
@@ -185,7 +186,7 @@ export function createAuthController(
         }
       }
 
-      const result = await googleAuth.signInWithGoogle({ credential, expectedNonce })
+      const result = await googleAuth.signInWithGoogle({ credential, expectedNonce, role })
 
       await regenerateSession(request)
       request.session.userId = result.user.id
@@ -205,7 +206,10 @@ export function createAuthController(
           await saveSession(request)
         }
       }
-      const result = await googleAuth.linkExistingPatient({
+      const linker = typeof googleAuth.linkExistingAccount === 'function'
+        ? googleAuth.linkExistingAccount.bind(googleAuth)
+        : googleAuth.linkExistingPatient.bind(googleAuth)
+      const result = await linker({
         userId: request.authUser.id,
         credential,
         currentPassword,
@@ -217,6 +221,12 @@ export function createAuthController(
     async completeGoogleOnboarding(request, response) {
       const input = googleOnboardingSchema.parse(request.body)
       const result = await googleAuth.completeOnboarding(request.authUser.id, input)
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async completeDoctorGoogleOnboarding(request, response) {
+      const input = doctorGoogleOnboardingSchema.parse(request.body)
+      const result = await googleAuth.completeDoctorOnboarding(request.authUser.id, input)
       response.set('Cache-Control', 'no-store').status(200).json(result)
     },
   }

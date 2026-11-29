@@ -63,9 +63,19 @@ export function createGoogleAuthService({
       return consumed ? tokenNonce : null
     },
 
-    async signInWithGoogle({ credential, expectedNonce }) {
+    async signInWithGoogle({ credential, expectedNonce, role = 'patient' }) {
+      if (!['patient', 'doctor'].includes(role)) {
+        throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Google sign-in is only available for Patient and Doctor accounts')
+      }
       const identity = await verifier.verifyIdToken(credential, { expectedNonce, requireNonce: true })
-      const result = await repository.findOrCreatePatientByGoogleIdentity(identity)
+      const finder = typeof repository.findOrCreateUserByGoogleIdentity === 'function'
+        ? repository.findOrCreateUserByGoogleIdentity({ ...identity, role })
+        : repository.findOrCreatePatientByGoogleIdentity(identity)
+      const result = await finder
+
+      if (result.outcome === 'ROLE_NOT_ALLOWED') {
+        throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Google sign-in is not permitted for this role')
+      }
 
       if (result.outcome === 'EMAIL_EXISTS_UNLINKED') {
         throw new AppError(
@@ -79,8 +89,16 @@ export function createGoogleAuthService({
       if (!user.is_enabled) {
         throw new AppError(403, 'ACCOUNT_DISABLED', 'This account is disabled')
       }
-      if (user.role !== 'patient') {
-        throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Google sign-in is available for Patient accounts only')
+      if (user.role !== role) {
+        throw new AppError(
+          403,
+          'GOOGLE_ROLE_NOT_ALLOWED',
+          user.role === 'doctor'
+            ? 'This Google account is registered as a Doctor. Use the Doctor portal to sign in.'
+            : user.role === 'patient'
+              ? 'This Google account is registered as a Patient. Use the Patient portal to sign in.'
+              : 'Google sign-in is not permitted for Admin accounts',
+        )
       }
 
       return {
@@ -89,13 +107,13 @@ export function createGoogleAuthService({
       }
     },
 
-    async linkExistingPatient({ userId, credential, currentPassword, expectedNonce }) {
+    async linkExistingAccount({ userId, credential, currentPassword, expectedNonce }) {
       const user = await repository.getUserForExplicitLinking(userId)
       if (!user || !user.is_enabled) {
         throw new AppError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required')
       }
-      if (user.role !== 'patient') {
-        throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Only Patient accounts can link Google sign-in')
+      if (!['patient', 'doctor'].includes(user.role)) {
+        throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Only Patient and Doctor accounts can link Google sign-in')
       }
       if (!user.password_hash?.startsWith('$argon2id$')) {
         throw new AppError(400, 'PASSWORD_NOT_SET', 'Set a password before linking an external sign-in provider')
@@ -126,6 +144,10 @@ export function createGoogleAuthService({
       return { linked: true }
     },
 
+    linkExistingPatient(args) {
+      return this.linkExistingAccount(args)
+    },
+
     async completeOnboarding(userId, input) {
       try {
         const updated = await repository.completePatientOnboarding({
@@ -136,6 +158,27 @@ export function createGoogleAuthService({
           throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Onboarding completion is only available for active Patient accounts')
         }
         return { user: mapGoogleUser(updated) }
+      } catch (error) {
+        if (error?.code === '23505' && error.constraint === 'users_mobile_number_unique_idx') {
+          throw new AppError(409, 'MOBILE_IN_USE', 'This mobile number is already associated with another account')
+        }
+        throw error
+      }
+    },
+
+    async completeDoctorOnboarding(userId, input) {
+      try {
+        const result = await repository.completeDoctorOnboarding({
+          userId,
+          ...input,
+        })
+        if (!result || result.outcome === 'ROLE_NOT_ALLOWED') {
+          throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Doctor onboarding completion is only available for active Doctor accounts')
+        }
+        if (result.outcome === 'INVALID_SPECIALIZATION') {
+          throw new AppError(400, 'INVALID_SPECIALIZATION', 'Select valid medical specializations')
+        }
+        return { user: mapGoogleUser(result.user) }
       } catch (error) {
         if (error?.code === '23505' && error.constraint === 'users_mobile_number_unique_idx') {
           throw new AppError(409, 'MOBILE_IN_USE', 'This mobile number is already associated with another account')

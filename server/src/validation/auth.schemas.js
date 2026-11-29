@@ -103,6 +103,7 @@ export const resetPasswordSchema = z.object({
 
 export const googleSignInSchema = z.object({
   credential: z.string().trim().min(1).max(8192),
+  role: z.enum(['patient', 'doctor']).default('patient'),
 }).strict()
 
 export const googleLinkSchema = z.object({
@@ -122,4 +123,21 @@ export const googleOnboardingSchema = z.object({
   district: z.string().trim().min(1).max(100),
 }).strict().superRefine((value, ctx) => {
   validateStateDistrictPair({ state: value.state, district: value.district, districtField: 'district' }, ctx)
+})
+
+export const doctorGoogleOnboardingSchema = z.object({
+  fullName: fullNameSchema,
+  mobileNumber: mobileNumberSchema,
+  qualification: z.string().trim().min(2).max(500),
+  experienceYears: z.number().int().min(0).max(80),
+  specializationIds: z.array(z.number().int().positive()).min(1).max(20)
+    .refine(values => new Set(values).size === values.length, 'Specializations must be unique'),
+  bio: optionalText(4000),
+  clinicName: optionalText(160),
+  clinicState: optionalIndianStateSchema,
+  clinicCity: optionalText(100),
+  clinicDistrict: optionalText(100),
+  defaultFee: z.number().min(0).max(100000).optional(),
+}).strict().superRefine((value, ctx) => {
+  validateStateDistrictPair({ state: value.clinicState, district: value.clinicDistrict, districtField: 'clinicDistrict' }, ctx)
 })

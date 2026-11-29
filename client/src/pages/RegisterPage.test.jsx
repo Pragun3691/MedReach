@@ -456,7 +456,7 @@ describe('Multi-step Patient & Doctor registration regression suite', () => {
     expect(field('email').value).toBe(account.email)
   })
 
-  it('shows Google sign-in on Patient Step 1 only when enabled and hides it for Doctor registration', async () => {
+  it('shows Google sign-in on Step 1 for both Patient and Doctor registration when enabled', async () => {
     api.getGoogleAuthConfig.mockResolvedValue({
       enabled: true,
       clientId: 'test-google-client-id',
@@ -468,7 +468,7 @@ describe('Multi-step Patient & Doctor registration regression suite', () => {
 
     const doctorTab = [...host.querySelectorAll('[role="tab"], a')].find(el => el.getAttribute('href')?.includes('role=doctor'))
     await click(doctorTab)
-    expect(host.querySelector('[data-testid="google-signin-container"]')).toBeNull()
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
   })
 
   it('supports Hindi labels and error messages on patient registration', async () => {

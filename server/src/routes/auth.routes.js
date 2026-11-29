@@ -73,8 +73,9 @@ export function createAuthRouter(
 
   router.get('/google/config', privateResponses, controller.googleConfig)
   router.post('/google', privateResponses, loginLimiter, controller.googleSignIn)
-  router.post('/google/link', privateResponses, authenticate, authorizeRoles('patient'), requireCsrf, controller.googleLink)
+  router.post('/google/link', privateResponses, authenticate, authorizeRoles('patient', 'doctor'), requireCsrf, controller.googleLink)
   router.post('/google/complete-onboarding', privateResponses, authenticate, authorizeRoles({ allowIncompleteOnboarding: true, allowUnverifiedContact: true }, 'patient'), requireCsrf, controller.completeGoogleOnboarding)
+  router.post('/google/complete-doctor-onboarding', privateResponses, authenticate, authorizeRoles({ allowIncompleteOnboarding: true, allowUnverifiedContact: true }, 'doctor'), requireCsrf, controller.completeDoctorGoogleOnboarding)
 
   return router
 }

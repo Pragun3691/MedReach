@@ -62,5 +62,9 @@ export function ProtectedRoute({ allowedRoles, allowIncompleteOnboarding = false
     return <Navigate replace to={`/google/onboarding?${new URLSearchParams({ returnTo }).toString()}`} />
   }
 
+  if (currentUser?.role === 'doctor' && currentUser?.onboardingRequired && !allowIncompleteOnboarding) {
+    return <Navigate replace to="/doctor/google/onboarding" />
+  }
+
   return children
 }

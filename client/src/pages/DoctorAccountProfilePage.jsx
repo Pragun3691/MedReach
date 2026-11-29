@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ContactVerificationCard } from '../components/ContactVerificationCard.jsx'
+import { GoogleLinkingSection } from '../components/GoogleLinkingSection.jsx'
 import { IndianLocationFields } from '../components/IndianLocationFields.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { getMyDoctorProfile, updateMyDoctorProfile } from '../lib/api.js'
+import { getGoogleAuthConfig, getMyDoctorProfile, updateMyDoctorProfile } from '../lib/api.js'
 import { specializationDisplayName } from '../i18n/messages.js'
 
 function getInitials(fullName = '') {
@@ -52,9 +53,22 @@ export function DoctorAccountProfilePage() {
   const [activeSection, setActiveSection] = useState('practice')
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [googleConfig, setGoogleConfig] = useState({ enabled: false, clientId: null, nonce: null })
 
   const requestKey = String(requestVersion)
   const retry = useCallback(() => setRequestVersion(value => value + 1), [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.resolve(getGoogleAuthConfig?.(controller.signal))
+      .then(config => {
+        if (config?.enabled && config?.clientId) {
+          setGoogleConfig(config)
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -442,6 +456,14 @@ export function DoctorAccountProfilePage() {
                     </div>
                   </dl>
                   <ContactVerificationCard />
+                  <GoogleLinkingSection
+                    googleConfig={googleConfig}
+                    googleEmail={profile.googleEmail}
+                    googleLinked={profile.googleLinked}
+                    inputId="doctor-google-link-password"
+                    onConfigRefresh={setGoogleConfig}
+                    onLinked={() => setState(current => (current.profile ? { ...current, profile: { ...current.profile, googleLinked: true } } : current))}
+                  />
                 </section>
               </div>
             </div>

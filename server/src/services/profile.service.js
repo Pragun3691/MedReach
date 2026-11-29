@@ -48,6 +48,8 @@ function mapDoctorProfile(row) {
       reviewedAt: row.reviewed_at ?? null,
       rejectionReason: row.rejection_reason ?? null,
     },
+    googleLinked: Boolean(row.google_linked),
+    googleEmail: row.google_email ?? null,
     updatedAt: row.updated_at,
   }
 }

@@ -12,7 +12,9 @@ import { NotificationsPage } from './pages/NotificationsPage.jsx'
 import { RegisterPage } from './pages/RegisterPage.jsx'
 import { useLanguage } from './hooks/useLanguage.js'
 import { AdminDoctorVerificationsPage } from './pages/AdminDoctorVerificationsPage.jsx'
+import { AdminRefundsPage } from './pages/AdminRefundsPage.jsx'
 import { DoctorAccountProfilePage } from './pages/DoctorAccountProfilePage.jsx'
+import { DoctorGoogleOnboardingPage } from './pages/DoctorGoogleOnboardingPage.jsx'
 import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx'
 import { GoogleOnboardingPage } from './pages/GoogleOnboardingPage.jsx'
@@ -54,7 +56,12 @@ function App() {
         path="/google/onboarding"
         element={<ProtectedRoute allowedRoles={['patient']} allowIncompleteOnboarding><GoogleOnboardingPage /></ProtectedRoute>}
       />
+      <Route
+        path="/doctor/google/onboarding"
+        element={<ProtectedRoute allowedRoles={['doctor']} allowIncompleteOnboarding><DoctorGoogleOnboardingPage /></ProtectedRoute>}
+      />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
+      <Route path="/admin/refunds" element={<ProtectedRoute allowedRoles={['admin']}><AdminRefundsPage /></ProtectedRoute>} />
       <Route path="/doctor/verification" element={<ProtectedRoute allowedRoles={['doctor']}><DoctorVerificationPage /></ProtectedRoute>} />
       <Route
         path="/appointments"

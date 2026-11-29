@@ -45,6 +45,10 @@ export function LoginPage() {
         navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
         return
       }
+      if (currentUser.role === 'doctor' && currentUser.onboardingRequired) {
+        navigate('/doctor/google/onboarding', { replace: true })
+        return
+      }
       navigate(roleAwareReturnTo(returnTo, currentUser.role), { replace: true })
     }
   }, [currentUser, navigate, returnTo, status])
@@ -77,15 +81,20 @@ export function LoginPage() {
     setSubmitting(true)
     setApiError('')
     try {
-      const result = await signInWithGoogle(credential)
+      const result = await signInWithGoogle(credential, portal)
       await refresh?.()
+      const resolvedRole = result?.user?.role || portal
       if (result.status === 'ONBOARDING_REQUIRED') {
-        const onboardingQuery = isReturnToAllowedForRole(returnTo, 'patient') && returnTo !== '/'
-          ? `?${new URLSearchParams({ returnTo }).toString()}`
-          : ''
-        navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+        if (resolvedRole === 'doctor') {
+          navigate('/doctor/google/onboarding', { replace: true })
+        } else {
+          const onboardingQuery = isReturnToAllowedForRole(returnTo, 'patient') && returnTo !== '/'
+            ? `?${new URLSearchParams({ returnTo }).toString()}`
+            : ''
+          navigate(`/google/onboarding${onboardingQuery}`, { replace: true })
+        }
       } else {
-        navigate(roleAwareReturnTo(returnTo, 'patient'), { replace: true })
+        navigate(roleAwareReturnTo(returnTo, resolvedRole), { replace: true })
       }
     } catch (error) {
       setApiError(mapGoogleAuthError(error, t))
@@ -270,7 +279,7 @@ export function LoginPage() {
             </button>
           </form>
 
-          {portal === 'patient' && googleConfig.enabled && (
+          {googleConfig.enabled && (
             <div className="mt-5 space-y-3">
               <div className="flex items-center gap-3 text-xs text-[#5B6B76]">
                 <span className="h-px flex-1 bg-[#E5DEC9]" />
