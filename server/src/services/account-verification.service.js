@@ -79,7 +79,12 @@ export function createAccountVerificationService({
       try {
         await this.requestEmailVerification(userId)
         return true
-      } catch {
+      } catch (error) {
+        console.warn('Initial verification email delivery failed', {
+          code: error?.code ?? 'UNKNOWN_ERROR',
+          status: error?.status ?? null,
+          ...(error?.providerDiagnostic ? { providerDiagnostic: error.providerDiagnostic } : {}),
+        })
         return false
       }
     },

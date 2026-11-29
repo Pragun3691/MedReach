@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { appointmentRepository } from '../data-access/appointment.repository.js'
 import { PaymentDataError, paymentRepository } from '../data-access/payment.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { defaultDeliveryProviders, sendBookingConfirmationEmailSafely } from './delivery-provider.js'
 import { defaultPaymentProvider } from './razorpay.service.js'
 
 function mapPayment(row) {
@@ -66,6 +67,7 @@ export function createPaymentService({
   repository = paymentRepository,
   provider = defaultPaymentProvider,
   appointments = appointmentRepository,
+  emailProvider = defaultDeliveryProviders.emailProvider,
 } = {}) {
   return {
     getClientConfig() {
@@ -305,6 +307,11 @@ export function createPaymentService({
         )
       }
 
+      if (outcome.outcome === 'CONFIRMED' && outcome.appointmentId) {
+        const appointmentRow = await appointments.findById(outcome.appointmentId).catch(() => null)
+        await sendBookingConfirmationEmailSafely(emailProvider, appointmentRow)
+      }
+
       return {
         payment: mapPayment(outcome.payment),
         appointmentId: Number(outcome.payment.appointment_id),
@@ -375,10 +382,14 @@ export function createPaymentService({
           return { reconciliationRequired: true, handled: true }
         }
 
-        await repository.confirmCapturedPayment({
+        const outcome = await repository.confirmCapturedPayment({
           paymentId: paymentRow.id,
           razorpayPaymentId,
         })
+        if (outcome?.outcome === 'CONFIRMED' && outcome.appointmentId) {
+          const appointmentRow = await appointments.findById(outcome.appointmentId).catch(() => null)
+          await sendBookingConfirmationEmailSafely(emailProvider, appointmentRow)
+        }
         return { confirmed: true, handled: true }
       }
 

@@ -5,6 +5,7 @@ import {
 import { AppError } from '../errors/app-error.js'
 import { consultationTimes, isConsultationEditable, isWithin } from './consultation-lifecycle.js'
 import { JaasConfigurationError, jaasTokenService } from './jaas-token.service.js'
+import { defaultDeliveryProviders, sendBookingConfirmationEmailSafely } from './delivery-provider.js'
 import { defaultPaymentProvider } from './razorpay.service.js'
 
 function optionalNumber(value) {
@@ -158,6 +159,7 @@ export function createAppointmentService(
   clock = () => new Date(),
   tokenService = jaasTokenService,
   paymentProvider = defaultPaymentProvider,
+  emailProvider = defaultDeliveryProviders.emailProvider,
 ) {
   return {
     async book(patient, slotId) {
@@ -170,6 +172,7 @@ export function createAppointmentService(
           blockPaidWithoutCheckout: Boolean(paymentConfig.paymentRequired),
           paymentProviderAvailable: Boolean(paymentConfig.enabled),
         })
+        await sendBookingConfirmationEmailSafely(emailProvider, row)
         return mapAppointment(row, patient, clock())
       } catch (error) {
         translateDataError(error)

@@ -47,6 +47,7 @@ const appointmentSelect = `
     a.created_at,
     a.updated_at,
     patient_user.full_name AS patient_name,
+    patient_user.email AS patient_email,
     ab.doctor_id,
     doctor_user.full_name AS doctor_name,
     s.start_at,
