@@ -16,7 +16,7 @@ import { createPublicDoctorRouter } from './routes/public-doctor.routes.js'
 import { createSpecializationRouter } from './routes/specialization.routes.js'
 import { createNotificationRouter } from './routes/notification.routes.js'
 import { createDoctorProfileRouter, createPatientProfileRouter } from './routes/profile.routes.js'
-import { createPaymentRouter, createPaymentWebhookRouter } from './routes/payment.routes.js'
+import { createAdminPaymentRouter, createPaymentRouter, createPaymentWebhookRouter } from './routes/payment.routes.js'
 import { createSessionMiddleware } from './session/session.js'
 import { accountVerificationService } from './services/account-verification.service.js'
 import { authService } from './services/auth.service.js'
@@ -74,6 +74,7 @@ export function createApp({
   app.use('/api/specializations', createSpecializationRouter(specializations))
   app.use('/api/admin/doctor-verifications', createAdminCredentialRouter(doctorCredentials, authenticate))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))
+  app.use('/api/admin/payments', createAdminPaymentRouter(payments, authenticate))
   app.use('/api/doctors/me/verification', createDoctorVerificationRouter(verifications, authenticate))
   app.use('/api/doctors', createDoctorProfileRouter(profiles, authenticate))
   app.use('/api/doctors', createDoctorAppointmentRouter(appointments, authenticate))

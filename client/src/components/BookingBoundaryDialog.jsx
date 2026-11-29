@@ -46,7 +46,7 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const [selectedDocIds, setSelectedDocIds] = useState([])
   const [confirmedAppointmentId, setConfirmedAppointmentId] = useState(null)
   const [failedShares, setFailedShares] = useState([])
-  const [paymentConfigState, setPaymentConfigState] = useState({ key: null, enabled: false, mode: 'test', keyId: null })
+  const [paymentConfigState, setPaymentConfigState] = useState({ key: null, enabled: false, paymentRequired: true, mode: 'test', keyId: null })
   const [paymentStage, setPaymentStage] = useState('idle') // idle | creating | checkout | verifying
   const idempotencyKeyRef = useRef('')
 
@@ -59,9 +59,9 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const registerUrl = `/register?${new URLSearchParams({ role: 'patient', returnTo }).toString()}`
   const patientCanConfirm = status === 'authenticated' && currentUser?.role === 'patient'
   const restrictedRole = status === 'authenticated' && currentUser?.role !== 'patient'
-  const isPaidBooking = !rescheduleFrom && Number(slot.fee) > 0
+  const isPaidSlot = !rescheduleFrom && Number(slot.fee) > 0
   const docsKey = patientCanConfirm ? `patient:${currentUser.id}` : null
-  const paymentConfigKey = patientCanConfirm && isPaidBooking ? `paycfg:${currentUser.id}:${slot.id}` : null
+  const paymentConfigKey = patientCanConfirm && isPaidSlot ? `paycfg:${currentUser.id}:${slot.id}` : null
 
   useEffect(() => {
     if (!paymentConfigKey || typeof getPaymentConfig !== 'function') return undefined
@@ -72,13 +72,14 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
         setPaymentConfigState({
           key: currentKey,
           enabled: Boolean(cfg?.enabled),
+          paymentRequired: cfg?.paymentRequired ?? Boolean(cfg?.enabled),
           mode: cfg?.mode ?? 'test',
           keyId: cfg?.keyId ?? null,
         })
       })
       .catch(err => {
         if (err.name !== 'AbortError') {
-          setPaymentConfigState({ key: currentKey, enabled: false, mode: 'test', keyId: null })
+          setPaymentConfigState({ key: currentKey, enabled: false, paymentRequired: true, mode: 'test', keyId: null })
         }
       })
     return () => controller.abort()
@@ -87,9 +88,11 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const paymentConfig = {
     loading: Boolean(paymentConfigKey) && paymentConfigState.key !== paymentConfigKey,
     enabled: paymentConfigState.key === paymentConfigKey && paymentConfigState.enabled,
+    paymentRequired: paymentConfigState.key === paymentConfigKey ? paymentConfigState.paymentRequired : true,
     mode: paymentConfigState.mode,
     keyId: paymentConfigState.keyId,
   }
+  const isPaidBooking = isPaidSlot && paymentConfig.paymentRequired
 
   useEffect(() => {
     if (!docsKey) return undefined

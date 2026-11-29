@@ -33,9 +33,11 @@ const appointmentSelect = `
     consultation.started_at AS consultation_started_at,
     consultation.finished_at AS consultation_finished_at,
     bp.id AS payment_id,
+    bp.mode AS payment_mode,
     bp.status AS payment_status,
     bp.refund_status AS payment_refund_status,
     bp.amount_paise AS payment_amount_paise,
+    bp.refunded_paise AS payment_refunded_paise,
     bp.currency AS payment_currency,
     bp.razorpay_order_id AS payment_order_id,
     bp.razorpay_payment_id AS payment_razorpay_id,
@@ -317,12 +319,15 @@ function atOrAfter(value, boundary) {
 
 export function createAppointmentRepository(databaseProvider = getPool) {
   return {
-  async book({ patientId, patientName, slotId }) {
+  async book({ patientId, patientName, slotId, blockPaidWithoutCheckout = false, paymentProviderAvailable = true }) {
     return withTransaction(databaseProvider, async client => {
       const doctorId = await resolveSlotDoctorId(client, slotId)
       await lockDoctorAvailabilityShared(client, doctorId)
       const slot = await lockSlot(client, slotId)
       const feeSnapshot = slot.effective_fee ?? slot.default_fee
+      if (blockPaidWithoutCheckout && feeSnapshot != null && Number(feeSnapshot) > 0) {
+        throw new AppointmentDataError(paymentProviderAvailable ? 'PAYMENT_REQUIRED' : 'PAYMENT_PROVIDER_UNAVAILABLE')
+      }
       const result = await client.query(
         `INSERT INTO appointments (patient_id, slot_id, fee_snapshot)
          VALUES ($1, $2, $3)
@@ -508,6 +513,20 @@ export function createAppointmentRepository(databaseProvider = getPool) {
 
       const newSlot = await lockSlot(client, slotId)
       const feeSnapshot = newSlot.effective_fee ?? newSlot.default_fee
+      const paidResult = await client.query(
+        `SELECT id, amount_paise
+         FROM booking_payments
+         WHERE appointment_id = $1 AND status = 'captured'
+         FOR UPDATE`,
+        [appointmentId],
+      )
+      const paidPayment = paidResult.rows[0] ?? null
+      if (paidPayment) {
+        const newFeePaise = feeSnapshot == null ? 0 : Math.round(Number(feeSnapshot) * 100)
+        if (Number(newSlot.doctor_id) !== Number(original.doctor_id) || newFeePaise > Number(paidPayment.amount_paise)) {
+          throw new AppointmentDataError('RESCHEDULE_PAYMENT_MISMATCH')
+        }
+      }
 
       await client.query(
         `UPDATE appointments
@@ -523,6 +542,17 @@ export function createAppointmentRepository(databaseProvider = getPool) {
         [patientId, newSlot.id, appointmentId, feeSnapshot],
       )
       const newAppointmentId = insertResult.rows[0].id
+
+      if (paidPayment) {
+        await client.query(
+          `UPDATE booking_payments
+           SET appointment_id = $2,
+               slot_id = $3,
+               updated_at = current_timestamp
+           WHERE id = $1`,
+          [paidPayment.id, newAppointmentId, newSlot.id],
+        )
+      }
 
       await createNotification(
         client,

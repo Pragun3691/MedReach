@@ -80,9 +80,23 @@ export function registerDoctorAccount(account) {
   })
 }
 
+async function fetchCsrfToken() {
+  const { csrfToken } = await requestJson('/api/auth/csrf')
+  return csrfToken
+}
+
+async function parseUploadError(response, fallbackMessage) {
+  const payload = await response.json().catch(() => null)
+  const error = new Error(payload?.error?.message ?? fallbackMessage)
+  error.code = payload?.error?.code
+  error.status = response.status
+  error.details = payload?.error?.details ?? []
+  return error
+}
+
 async function csrfMutation(path, body, method = 'POST') {
   // Fetch from the current session for each action; login rotates the session.
-  const { csrfToken } = await requestJson('/api/auth/csrf')
+  const csrfToken = await fetchCsrfToken()
   return requestJson(path, {
     method, headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(body),
   })
@@ -109,7 +123,7 @@ export function listMyDocuments(signal) {
 }
 
 export async function uploadMyDocument(file) {
-  const { csrfToken } = await requestJson('/api/auth/csrf')
+  const csrfToken = await fetchCsrfToken()
   const response = await fetch('/api/documents', {
     method: 'POST',
     credentials: 'include',
@@ -122,12 +136,7 @@ export async function uploadMyDocument(file) {
   })
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    const error = new Error(payload?.error?.message ?? 'Could not upload document.')
-    error.code = payload?.error?.code
-    error.status = response.status
-    error.details = payload?.error?.details ?? []
-    throw error
+    throw await parseUploadError(response, 'Could not upload document.')
   }
 
   return response.json()
@@ -225,28 +234,31 @@ export function getPaymentConfig(signal) {
 }
 
 export function createPaymentOrder(slotId, idempotencyKey) {
-  return requestJson('/api/payments/orders', {
-    method: 'POST',
-    body: JSON.stringify({ slotId, ...(idempotencyKey ? { idempotencyKey } : {}) }),
+  return csrfMutation('/api/payments/orders', {
+    slotId,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
   })
 }
 
 export function verifyPayment(payload) {
-  return requestJson('/api/payments/verify', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
+  return csrfMutation('/api/payments/verify', payload)
 }
 
 export function cancelCheckoutPayment(paymentId) {
-  return requestJson(`/api/payments/${paymentId}/cancel-checkout`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  })
+  return csrfMutation(`/api/payments/${paymentId}/cancel-checkout`, {})
 }
 
 export function listMyPayments(signal) {
   return requestJson('/api/payments/me', { signal })
+}
+
+export function listAdminRefunds(status, signal) {
+  const query = status ? `?${new URLSearchParams({ status }).toString()}` : ''
+  return requestJson(`/api/admin/payments/refunds${query}`, { signal })
+}
+
+export function issueAdminRefund(paymentId) {
+  return csrfMutation(`/api/admin/payments/${paymentId}/refund`, {})
 }
 
 export function listPatientAppointments(signal) {
@@ -426,10 +438,10 @@ export function getGoogleAuthConfig(signal) {
   return requestJson('/api/auth/google/config', { signal })
 }
 
-export function signInWithGoogle(credential) {
+export function signInWithGoogle(credential, role = 'patient') {
   return requestJson('/api/auth/google', {
     method: 'POST',
-    body: JSON.stringify({ credential }),
+    body: JSON.stringify({ credential, role }),
   })
 }
 
@@ -441,12 +453,16 @@ export function completeGoogleOnboarding(input) {
   return csrfMutation('/api/auth/google/complete-onboarding', input)
 }
 
+export function completeDoctorGoogleOnboarding(input) {
+  return csrfMutation('/api/auth/google/complete-doctor-onboarding', input)
+}
+
 export function listMyCredentialDocuments(signal) {
   return requestJson('/api/doctors/me/verification/documents', { signal })
 }
 
 export async function uploadMyCredentialDocument(file, documentType) {
-  const csrfToken = await ensureCsrfToken()
+  const csrfToken = await fetchCsrfToken()
   const headers = new Headers({
     'Content-Type': file.type || 'application/octet-stream',
     'X-CSRF-Token': csrfToken,
@@ -460,7 +476,7 @@ export async function uploadMyCredentialDocument(file, documentType) {
     body: file,
   })
   if (!response.ok) {
-    throw await parseErrorResponse(response)
+    throw await parseUploadError(response, 'Could not upload credential document.')
   }
   return response.json()
 }

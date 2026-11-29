@@ -13,6 +13,7 @@ import { up as upRecurringAvailability } from '../migrations/1790100000000_add-r
 import { up as upAvailabilityExceptions } from '../migrations/1790200000000_add-availability-exceptions.js'
 import { up as upAvailabilityExceptionGroups } from '../migrations/1790300000000_add-availability-exception-groups.js'
 import { up as upBookingPayments } from '../migrations/1792100000000_add-booking-payments.js'
+import { up as upPaymentRefundTracking } from '../migrations/1792100000100_add-payment-refund-tracking.js'
 import {
   activeAvailabilityExceptionExistsSql,
 } from '../src/data-access/availability-exception-predicate.js'
@@ -36,6 +37,28 @@ function migrationSql(migration) {
 
 function normalizeSql(sql) {
   return sql.replace(/\s+/g, ' ').trim()
+}
+
+function addKolkataDays(baseDate, days) {
+  const istString = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(baseDate)
+  const [year, month, day] = istString.split('-').map(Number)
+  const utc = new Date(Date.UTC(year, month - 1, day + days))
+  return utc.toISOString().slice(0, 10)
+}
+
+function nextKolkataSunday(baseDate, minDaysAhead = 2) {
+  for (let offset = minDaysAhead; offset < minDaysAhead + 7; offset += 1) {
+    const candidate = addKolkataDays(baseDate, offset)
+    if (new Date(`${candidate}T00:00:00Z`).getUTCDay() === 0) {
+      return candidate
+    }
+  }
+  return addKolkataDays(baseDate, minDaysAhead)
 }
 
 describe('active availability exception predicate', () => {
@@ -220,6 +243,7 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
         upAvailabilityExceptions,
         upAvailabilityExceptionGroups,
         upBookingPayments,
+        upPaymentRefundTracking,
       ]) {
         await client.query(migrationSql(migration))
       }
@@ -639,7 +663,7 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('suppresses exception slots from next availability, date search and public slot listing', async () => {
-    const date = '2026-11-29'
+    const date = addKolkataDays(new Date(), 3)
     const first = await insertSlot({ date, startTime: '04:00', endTime: '04:30' })
     const second = await insertSlot({ date, startTime: '04:30', endTime: '05:00' })
     const visible = await insertSlot({ date, startTime: '05:00', endTime: '05:30' })
@@ -681,7 +705,7 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('restores only otherwise-bookable slots when exceptions are removed', async () => {
-    const date = '2026-11-29'
+    const date = addKolkataDays(new Date(), 3)
     const active = await insertSlot({ date, startTime: '04:00', endTime: '04:30' })
     const inactive = await insertSlot({ date, startTime: '04:30', endTime: '05:00', active: false })
     const booked = await insertSlot({ date, startTime: '05:00', endTime: '05:30' })
@@ -875,12 +899,12 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('soft-removes a whole owned range idempotently and protects grouped children from partial removal', async () => {
-    const date = '2026-11-29'
+    const date = addKolkataDays(new Date(), 3)
     const active = await insertSlot({ date })
     const inactive = await insertSlot({ date, startTime: '05:00', endTime: '05:30', active: false })
     const booked = await insertSlot({ date, startTime: '05:30', endTime: '06:00' })
     const created = await repository.createExceptionRange(range({
-      startDate: date, endDate: '2026-12-03',
+      startDate: date, endDate: addKolkataDays(new Date(), 7),
     }), now)
     await insertAppointment(booked.id)
     const child = await query(
@@ -923,16 +947,18 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('keeps recurring materialization intact under a range overlay and reveals it after removal', async () => {
+    const sunday = nextKolkataSunday(new Date(), 2)
+    const monday = addKolkataDays(new Date(`${sunday}T12:00:00+05:30`), 1)
     const created = await repository.createExceptionRange(range({
-      startDate: '2026-11-29', endDate: '2026-11-30',
+      startDate: sunday, endDate: monday,
     }), now)
     await repository.createRecurring({
       doctorId,
       weekdays: [7, 1],
       startTime: '09:00',
       endTime: '10:00',
-      startsOn: '2026-11-29',
-      endsOn: '2026-11-30',
+      startsOn: sunday,
+      endsOn: monday,
       fee: null,
     }, now)
 
@@ -943,9 +969,9 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
        WHERE block.recurring_rule_id IS NOT NULL`,
     )
     expect(materialized.rows[0]).toEqual({ slots: 4, active: true })
-    expect(await publicRepository.findSlotsByDate(doctorId, '2026-11-29')).toEqual([])
+    expect(await publicRepository.findSlotsByDate(doctorId, sunday)).toEqual([])
 
     await repository.removeExceptionRange({ doctorId, rangeId: created.rangeId }, now)
-    expect(await publicRepository.findSlotsByDate(doctorId, '2026-11-29')).toHaveLength(2)
+    expect(await publicRepository.findSlotsByDate(doctorId, sunday)).toHaveLength(2)
   })
 })

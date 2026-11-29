@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useModalDialog } from '../hooks/useModalDialog.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 
-export function CancellationDialog({ doctorRequired, onClose, onConfirm }) {
+export function CancellationDialog({ doctorRequired, isPaid = false, amountFormatted = '', onClose, onConfirm }) {
   const { t } = useLanguage()
   const dialogRef = useRef(null)
   const cancelButtonRef = useRef(null)
@@ -33,15 +33,22 @@ export function CancellationDialog({ doctorRequired, onClose, onConfirm }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 sm:items-center sm:p-6" onMouseDown={event => event.target === event.currentTarget && guardedClose()} role="presentation">
-      <section className="w-full rounded-t-2xl bg-white p-6 shadow-2xl sm:max-w-lg sm:rounded-2xl" ref={dialogRef} role="dialog" aria-labelledby="cancel-appointment-heading" aria-modal="true">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#07182D]/50 sm:items-center sm:p-6" onMouseDown={event => event.target === event.currentTarget && guardedClose()} role="presentation">
+      <section className="w-full rounded-t-2xl border border-[#D9D1C5] bg-[#FFFDF9] p-6 shadow-2xl sm:max-w-lg sm:rounded-2xl" ref={dialogRef} role="dialog" aria-labelledby="cancel-appointment-heading" aria-modal="true">
         <p className="text-sm font-semibold text-rose-700">{doctorRequired ? 'Cancel appointment' : t('cancellation.eyebrow')}</p>
-        <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950" id="cancel-appointment-heading">{doctorRequired ? 'Are you sure?' : t('cancellation.sure')}</h2>
-        <p className="mt-3 leading-7 text-slate-600">
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight text-[#0F2747]" id="cancel-appointment-heading">{doctorRequired ? 'Are you sure?' : t('cancellation.sure')}</h2>
+        <p className="mt-3 leading-7 text-[#43545F]">
           {doctorRequired
             ? 'This slot will be removed from availability and the Patient will be notified.'
             : t('cancellation.patientCopy')}
         </p>
+        {isPaid && (
+          <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-amber-900" role="status">
+            {doctorRequired
+              ? `This is a paid appointment (${amountFormatted}). Cancelling marks the patient's payment as Refund required (refunds are not processed automatically).`
+              : t('payment.paidCancelNotice', { amount: amountFormatted })}
+          </p>
+        )}
 
         <form className="mt-5" onSubmit={submit}>
           <label className="block text-sm font-semibold text-slate-800" htmlFor="cancellation-reason">

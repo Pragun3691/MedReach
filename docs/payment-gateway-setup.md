@@ -39,19 +39,22 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 
 ## 3. Migration Inventory
 
-- **Provisional Range:** `1792100000000–1792199999999` (avoids the Health Hub reserved range `1792000000000–1792099999999`). Coordinate with teammates before merging to confirm no external branch claimed `1792100000000`.
+- **Provisional Range:** `1792100000000–1792199999999` (avoids the Health Hub reserved range `1792000000000–1792099999999`). Coordinate with teammates before merging to confirm no external branch claimed `1792100000000` or `1792100000100`.
 - **`1792100000000_add-booking-payments.js`** (forward-only):
   - `booking_payments` (with test-mode constraint, positive INR/paise checks, partial unique indexes for active slot reservation, Razorpay order/payment IDs, appointment ID, and patient idempotency key).
   - `payment_webhook_events` (with unique `event_id`).
+- **`1792100000100_add-payment-refund-tracking.js`** (forward-only):
+  - Adds `refunded_paise`, `refund_failure_reason`, `refund_initiated_by_user_id`, `refund_initiated_at`, `uncertain` order state, and `refund_pending` / `refund_failed` / `partially_refunded` refund states.
 
 ---
 
-## 4. Razorpay Test Mode Setup & Environment Variables
+## 4. Razorpay Test Mode Setup, Enforcement Policy & Environment Variables
 
 1. Log in to the **Razorpay Dashboard** and switch the toggle to **Test Mode**.
 2. Go to **Account & Settings -> API Keys -> Generate Test Key**.
 3. Copy `Key Id` (`rzp_test_...`) and `Key Secret` into `server/.env`:
    - `PAYMENT_PROVIDER=razorpay`
+   - `PAYMENT_ENFORCEMENT=auto` (`auto` | `required` | `disabled`: `auto` enforces checkout whenever Test Mode keys are configured; `required` fails closed if keys are missing/invalid; `disabled` preserves legacy non-payment booking)
    - `RAZORPAY_KEY_ID=rzp_test_...`
    - `RAZORPAY_KEY_SECRET=...`
 4. *(Optional for local webhooks via ngrok/tunnel, required for deployed webhooks)*:
@@ -77,5 +80,8 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 
 - Cancelling a paid appointment (`POST /api/appointments/:id/cancel`) atomically sets `booking_payments.refund_status = 'refund_required'` and records `refund_requested_at`. It does **not** pretend money was automatically refunded.
 - When an operator issues a refund in the Razorpay Test Mode Dashboard, the `refund.processed` webhook updates `refund_status = 'refunded'` and stores `razorpay_refund_id`.
-- **Known limitations:** Live-mode payments (`rzp_live_*`), automated Razorpay Refunds API initiation, doctor payouts, wallets, and subscriptions are out of scope for this MVP.
+- **Known limitations:**
+  - Live-mode payments (`rzp_live_*`), doctor payouts, wallets, and subscriptions are out of scope for this MVP.
+  - **Razorpay Test Mode Refund API Rejection (Unresolved):** Admin-initiated refunds via `POST /v1/payments/{id}/refund` with `X-Refund-Idempotency` currently fail against the configured Razorpay Test Mode account with `400 BAD_REQUEST_ERROR: invalid request sent` (and Test Mode merchant balance `53900` paise is below `55000` paise after simulated fees). Failed refund attempts remain `refund_failed` in PostgreSQL without altering `refunded_paise` or performing unsafe retries.
+  - **External Webhooks, Email & SMS Delivery:** `RAZORPAY_WEBHOOK_SECRET` is not configured for live external webhook delivery, Brevo transactional email approval remains pending, and real mobile OTP SMS delivery is not configured.
 - **Production activation requirements:** Remove or explicitly parameterize the `mode = 'test'` DB check and `rzp_test_*` guard only after full KYC, production webhook TLS verification, automated refund/settlement reconciliation, and legal/compliance review.

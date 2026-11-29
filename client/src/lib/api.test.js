@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  cancelCheckoutPayment,
   createAvailabilityException,
+  createPaymentOrder,
   deleteAvailabilityException,
   deleteAvailabilityExceptionRange,
   getAvailabilityExceptions,
   submitMyVerification,
   reviewDoctorVerification,
+  uploadMyCredentialDocument,
+  verifyPayment,
 } from './api.js'
 
 afterEach(() => {
@@ -31,6 +35,51 @@ describe('verification CSRF API helpers', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(reviewDoctorVerification(7, 'approve', { version: 1 })).rejects.toMatchObject({ status: 401 })
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('payment mutation CSRF API helpers', () => {
+  it('fetches current session CSRF token before createPaymentOrder, verifyPayment, and cancelCheckoutPayment', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'pay-csrf-1' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ payment: { id: 1 } }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'pay-csrf-2' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ appointmentId: 9 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'pay-csrf-3' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ payment: { id: 1, status: 'cancelled_checkout' } }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+
+    await createPaymentOrder(300, 'idem-123456')
+    await verifyPayment({ razorpayOrderId: 'order_1', razorpayPaymentId: 'pay_1', razorpaySignature: 'a'.repeat(64) })
+    await cancelCheckoutPayment(1)
+
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[1]).toEqual([
+      '/api/payments/orders',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'X-CSRF-Token': 'pay-csrf-1' }),
+      }),
+    ])
+    expect(fetch.mock.calls[2][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[3]).toEqual([
+      '/api/payments/verify',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'X-CSRF-Token': 'pay-csrf-2' }),
+      }),
+    ])
+    expect(fetch.mock.calls[4][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[5]).toEqual([
+      '/api/payments/1/cancel-checkout',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'X-CSRF-Token': 'pay-csrf-3' }),
+      }),
+    ])
   })
 })
 
@@ -133,6 +182,30 @@ describe('availability exception API helpers', () => {
       code: 'AVAILABILITY_EXCEPTION_BOOKED_CONFLICT',
       status: 409,
       details: { conflictCount: 2 },
+    })
+  })
+
+  it('fetches CSRF token before uploadMyCredentialDocument and parses error responses', async () => {
+    const file = new File(['%PDF-1.4'], 'reg cert.pdf', { type: 'application/pdf' })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'csrf-cred-1' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ document: { id: 9, filename: 'reg cert.pdf' } }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'csrf-cred-2' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'INVALID_DOCUMENT_TYPE', message: 'Unsupported file' } }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetch)
+
+    const ok = await uploadMyCredentialDocument(file, 'registration_certificate')
+    expect(ok.document.id).toBe(9)
+    expect(fetch.mock.calls[1][0]).toBe('/api/doctors/me/verification/documents')
+    const headers = fetch.mock.calls[1][1].headers
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-cred-1')
+    expect(headers.get('X-Credential-Type')).toBe('registration_certificate')
+    expect(headers.get('X-Document-Filename')).toBe('reg%20cert.pdf')
+
+    await expect(uploadMyCredentialDocument(file, 'registration_certificate')).rejects.toMatchObject({
+      code: 'INVALID_DOCUMENT_TYPE',
+      status: 400,
+      message: 'Unsupported file',
     })
   })
 })

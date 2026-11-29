@@ -5,18 +5,23 @@ import { AppError } from '../errors/app-error.js'
 import { defaultPaymentProvider } from './razorpay.service.js'
 
 function mapPayment(row) {
+  const amountPaise = Number(row.amount_paise)
+  const refundedPaise = Number(row.refunded_paise ?? 0)
   return {
     id: Number(row.id),
     appointmentId: row.appointment_id == null ? null : Number(row.appointment_id),
     slotId: Number(row.slot_id),
     doctorId: Number(row.doctor_id),
+    ...(row.patient_name ? { patientName: row.patient_name } : {}),
     ...(row.doctor_name ? { doctorName: row.doctor_name } : {}),
     ...(row.start_at ? { slotStartAt: row.start_at, slotEndAt: row.end_at } : {}),
     provider: row.provider,
     mode: row.mode,
     status: row.status,
     refundStatus: row.refund_status,
-    amountPaise: Number(row.amount_paise),
+    amountPaise,
+    refundedPaise,
+    outstandingRefundPaise: Math.max(0, amountPaise - refundedPaise),
     feeInr: Number(row.fee_snapshot_inr),
     currency: row.currency,
     razorpayOrderId: row.razorpay_order_id ?? null,
@@ -24,9 +29,11 @@ function mapPayment(row) {
     razorpayRefundId: row.razorpay_refund_id ?? null,
     failureCode: row.failure_code ?? null,
     failureReason: row.failure_reason ?? null,
+    refundFailureReason: row.refund_failure_reason ?? null,
     reservationExpiresAt: row.reservation_expires_at,
     capturedAt: row.captured_at ?? null,
     refundRequestedAt: row.refund_requested_at ?? null,
+    refundInitiatedAt: row.refund_initiated_at ?? null,
     refundedAt: row.refunded_at ?? null,
     createdAt: row.created_at,
   }
@@ -42,6 +49,12 @@ function handleDataError(error) {
   }
   if (error.code === 'PAYMENT_NOT_FOUND') {
     throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment record not found.')
+  }
+  if (error.code === 'ADMIN_REQUIRED') {
+    throw new AppError(403, 'ROLE_FORBIDDEN', 'An enabled Admin account is required.')
+  }
+  if (error.code === 'REFUND_NOT_ELIGIBLE') {
+    throw new AppError(409, 'REFUND_NOT_ELIGIBLE', 'This payment is not eligible for a refund or a refund is already in progress.')
   }
   if (error.code === 'IDEMPOTENCY_CONFLICT' || error.code === 'PAYMENT_CONFLICT') {
     throw new AppError(409, error.code, 'This payment request conflicts with an existing record.')
@@ -74,9 +87,69 @@ export function createPaymentService({
 
     async createOrder({ patientId, patientName, slotId, idempotencyKey }) {
       const config = provider.getClientConfig()
+      if (!config.paymentRequired) {
+        throw new AppError(409, 'PAYMENT_DISABLED', 'Online payment is currently disabled. Book directly without payment.')
+      }
       if (!config.enabled) {
         // Trigger explicit provider check (surfaces live-mode rejection or unavailable cleanly).
         await provider.createOrder({ amountPaise: 100, currency: 'INR', receipt: 'check' })
+      }
+
+      async function reconcileUncertainOrder(paymentRow) {
+        const receipt = `medreach_pay_${paymentRow.id}`
+        let foundOrder = null
+        try {
+          if (typeof provider.findOrderByReceipt === 'function') {
+            foundOrder = await provider.findOrderByReceipt(receipt)
+          }
+        } catch {
+          await repository.markOrderUncertain({
+            paymentId: paymentRow.id,
+            failureCode: 'PAYMENT_ORDER_UNCERTAIN',
+            failureReason: 'Order creation timed out and reconciliation could not reach the payment provider.',
+          })
+          throw new AppError(
+            503,
+            'PAYMENT_ORDER_UNCERTAIN',
+            'Payment order status could not be confirmed due to a provider timeout. Please retry shortly.',
+          )
+        }
+
+        if (foundOrder?.id) {
+          const receiptMatches = foundOrder.receipt == null || foundOrder.receipt === receipt
+          const amountMatches = Number(foundOrder.amount) === Number(paymentRow.amount_paise)
+          const currencyMatches = foundOrder.currency === paymentRow.currency
+          if (!receiptMatches || !amountMatches || !currencyMatches) {
+            await repository.markOrderMismatchReconciliation({
+              paymentId: paymentRow.id,
+              failureCode: 'PAYMENT_ORDER_MISMATCH',
+              reason: 'Reconciled provider order did not match expected receipt, amount, or currency.',
+            })
+            throw new AppError(409, 'PAYMENT_ORDER_MISMATCH', 'Payment order details did not match the expected consultation fee.')
+          }
+          const attached = await repository.attachOrder({
+            paymentId: paymentRow.id,
+            razorpayOrderId: foundOrder.id,
+          })
+          return {
+            payment: mapPayment(attached ?? { ...paymentRow, razorpay_order_id: foundOrder.id, status: 'checkout_started' }),
+            checkout: {
+              keyId: config.keyId,
+              orderId: foundOrder.id,
+              amountPaise: Number(paymentRow.amount_paise),
+              currency: paymentRow.currency,
+              mode: 'test',
+              patientName,
+            },
+          }
+        }
+
+        await repository.markOrderCreationFailed({
+          paymentId: paymentRow.id,
+          failureCode: 'PROVIDER_ORDER_FAILED',
+          failureReason: 'Order was not created at the payment provider.',
+        })
+        return null
       }
 
       if (idempotencyKey) {
@@ -102,6 +175,10 @@ export function createPaymentService({
               },
             }
           }
+          if (existing.status === 'uncertain' && new Date(existing.reservation_expires_at).getTime() > Date.now()) {
+            const reconciled = await reconcileUncertainOrder(existing)
+            if (reconciled) return reconciled
+          }
         }
       }
 
@@ -124,6 +201,10 @@ export function createPaymentService({
           },
         }
       }
+      if (reservation.uncertain) {
+        const reconciled = await reconcileUncertainOrder(reservation.payment)
+        if (reconciled) return reconciled
+      }
 
       const paymentRow = reservation.payment
       let order
@@ -140,11 +221,8 @@ export function createPaymentService({
           },
         })
       } catch (error) {
-        await repository.markOrderCreationFailed({
-          paymentId: paymentRow.id,
-          failureCode: error?.code ?? 'PROVIDER_ORDER_FAILED',
-          failureReason: error?.message ?? 'Failed to create Razorpay order.',
-        })
+        const reconciled = await reconcileUncertainOrder(paymentRow)
+        if (reconciled) return reconciled
         throw error
       }
 
@@ -318,11 +396,55 @@ export function createPaymentService({
         await repository.markRefundProcessed({
           razorpayPaymentId,
           refundId: refundEntity?.id ?? null,
+          refundedPaise: refundEntity?.amount != null ? Number(refundEntity.amount) : null,
         })
         return { refundRecorded: true, handled: true }
       }
 
       return { ignored: true, handled: true }
+    },
+
+    async listAdminRefunds({ status } = {}) {
+      const rows = await repository.listAdminRefunds({ status })
+      return rows.map(mapPayment)
+    },
+
+    async issueAdminRefund({ paymentId, adminId }) {
+      let locked
+      try {
+        locked = await repository.beginAdminRefund({ paymentId, adminId })
+      } catch (error) {
+        handleDataError(error)
+      }
+
+      const refundablePaise = Math.max(0, Number(locked.amount_paise) - Number(locked.refunded_paise ?? 0))
+      const idempotencyKey = `medreach_refund_${paymentId}_${Number(locked.refunded_paise ?? 0)}`
+      try {
+        const refund = await provider.createRefund({
+          paymentId: locked.razorpay_payment_id,
+          amountPaise: refundablePaise,
+          idempotencyKey,
+          notes: {
+            paymentId: String(paymentId),
+            adminId: String(adminId),
+          },
+        })
+        const updated = await repository.completeAdminRefund({
+          paymentId,
+          razorpayRefundId: refund.id,
+          providerStatus: refund.status,
+          refundedPaise: refund.amount,
+        })
+        return { payment: mapPayment(updated) }
+      } catch (error) {
+        const uncertain = error?.status === 503
+        await repository.failAdminRefund({
+          paymentId,
+          reason: error?.message ?? 'Refund request failed.',
+          uncertain,
+        })
+        throw error
+      }
     },
   }
 }

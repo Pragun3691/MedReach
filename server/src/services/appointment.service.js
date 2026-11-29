@@ -5,6 +5,7 @@ import {
 import { AppError } from '../errors/app-error.js'
 import { consultationTimes, isConsultationEditable, isWithin } from './consultation-lifecycle.js'
 import { JaasConfigurationError, jaasTokenService } from './jaas-token.service.js'
+import { defaultPaymentProvider } from './razorpay.service.js'
 
 function optionalNumber(value) {
   return value === null || value === undefined ? null : Number(value)
@@ -69,9 +70,11 @@ function mapAppointment(row, user, now = new Date()) {
     feeSnapshot: optionalNumber(row.fee_snapshot),
     payment: row.payment_id ? {
       id: Number(row.payment_id),
+      mode: row.payment_mode ?? 'test',
       status: row.payment_status,
       refundStatus: row.payment_refund_status,
       amountPaise: Number(row.payment_amount_paise),
+      refundedPaise: Number(row.payment_refunded_paise ?? 0),
       currency: row.payment_currency,
       razorpayOrderId: row.payment_order_id ?? null,
       razorpayPaymentId: row.payment_razorpay_id ?? null,
@@ -141,20 +144,31 @@ function translateDataError(error) {
     CLINICAL_WORKSPACE_LOCKED: [409, 'CLINICAL_WORKSPACE_LOCKED', 'This consultation is finished and its clinical record is read-only'],
     VIDEO_SESSION_UNAVAILABLE: [409, 'VIDEO_SESSION_UNAVAILABLE', 'Video access is not available for this appointment'],
     SAME_SLOT: [400, 'SAME_SLOT', 'Choose a different slot to reschedule'],
+    PAYMENT_REQUIRED: [409, 'PAYMENT_REQUIRED', 'Online payment is required to book this paid consultation.'],
+    PAYMENT_PROVIDER_UNAVAILABLE: [503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Online payment is required for this consultation, but the payment provider is currently unavailable.'],
+    RESCHEDULE_PAYMENT_MISMATCH: [409, 'RESCHEDULE_PAYMENT_MISMATCH', 'Paid appointments can only be rescheduled with the same doctor at the same or lower fee. Cancel and rebook to change doctor or fee.'],
   }
   const [status, code, message] = errors[error.code] ?? []
   if (!status) throw error
   throw new AppError(status, code, message)
 }
 
-export function createAppointmentService(repository = appointmentRepository, clock = () => new Date(), tokenService = jaasTokenService) {
+export function createAppointmentService(
+  repository = appointmentRepository,
+  clock = () => new Date(),
+  tokenService = jaasTokenService,
+  paymentProvider = defaultPaymentProvider,
+) {
   return {
     async book(patient, slotId) {
       try {
+        const paymentConfig = paymentProvider?.getClientConfig?.() ?? { paymentRequired: false, enabled: false }
         const row = await repository.book({
           patientId: patient.id,
           patientName: patient.fullName,
           slotId,
+          blockPaidWithoutCheckout: Boolean(paymentConfig.paymentRequired),
+          paymentProviderAvailable: Boolean(paymentConfig.enabled),
         })
         return mapAppointment(row, patient, clock())
       } catch (error) {

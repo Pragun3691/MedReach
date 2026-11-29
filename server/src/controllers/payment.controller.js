@@ -56,5 +56,20 @@ export function createPaymentController(service) {
       const result = await service.handleWebhook({ rawBodyBuffer, signature, eventIdHeader })
       response.status(200).json(result)
     },
+
+    async listAdminRefunds(request, response) {
+      const status = typeof request.query?.status === 'string' ? request.query.status : undefined
+      const payments = await service.listAdminRefunds({ status })
+      response.set('Cache-Control', 'no-store').status(200).json({ payments })
+    },
+
+    async issueAdminRefund(request, response) {
+      const paymentId = paymentIdParamSchema.parse(request.params.paymentId)
+      const result = await service.issueAdminRefund({
+        paymentId,
+        adminId: request.authUser.id,
+      })
+      response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
   }
 }

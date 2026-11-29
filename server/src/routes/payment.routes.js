@@ -38,3 +38,21 @@ export function createPaymentRouter(service, authenticate) {
 
   return router
 }
+
+export function createAdminPaymentRouter(service, authenticate) {
+  const router = Router()
+  const controller = createPaymentController(service)
+
+  const adminRefundLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 20,
+    keyGenerator: request => `admin-refund:${request.authUser?.id ?? request.ip}`,
+    message: 'Too many refund requests. Please wait a minute and try again.',
+  })
+
+  router.use(authenticate, authorizeRoles('admin'))
+  router.get('/refunds', controller.listAdminRefunds)
+  router.post('/:paymentId/refund', requireCsrf, adminRefundLimiter, controller.issueAdminRefund)
+
+  return router
+}

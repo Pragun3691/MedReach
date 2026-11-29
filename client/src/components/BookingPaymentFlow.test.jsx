@@ -85,13 +85,21 @@ afterEach(async () => {
 })
 
 describe('BookingBoundaryDialog Razorpay payment flow', () => {
-  it('disables paid booking safely when Razorpay Test Mode is not configured', async () => {
-    apiMocks.getPaymentConfig.mockResolvedValueOnce({ enabled: false, provider: null, mode: 'test', keyId: null })
+  it('disables paid booking safely when payment is required and Razorpay Test Mode is not configured', async () => {
+    apiMocks.getPaymentConfig.mockResolvedValueOnce({ enabled: false, paymentRequired: true, provider: null, mode: 'test', keyId: null })
     const host = await renderDialog(paidSlot)
     expect(host.textContent).toContain('Test mode')
     expect(host.textContent).toContain('Razorpay Test Mode is not configured yet')
     const payButton = [...host.querySelectorAll('button')].find(btn => btn.textContent.includes('Pay'))
     expect(payButton.disabled).toBe(true)
+  })
+
+  it('preserves legacy booking flow when payments are intentionally disabled', async () => {
+    apiMocks.getPaymentConfig.mockResolvedValueOnce({ enabled: false, paymentRequired: false, provider: null, mode: 'test', keyId: null, enforcement: 'disabled' })
+    const host = await renderDialog(paidSlot)
+    expect(host.textContent).toContain('No payment is taken now')
+    const confirmBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent.includes('Confirm appointment'))
+    expect(confirmBtn.disabled).toBe(false)
   })
 
   it('creates order, opens Razorpay Checkout, verifies on backend, and navigates only after verification', async () => {

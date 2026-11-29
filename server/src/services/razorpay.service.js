@@ -21,6 +21,7 @@ function safeEqualHex(leftHex, rightHex) {
 
 export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
   const providerName = environment.PAYMENT_PROVIDER ?? 'razorpay'
+  const enforcement = environment.PAYMENT_ENFORCEMENT ?? 'auto'
   const keyId = environment.RAZORPAY_KEY_ID?.trim() || ''
   const keySecret = environment.RAZORPAY_KEY_SECRET?.trim() || ''
   const webhookSecret = environment.RAZORPAY_WEBHOOK_SECRET?.trim() || ''
@@ -31,6 +32,8 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
     && isTestRazorpayKey(keyId)
     && keySecret.length > 0
   const isWebhookConfigured = webhookSecret.length > 0
+  const paymentRequired = enforcement === 'required'
+    || (enforcement === 'auto' && (isConfigured || liveRejected))
 
   function assertConfigured() {
     if (liveRejected) {
@@ -41,7 +44,7 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
     }
   }
 
-  async function callRazorpay(path, { method = 'GET', body } = {}) {
+  async function callRazorpay(path, { method = 'GET', body, headers } = {}) {
     assertConfigured()
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
@@ -54,6 +57,7 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
         headers: {
           Authorization: authHeader,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: controller.signal,
@@ -72,7 +76,30 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
     }
 
     if (!response.ok || !payload) {
-      throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', 'Payment provider rejected the request. Please try again.')
+      const providerError = payload?.error && typeof payload.error === 'object' ? payload.error : {}
+      const providerCode = typeof providerError.code === 'string' ? providerError.code : null
+      const providerReason = typeof providerError.reason === 'string' ? providerError.reason : null
+      const providerField = typeof providerError.field === 'string' ? providerError.field : null
+      const providerStep = typeof providerError.step === 'string' ? providerError.step : null
+      const providerSource = typeof providerError.source === 'string' ? providerError.source : null
+      const providerDescription = typeof providerError.description === 'string'
+        ? providerError.description.trim()
+        : null
+      console.warn('Razorpay API rejected request', {
+        method,
+        path,
+        status: response.status,
+        code: providerCode,
+        reason: providerReason,
+        field: providerField,
+        step: providerStep,
+        source: providerSource,
+        description: providerDescription,
+      })
+      const safeDescription = providerDescription && providerDescription.length <= 240
+        ? `Payment provider rejected the request: ${providerDescription}`
+        : 'Payment provider rejected the request. Please try again.'
+      throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', safeDescription)
     }
 
     return payload
@@ -88,6 +115,8 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
         provider: isConfigured ? 'razorpay' : null,
         mode: 'test',
         keyId: isConfigured ? keyId : null,
+        enforcement,
+        paymentRequired,
       }
     },
 
@@ -109,6 +138,20 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
       }
     },
 
+    async findOrderByReceipt(receipt) {
+      const result = await callRazorpay(`/orders?receipt=${encodeURIComponent(receipt)}`)
+      const items = Array.isArray(result?.items) ? result.items : []
+      const item = items.find(entry => entry?.receipt === receipt) ?? null
+      if (!item) return null
+      return {
+        id: item.id,
+        receipt: item.receipt,
+        amount: Number(item.amount),
+        currency: item.currency,
+        status: item.status,
+      }
+    },
+
     async fetchPayment(paymentId) {
       const payment = await callRazorpay(`/payments/${encodeURIComponent(paymentId)}`)
       return {
@@ -117,6 +160,28 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
         amount: Number(payment.amount),
         currency: payment.currency,
         status: payment.status,
+      }
+    },
+
+    async createRefund({ paymentId, amountPaise, notes, idempotencyKey }) {
+      const normalizedAmount = Number(amountPaise)
+      if (!Number.isInteger(normalizedAmount) || normalizedAmount <= 0) {
+        throw new AppError(400, 'REFUND_AMOUNT_INVALID', 'Refund amount must be a positive integer in paise.')
+      }
+      const refund = await callRazorpay(`/payments/${encodeURIComponent(paymentId)}/refund`, {
+        method: 'POST',
+        headers: idempotencyKey ? { 'X-Refund-Idempotency': idempotencyKey } : undefined,
+        body: {
+          amount: normalizedAmount,
+          ...(notes ? { notes } : {}),
+        },
+      })
+      return {
+        id: refund.id,
+        paymentId: refund.payment_id,
+        amount: Number(refund.amount),
+        currency: refund.currency,
+        status: refund.status,
       }
     },
 

@@ -21,6 +21,7 @@ const envSchema = z.object({
   REQUIRE_VERIFIED_MOBILE: z.enum(['true', 'false']).default('false'),
   OTP_HMAC_SECRET: z.string().min(32).optional(),
   PAYMENT_PROVIDER: z.enum(['razorpay']).default('razorpay'),
+  PAYMENT_ENFORCEMENT: z.enum(['auto', 'required', 'disabled']).default('auto'),
   RAZORPAY_KEY_ID: z.string().min(1).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
