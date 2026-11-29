@@ -17,6 +17,7 @@
     "report:clinical-counts": "node --env-file=.env scripts/report-clinical-counts.js",
     "seed:public-discovery": "node --env-file=.env scripts/seed-public-discovery.js",
     "seed:health-hub-demo": "node --env-file=.env scripts/seed-health-hub-demo.js",
+    "refresh:health-hub-demo-covers": "node --env-file=.env scripts/refresh-health-hub-demo-covers.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

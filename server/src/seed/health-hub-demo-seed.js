@@ -1,5 +1,13 @@
+import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { resolveArticleCoverStorageFromEnv } from '../storage/article-cover.storage.js'
+import { validateAndNormalizeCoverImage } from '../validation/article-cover-image.js'
 import { buildDemoCoverSvg, healthHubDemoArticles } from './health-hub-demo-data.js'
+
+const DEMO_COVERS_DIR = fileURLToPath(new URL('./assets/demo-covers', import.meta.url))
 
 export const EXPECTED_DEV_DATABASE = 'medreach_dev'
 export const EXPECTED_DEV_PORT = '5432'
@@ -185,17 +193,27 @@ export async function ensureSyntheticAccounts(pool) {
 }
 
 function matchesDemoArticleContent(row, item, categoryId) {
-  const expectedAlt = row.cover_image_key ? item.coverImageAlt : null
+  const actualAlt = row.cover_image_alt ?? null
+  const altMatches = row.cover_image_key
+    ? (actualAlt === item.coverImageAlt || (item.legacyCoverImageAlt && actualAlt === item.legacyCoverImageAlt))
+    : actualAlt === null
   return (
     Number(row.category_id) === Number(categoryId)
     && row.summary === item.summary
     && row.body_markdown === item.bodyMarkdown
-    && (row.cover_image_alt ?? null) === expectedAlt
+    && altMatches
   )
 }
 
-async function generateSyntheticCoverPng(palette) {
-  const svg = buildDemoCoverSvg(palette)
+export async function loadDemoCoverBuffer(item) {
+  if (item?.coverImageFile) {
+    const safeName = path.basename(item.coverImageFile)
+    if (safeName !== item.coverImageFile || !safeName.endsWith('.webp')) {
+      throw new Error(`Invalid demo cover filename: ${item.coverImageFile}`)
+    }
+    return fs.readFile(path.join(DEMO_COVERS_DIR, safeName))
+  }
+  const svg = buildDemoCoverSvg(item.coverPalette ?? item)
   return sharp(Buffer.from(svg, 'utf8')).png({ compressionLevel: 9 }).toBuffer()
 }
 
@@ -204,7 +222,7 @@ export async function seedHealthHubDemo({
   articleService,
   envInput = process.env,
   articles = healthHubDemoArticles,
-  coverGenerator = generateSyntheticCoverPng,
+  coverGenerator = loadDemoCoverBuffer,
   assertTargetDatabase = async () => {
     assertLocalDevDatabaseConfig(envInput)
     await assertLiveLocalDevDatabase(pool)
@@ -314,7 +332,7 @@ export async function seedHealthHubDemo({
         })
 
         let current = draft
-        const coverBuffer = await coverGenerator(item.coverPalette)
+        const coverBuffer = await coverGenerator(item.coverImageFile ? item : item.coverPalette)
         const { article: withCover } = await articleService.uploadCover(doctorId, current.id, {
           file: { buffer: coverBuffer },
           version: current.version,
@@ -394,7 +412,7 @@ export async function seedHealthHubDemo({
         const articleId = Number(existing.id)
 
         if (!existing.cover_image_key) {
-          const coverBuffer = await coverGenerator(item.coverPalette)
+          const coverBuffer = await coverGenerator(item.coverImageFile ? item : item.coverPalette)
           const { article: withCover } = await articleService.uploadCover(doctorId, articleId, {
             file: { buffer: coverBuffer },
             version: currentVersion,
@@ -464,6 +482,167 @@ export async function seedHealthHubDemo({
       preservedWithdrawn,
       preservedUnmatched,
       unexpected,
+    }
+  } finally {
+    if (lockAcquired) {
+      try {
+        const unlockResult = await lockClient.query(
+          'SELECT pg_advisory_unlock($1) AS released',
+          [SEED_ADVISORY_LOCK_KEY],
+        )
+        if (unlockResult.rows[0]?.released !== true) {
+          destroyLockConnection = true
+        }
+      } catch {
+        destroyLockConnection = true
+      }
+    }
+    lockClient.release(destroyLockConnection)
+  }
+}
+
+function sha256Hex(buffer) {
+  return createHash('sha256').update(buffer).digest('hex')
+}
+
+export async function refreshHealthHubDemoCovers({
+  pool,
+  articleService,
+  coverStorage = resolveArticleCoverStorageFromEnv(),
+  envInput = process.env,
+  articles = healthHubDemoArticles,
+  coverLoader = loadDemoCoverBuffer,
+  assertTargetDatabase = async () => {
+    assertLocalDevDatabaseConfig(envInput)
+    await assertLiveLocalDevDatabase(pool)
+  },
+} = {}) {
+  await assertTargetDatabase()
+
+  const lockClient = await pool.connect()
+  let lockAcquired = false
+  let destroyLockConnection = false
+
+  try {
+    await lockClient.query('SELECT pg_advisory_lock($1)', [SEED_ADVISORY_LOCK_KEY])
+    lockAcquired = true
+
+    const { doctorId } = await ensureSyntheticAccounts(pool)
+
+    const categoryRows = await pool.query('SELECT id, slug FROM article_categories')
+    const categoryIdBySlug = new Map(categoryRows.rows.map(row => [row.slug, Number(row.id)]))
+
+    const existingResult = await pool.query(
+      `SELECT
+         a.id,
+         a.category_id,
+         a.language,
+         a.title,
+         a.summary,
+         a.body_markdown,
+         a.cover_image_key,
+         a.cover_image_mime,
+         a.cover_image_size_bytes,
+         a.cover_image_alt,
+         a.status,
+         a.version
+       FROM health_articles a
+       WHERE a.author_doctor_id = $1
+       ORDER BY a.id ASC`,
+      [doctorId],
+    )
+
+    const existingByKey = new Map()
+    for (const row of existingResult.rows) {
+      const key = `${row.language}::${row.title}`
+      if (!existingByKey.has(key)) existingByKey.set(key, [])
+      existingByKey.get(key).push(row)
+    }
+
+    const refreshed = []
+    const skipped = []
+    const preserved = []
+    const missing = []
+
+    for (const item of articles) {
+      const categoryId = categoryIdBySlug.get(item.categorySlug)
+      if (!categoryId) {
+        throw new Error(`Missing category slug in database: ${item.categorySlug}`)
+      }
+
+      const key = `${item.language}::${item.title}`
+      const matches = existingByKey.get(key) ?? []
+
+      if (matches.length === 0) {
+        missing.push(item.title)
+        continue
+      }
+      if (matches.length > 1) {
+        preserved.push({ title: item.title, reason: 'duplicate_rows_detected' })
+        continue
+      }
+
+      const existing = matches[0]
+      if (existing.status !== 'published') {
+        preserved.push({ id: Number(existing.id), title: existing.title, status: existing.status, reason: 'not_published' })
+        continue
+      }
+
+      if (!matchesDemoArticleContent(existing, item, categoryId)) {
+        preserved.push({ id: Number(existing.id), title: existing.title, status: existing.status, reason: 'modified_content' })
+        continue
+      }
+
+      const coverBuffer = await coverLoader(item)
+      const normalizedCover = await validateAndNormalizeCoverImage(coverBuffer)
+
+      let alreadyRefreshed = false
+      if (
+        existing.cover_image_key
+        && existing.cover_image_mime === 'image/webp'
+        && existing.cover_image_alt === item.coverImageAlt
+        && coverStorage?.isConfigured
+      ) {
+        try {
+          const storedObject = await coverStorage.getObject({ key: existing.cover_image_key })
+          if (storedObject?.buffer && sha256Hex(storedObject.buffer) === sha256Hex(normalizedCover.buffer)) {
+            alreadyRefreshed = true
+          }
+        } catch {
+          alreadyRefreshed = false
+        }
+      }
+
+      if (alreadyRefreshed) {
+        skipped.push(item.title)
+        continue
+      }
+
+      const { article: updated } = await articleService.uploadCover(doctorId, Number(existing.id), {
+        file: { buffer: coverBuffer },
+        version: Number(existing.version),
+        coverImageAlt: item.coverImageAlt,
+      })
+
+      refreshed.push({
+        id: updated.id,
+        title: updated.title,
+        version: updated.version,
+        coverImageMime: updated.coverImageMime,
+        coverImageSizeBytes: updated.coverImageSizeBytes,
+      })
+    }
+
+    return {
+      database: EXPECTED_DEV_DATABASE,
+      refreshedCount: refreshed.length,
+      skippedCount: skipped.length,
+      preservedCount: preserved.length,
+      missingCount: missing.length,
+      refreshed,
+      skipped,
+      preserved,
+      missing,
     }
   } finally {
     if (lockAcquired) {

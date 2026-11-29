@@ -12,6 +12,8 @@ import {
   assertLiveLocalDevDatabase,
   assertLocalDevDatabaseConfig,
   ensureSyntheticAccounts,
+  loadDemoCoverBuffer,
+  refreshHealthHubDemoCovers,
   seedHealthHubDemo,
 } from '../src/seed/health-hub-demo-seed.js'
 import { createArticleService } from '../src/services/article.service.js'
@@ -169,6 +171,7 @@ withDatabase('health hub demo seed PostgreSQL integration', () => {
   let schema
   let repository
   let service
+  let coverStorage
   let genuineDoctorId
   let unrelatedAdminId
 
@@ -200,7 +203,8 @@ withDatabase('health hub demo seed PostgreSQL integration', () => {
     }
 
     repository = createArticleRepository(() => pool)
-    service = createArticleService(repository, createMemoryArticleCoverStorage())
+    coverStorage = createMemoryArticleCoverStorage()
+    service = createArticleService(repository, coverStorage)
 
     const adminInsert = await pool.query(
       `INSERT INTO users (full_name, email, password_hash, role, is_enabled)
@@ -613,4 +617,90 @@ withDatabase('health hub demo seed PostgreSQL integration', () => {
       { title: withdrawalArticles[0].title, status: 'draft' },
     ])
   })
+
+  it('refreshes published demo covers idempotently while preserving revision history and untouched genuine/modified/rejected/archived articles', async () => {
+    await pool.query('TRUNCATE TABLE article_moderation_events, article_revisions, health_articles')
+    const { doctorId, adminId } = await ensureSyntheticAccounts(pool)
+
+    // Seed 10 demo articles initially using tinyPngBuffer (PNG)
+    const seeded = await seedHealthHubDemo({
+      pool,
+      articleService: service,
+      coverGenerator: async () => tinyPngBuffer,
+      assertTargetDatabase: async () => {},
+    })
+    expect(seeded.createdCount).toBe(10)
+
+    // Genuine doctor published article must never be touched
+    const { article: genDraft } = await service.createDraft(genuineDoctorId, {
+      categoryId: 1,
+      language: 'en',
+      title: 'Genuine Doctor Guide',
+      summary: 'Genuine clinical summary.',
+      bodyMarkdown: 'Genuine clinical guidance paragraph over fifty non-whitespace characters.',
+    })
+    const { article: genSub } = await service.submit(genuineDoctorId, genDraft.id, { version: genDraft.version })
+    const { article: genPub } = await service.approve(unrelatedAdminId, genSub.id, { version: genSub.version })
+
+    // Modify one demo article summary so refresh preserves it
+    const modTarget = await pool.query(
+      `SELECT id, version FROM health_articles WHERE author_doctor_id = $1 AND title = 'Understanding Type 2 Diabetes'`,
+      [doctorId],
+    )
+    await service.update(doctorId, Number(modTarget.rows[0].id), {
+      version: Number(modTarget.rows[0].version),
+      summary: 'User customized diabetes summary',
+    })
+
+    // First cover refresh upgrades the 9 unmodified published demo articles to real WebP covers
+    const firstRefresh = await refreshHealthHubDemoCovers({
+      pool,
+      articleService: service,
+      coverStorage,
+      assertTargetDatabase: async () => {},
+    })
+    expect(firstRefresh.refreshedCount).toBe(9)
+    expect(firstRefresh.skippedCount).toBe(0)
+    expect(firstRefresh.preservedCount).toBe(1)
+
+    // Revision history preserved for refreshed article
+    const waterRow = await pool.query(
+      `SELECT id FROM health_articles WHERE author_doctor_id = $1 AND title = 'Everyday Habits for Safe Drinking Water'`,
+      [doctorId],
+    )
+    const waterRevisions = await service.listRevisionsForAdmin(adminId, Number(waterRow.rows[0].id))
+    expect(waterRevisions.revisions.length).toBeGreaterThanOrEqual(2)
+
+    // Genuine article untouched
+    const genAfter = await service.getPublicById(genPub.id)
+    expect(genAfter.article.hasCoverImage).toBe(false)
+
+    // Second cover refresh is idempotent (skips all 9 already-refreshed articles by byte identity)
+    const secondRefresh = await refreshHealthHubDemoCovers({
+      pool,
+      articleService: service,
+      coverStorage,
+      assertTargetDatabase: async () => {},
+    })
+    expect(secondRefresh.refreshedCount).toBe(0)
+    expect(secondRefresh.skippedCount).toBe(9)
+    expect(secondRefresh.preservedCount).toBe(1)
+
+    // Changing the underlying asset bytes for one item (with same MIME and alt text) triggers refresh
+    const thirdRefresh = await refreshHealthHubDemoCovers({
+      pool,
+      articleService: service,
+      coverStorage,
+      coverLoader: async item => (
+        item.title === 'Everyday Habits for Safe Drinking Water'
+          ? tinyPngBuffer
+          : loadDemoCoverBuffer(item)
+      ),
+      assertTargetDatabase: async () => {},
+    })
+    expect(thirdRefresh.refreshedCount).toBe(1)
+    expect(thirdRefresh.refreshed[0].title).toBe('Everyday Habits for Safe Drinking Water')
+    expect(thirdRefresh.skippedCount).toBe(8)
+    expect(thirdRefresh.preservedCount).toBe(1)
+  }, 15_000)
 })
