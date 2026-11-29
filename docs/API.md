@@ -1,6 +1,6 @@
 # API reference
 
-This route inventory is derived from `server/src/app.js`, `server/src/routes/`, controllers, and validation schemas. All paths below are prefixed with `/api`. JSON parsing is limited to 1 MB. The route files and schemas are authoritative if behavior changes.
+This route inventory is derived from `server/src/app.js`, `server/src/routes/`, controllers, and validation schemas. Table paths are relative to `/api` unless they explicitly begin with `/api`; examples show full paths. JSON parsing is limited to 1 MB. The route files and schemas are authoritative if behavior changes.
 
 ## Access conventions
 
@@ -87,7 +87,7 @@ Lifecycle time boundaries and transaction behavior are described in [Architectur
 
 Clinical draft PATCH and consultation Finish POST require the current session's `X-CSRF-Token` (obtain via `/auth/csrf`). Each prescription item optionally accepts `medicineId` (canonical bigint string) and `authorizedQuantity` (integer 1–1000). Both must be present together or both absent/null for manual entries. Linked items require an active catalog product; the server stores its name instead of trusting `medicineName`. Existing dosage, frequency, duration, instructions and manual entries remain supported. Responses add nullable `medicineId` and `authorizedQuantity`, and prescription item IDs are decimal strings. Drafts grant no marketplace entitlement; completed records are immutable.
 
-Draft Save locks the appointment, consultation, then selected medicine rows in ascending bigint order before replacing items. Admin edits lock the medicine and refresh reference checks after the lock. Deactivation after a successful draft save is allowed; it does not rewrite the prescription. Finish serializes against Save using the same clinical locks and preserves prescription row IDs. Catalog eligibility and purchases remain outside this phase.
+Draft Save locks the appointment, consultation, then selected medicine rows in ascending bigint order before replacing items. Admin edits lock the medicine and refresh reference checks after the lock. Deactivation after a successful draft save is allowed; it does not rewrite the prescription. Finish serializes against Save using the same clinical locks and preserves prescription row IDs. Catalog eligibility, simulated checkout and order management are implemented in the marketplace sections below.
 
 ## Notifications
 
@@ -108,13 +108,18 @@ All medicine endpoints require authentication and return `Cache-Control: no-stor
 | POST | `/admin/medicines` | Admin + CSRF | Strict fictional-catalog product creation. |
 | PATCH | `/admin/medicines/:medicineId` | Admin + CSRF | Strict partial update; send the last response's `updatedAt` unchanged as `expectedUpdatedAt` to prevent stale overwrites. |
 
-Medicine updates lock the row and advance `updated_at` to at least its previous value plus one microsecond, preserving the six-digit timestamp token without JavaScript Date conversion. Future checkout/cancellation stock mutations must also advance this token. A stale token returns `409 MEDICINE_UPDATE_CONFLICT`.
+Medicine updates lock the row and advance `updated_at` to at least its previous value plus one microsecond, preserving the six-digit timestamp token without JavaScript Date conversion. Checkout deductions and cancellation restorations also advance this token. A stale token returns `409 MEDICINE_UPDATE_CONFLICT`.
 
 ## Marketplace eligibility and preview (demonstration only)
 
-Both endpoints are Patient-only and return `Cache-Control: no-store`, including validation and authorization errors.
+M7.3A: synchronization responses additionally contain canonical `patientId`, derived only from the authenticated session. Clients must validate it and `evaluatedAt` on every page before writing account-specific storage. Current checkout preview, placement and synchronization helpers send `X-Marketplace-Patient`; the Patient marketplace router checks any supplied value against the authenticated canonical ID before work, returning `409 MARKETPLACE_ACCOUNT_CHANGED` on mismatch/malformed identity. The header is optional for existing API consumers, is never an authorization grant and does not replace CSRF or ownership. Shared authentication precision/session coordination remains unresolved. See [M7.3A](M7.3A-DEFECT-REMEDIATION.md).
+
+The medicine create/update schema now shares the UI's supported image grammar: `/images/medicines/`, nonempty alphanumeric/underscore/hyphen segments, and svg/png/webp/jpg/jpeg filenames, maximum 255 characters. Null/omission remain supported. Unsupported directories, encoding/traversal, query/fragment, backslash and empty segments fail validation; no database migration or stored-data rewrite is implied.
+
+Eligibility, synchronization and checkout preview are Patient-only and return `Cache-Control: no-store`, including validation and authorization errors. Synchronization pages are advisory; pagination is not one global repeatable-read snapshot. Purchases are revalidated authoritatively.
 
 - `GET /api/marketplace/eligibility?medicineIds=12,13&appointmentId=42`: `medicineIds` is a required comma-separated list of 1–50 unique canonical bigint strings. `appointmentId` is optional and never overrides authenticated patient ownership. Unknown query fields are rejected.
+- `GET /api/marketplace/prescription-sync?limit=50&after=123`: authenticated enabled Patient only, `Cache-Control: no-store`. Strict optional `limit` (integer 1–50, default 50) and `after` (canonical positive bigint string) provide ascending prescription-ID keyset pages. Response: `{ patientId, evaluatedAt, advisory: true, items, hasMore, nextAfter }`. Items include exact consultation/appointment/prescription/medicine ID strings, authorized quantity, completion/expiry, availability/stock, prescription requirement and exact item-scoped/aggregate remaining quantities. Only owned completed consultations finished within the 720-hour demo window are candidates; manual items and future/expired/draft completions are excluded. No clinical text, Patient selector, price or write operation is exposed. Inactive/out-of-stock/exhausted candidates can be returned with no usable allowance so the browser can report and remember the skipped prescription. Scoped remainder is matched by immutable prescription ID within the already owned consultation, and is never added to aggregate remainder. Every activation rescans the window because a previously drafted prescription can complete with an older item ID. This read does not allocate entitlement, reserve stock, create an order or issue persistent notifications.
 - `POST /api/marketplace/checkout/preview`: requires session `X-CSRF-Token`. Strict body: `{"items":[{"medicineId":"12","quantity":5}]}`. Accepts 1–50 unique items, each quantity an integer 1–1000; client prices and unknown fields are rejected.
 
 Eligibility response example: `{"evaluatedAt":"2030-02-01T00:00:00.000Z","items":[{"medicineId":"12","available":true,"stockQuantity":20,"requiresPrescription":true,"remainingQuantity":"8","prescriptions":[{"prescriptionItemId":"81","completedAt":"2030-01-20T00:00:00.000000Z","expiresAt":"2030-02-19T00:00:00.000000Z","remainingQuantity":"8"}]}]}`.
@@ -125,7 +130,7 @@ Preview response example: `{"evaluatedAt":"2030-02-01T00:00:00.000Z","advisory":
 
 Business issues use HTTP 200 with `canPlaceOrder:false`: item codes are `MEDICINE_UNAVAILABLE`, `INSUFFICIENT_STOCK`, `PRESCRIPTION_ELIGIBILITY_INSUFFICIENT` and `MONETARY_OVERFLOW`. Aggregate overflow uses cart `issues:["MONETARY_OVERFLOW"]`; unavailable/overflowing lines have null line totals and the cart total is null. Totals otherwise include all priceable lines even when stock/entitlement is insufficient. Malformed requests return HTTP 400 `VALIDATION_ERROR`; auth/RBAC/CSRF retain their existing 401/403 contracts.
 
-Both reads use a repeatable-read, read-only transaction without row locks. Preview is advisory: it creates no orders, allocations, reservations or notifications and changes no stock or entitlement. Future order placement must revalidate products, stock, current prices, eligibility and monetary limits within its own transaction.
+Both reads use a repeatable-read, read-only transaction without row locks. Preview is advisory: it creates no orders, allocations, reservations or notifications and changes no stock or entitlement. Implemented order placement revalidates products, stock, current prices, eligibility and monetary limits within its own transaction.
 
 ### Order placement (M3.2)
 
@@ -145,17 +150,17 @@ Other order conflicts use HTTP 409: `MEDICINE_UNAVAILABLE`, `INSUFFICIENT_STOCK`
 
 Placement runs in one READ COMMITTED transaction on one client. It locks the enabled user/patient profile first, checks replay, locks all medicines in numeric ID order, then eligible completed prescription rows in numeric prescription ID order. It refreshes entitlement after locks, using a PostgreSQL timestamp taken after lock waits. Only the locked prescription set is used; a consultation completing concurrently can contribute on a subsequent request. FIFO business allocation uses completion time then prescription ID, independently of lock acquisition order. OTC items produce no allocations. All validation precedes writes; order, snapshots, allocations and monotonic inventory deduction then commit together. Any error rolls back the entire transaction and releases its client.
 
-### Lock hierarchy and future cancellation requirements
+### Lock hierarchy and implemented cancellation coordination
 
 Implemented checkout order is user/patient profile → sorted medicines → sorted prescription IDs. Same-patient checkout serializes before idempotency lookup; different patients serialize on shared medicine rows. Admin catalog updates take medicine locks and preserve optimistic timestamp checks. Clinical Save retains appointment/slot/block → consultation → sorted medicines; Finish takes clinical locks only. Checkout does not acquire clinical workspace locks after medicine locks. Completed prescription content is immutable.
 
-Future Patient/Admin cancellation must take the same owning-patient lock first, followed by the existing order, medicines in numeric order, prescription IDs in numeric order and allocation IDs in numeric order. It must recheck ownership/status after locking and advance stock timestamps monotonically. This remains a proposal until cancellation is implemented and tested; the tests present here do not establish deadlock freedom across future paths.
+Patient/Admin cancellation is implemented with the same owning-patient lock first, followed by the existing order, medicines in numeric order, prescription IDs in numeric order and allocation IDs in numeric order. It rechecks ownership/status and advances stock timestamps monotonically. The M3.3 section below describes the actual contracts. Written concurrency tests do not establish deadlock freedom; current PostgreSQL execution is still required.
 
 ### Earlier design context
 
 The original preview design proposed FIFO prescription locking. M3.2 instead uses numeric prescription ID locking and applies FIFO separately after locks, keeping lock acquisition deterministic. Every future allocation creation/release path must preserve the shared patient lock and medicine-first hierarchy. All inventory changes use `GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')`.
 
-Clinical Save retains appointment/slot/block → consultation → sorted medicine locks; Finish takes clinical locks only. Checkout should read only immutable completed prescription content and must not acquire clinical appointment/consultation locks after medicine locks. Admin catalog updates take medicine locks only and refresh references after waiting. This proposal needs transaction-level tests for checkout/cancellation, duplicate requests, allocation release and lock waits before acceptance; it is not a claim of deadlock freedom.
+Clinical Save retains appointment/slot/block → consultation → sorted medicine locks; Finish takes clinical locks only. Checkout reads immutable completed prescription content and acquires no clinical appointment/consultation locks after medicine locks. Admin updates lock medicine rows and refresh references after waiting. Transaction-level checkout/cancellation, duplicate-request, release and lock-wait tests are written; the latest run skipped database cases. The earlier proposal is implemented, with acceptance still pending.
 
 ## Simulated medicine order management (M3.3)
 
@@ -179,7 +184,7 @@ Cancellation uses a single READ COMMITTED transaction: resolve owner without loc
 
 Transitions use the same owning-patient/order locks, record the relevant timestamp and insert the event in the transaction. Checkout uses that same patient lock; catalog Admin edits lock medicines and preserve their optimistic-token contract. Cancellation/checkout share medicine-before-prescription ordering and acquire no clinical workspace locks. These mechanisms are covered by written concurrency tests, but PostgreSQL execution evidence is still required and they do not constitute a proof of deadlock freedom.
 
-Notification semantic types are `medicine_order_confirmed`, `medicine_order_shipped`, `medicine_order_delivered` and `medicine_order_cancelled`. No processing event is generated. Every event targets the owning patient (including self-cancellation) with safe action path `/orders/<canonicalOrderId>` and a clinical-free English fallback message such as `Simulated medicine order #12 cancelled.` Later English/Hindi UI localization should map the semantic `type`, using the order ID from `actionPath`, rather than translate/parse message prose. Existing notification response fields remain unchanged. State checks under locks prevent duplicate transition/cancellation events.
+Notification semantic types are `medicine_order_confirmed`, `medicine_order_shipped`, `medicine_order_delivered` and `medicine_order_cancelled`. No processing event is generated. Every event targets the owning patient (including self-cancellation) with safe action path `/orders/<canonicalOrderId>` and a clinical-free English fallback message such as `Simulated medicine order #12 cancelled.` Implemented English/Hindi notification UI maps the semantic `type`, using the order ID from `actionPath`, rather than translate/parse message prose. Existing notification response fields remain unchanged. State checks under locks prevent duplicate transition/cancellation events.
 
 ## Other behavior
 
