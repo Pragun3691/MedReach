@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { isoToIndiaDate } from '../lib/date.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { PrescriptionShopping } from './PrescriptionShopping.jsx'
 
 function recordDate(value, locale, includeTime = false) {
   return new Intl.DateTimeFormat(locale, {
@@ -12,7 +13,7 @@ function recordDate(value, locale, includeTime = false) {
   }).format(new Date(value))
 }
 
-export function PatientConsultationRecord({ consultation, doctor }) {
+export function PatientConsultationRecord({ consultation, doctor, appointmentId }) {
   const { locale, t } = useLanguage()
   const followUp = consultation.followUp
   const availabilityPath = followUp?.targetAt
@@ -41,6 +42,8 @@ export function PatientConsultationRecord({ consultation, doctor }) {
         ? <p className="patient-record-empty">{t('record.noMedicines')}</p>
         : <div className="patient-prescription-list">{consultation.prescriptionItems.map((item, index) => <article className="patient-prescription-item" key={item.id ?? index}><div><span>{t('record.medicine', { number: new Intl.NumberFormat(locale).format(index + 1) })}</span><h4>{item.medicineName}</h4></div><dl><div><dt>{t('record.dosage')}</dt><dd>{item.dosage}</dd></div><div><dt>{t('record.frequency')}</dt><dd>{item.frequency}</dd></div><div><dt>{t('record.duration')}</dt><dd>{item.duration}</dd></div>{item.instructions && <div><dt>{t('record.instructions')}</dt><dd>{item.instructions}</dd></div>}</dl></article>)}</div>}
     </section>
+
+    {appointmentId != null && <PrescriptionShopping consultation={consultation} appointmentId={appointmentId} />}
 
     <section className="patient-record-section patient-record-follow-up">
       <p className="patient-record-section__eyebrow">{t('record.followUp')}</p>

@@ -50,6 +50,23 @@ These manual checks are pending; no browser screenshots, real keyboard walkthrou
 
 The automated suites exercise these state transitions with synthetic API fixtures and production fallback tests. Actual assistive-technology, browser and PostgreSQL execution results must be reported separately.
 
+## M5.2 prescription integration acceptance
+
+Automated coverage is in `client/src/components/PrescriptionMarketplace.test.jsx`, `client/src/lib/prescription-cart.test.js`, the clinical workspace tests and API helper tests. It covers catalog search/pagination, stale responses, manual/catalog switching, linked draft hydration, explicit quantity boundaries, inactive links, mixed CSRF-protected save payloads, completed-record immutability, scoped/aggregate eligibility, expiration, duplicate references, OTC products, partial bulk additions, cart capacity, fresh cross-tab quantities, account isolation, API errors and English/Hindi controls. UI expiry tests pin their clock; pure entitlement tests receive an explicit clock.
+
+- [ ] In a local synthetic Doctor consultation, verify keyboard search, product selection and manual switching at mobile/desktop widths. Confirm authorized quantity is a selling-unit count and dosage instructions survive mode changes.
+- [ ] Verify inactive linked draft handling and that a completed consultation offers no editing controls.
+- [ ] In a completed Patient record, check expiry and entitlement, individual/bulk additions, partial skip feedback, another tab's cart edits and account switching in English/Hindi.
+- [ ] Check focus visibility, input labels and status/error announcements with keyboard and assistive technology. Automated DOM tests are not browser acceptance evidence.
+
+## M7 final verification backlog
+
+These existing fixture risks must be resolved before final project acceptance; they are not covered by the M5.1 exception-file correction:
+
+- [ ] `server/test/recurring-availability-repository.integration.test.js`: “materializes through a future exception while the overlay remains authoritative” uses fixed 17 December 2026 slots in public discovery and booking. Its positive restoration assertion expires with PostgreSQL's real clock. Keep rolling-horizon, weekday, exception and injected-clock fixtures coherent when correcting it.
+- [ ] The same file's “does not reveal stopped recurring availability when its exception is removed” uses 21 September 2026. Its empty public-slot assertion can pass because the slots are past. Require a genuinely future precondition while preserving the stopped-rule assertion.
+- [ ] Complete the M5.1 browser/keyboard checklist above and the M5.2 checklist; no real-browser, deployment or assistive-technology acceptance is implied by Vitest.
+
 ## Manual browser and external-service checks
 
 Vitest tests are not end-to-end browser tests. No Playwright, Cypress, or browser E2E script is defined in the package manifests. Manual checks should use a local or explicitly approved non-production environment and fictitious accounts/data. Depending on the change, check registration/login, role-protected pages, doctor verification, discovery and slots, booking lifecycle, availability, notifications, consultation records, and video with configured JaaS credentials.

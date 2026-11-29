@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listMedicines, getMedicine, getMedicineEligibility } from './api.js'
 import { previewMedicineCheckout, placeMedicineOrder, listMedicineOrders, getMedicineOrder, cancelMedicineOrder } from './api.js'
+import { saveAppointmentConsultation } from './api.js'
 afterEach(()=>vi.unstubAllGlobals())
 describe('marketplace API helpers',()=>{
+  it('saves mixed manual and linked clinical items with exact IDs and a fresh session CSRF token', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'clinical-session-token' }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({ consultation: {} }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const manual = { medicineName: 'Manual Fictional', dosage: 'Demo', frequency: 'Daily', duration: 'Demo', instructions: '' }
+    const draft = { notes: '', followUp: null, prescriptionItems: [manual, { ...manual, medicineId: '9007199254740993', authorizedQuantity: 7 }] }
+    await saveAppointmentConsultation('7', draft)
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[1][0]).toBe('/api/appointments/7/consultation')
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'PATCH', credentials: 'include', headers: { 'X-CSRF-Token': 'clinical-session-token' } })
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(draft)
+  })
   it.each(['preview','place','cancel'])('fetches fresh CSRF and uses the implemented %s contract',async action=>{
     const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({csrfToken:'current-session-token'}),{status:200})).mockResolvedValueOnce(new Response(JSON.stringify({order:{id:'9007199254740993'}}),{status:200}))
     vi.stubGlobal('fetch',fetch)

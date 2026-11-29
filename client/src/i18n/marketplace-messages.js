@@ -1,7 +1,9 @@
 import { purchasingMessages } from './purchasing-messages.js'
+import { prescriptionShoppingMessages } from './prescription-shopping-messages.js'
 export const marketplaceMessages = {
   en: {
     ...purchasingMessages.en,
+    ...prescriptionShoppingMessages.en,
     title: 'Demo medicine marketplace', medicines: 'Medicines', disclaimer: 'College project simulation. Fictional products only. No real dispensing, payment or delivery. Descriptions are not medical advice.',
     search: 'Search name or manufacturer', searchButton: 'Search', category: 'Category', classification: 'Prescription class', stock: 'Stock availability', all: 'All',
     otc: 'OTC · no prescription required', prescription_only: 'Prescription required', inStock: 'In stock', outOfStock: 'Out of stock',
@@ -22,6 +24,7 @@ export const marketplaceMessages = {
   },
   hi: {
     ...purchasingMessages.hi,
+    ...prescriptionShoppingMessages.hi,
     title: 'डेमो दवा बाज़ार', medicines: 'दवाइयाँ', disclaimer: 'कॉलेज प्रोजेक्ट का सिमुलेशन। केवल काल्पनिक उत्पाद। असली दवा, भुगतान या डिलीवरी नहीं। विवरण चिकित्सा सलाह नहीं हैं।',
     search: 'नाम या निर्माता खोजें', searchButton: 'खोजें', category: 'श्रेणी', classification: 'प्रिस्क्रिप्शन श्रेणी', stock: 'स्टॉक उपलब्धता', all: 'सभी',
     otc: 'ओटीसी · प्रिस्क्रिप्शन जरूरी नहीं', prescription_only: 'प्रिस्क्रिप्शन जरूरी', inStock: 'स्टॉक में', outOfStock: 'स्टॉक नहीं है',

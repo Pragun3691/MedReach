@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
+import { PrescriptionMedicineEditor } from './PrescriptionMedicineEditor.jsx'
+import { useMarketplace } from '../hooks/useMarketplace.js'
+import { isMarketplaceId } from '../lib/marketplace-cart.js'
 
-const emptyMedicine = () => ({ medicineName: '', dosage: '', frequency: '', duration: '', instructions: '' })
+const emptyMedicine = () => ({ medicineName: '', dosage: '', frequency: '', duration: '', instructions: '', entryMode: 'manual' })
 
 function editableDraft(consultation) {
   return {
@@ -11,6 +14,8 @@ function editableDraft(consultation) {
       frequency: item.frequency,
       duration: item.duration,
       instructions: item.instructions ?? '',
+      entryMode: item.medicineId ? 'catalog' : 'manual',
+      ...(item.medicineId ? { medicineId: item.medicineId, authorizedQuantity: item.authorizedQuantity } : {}),
     })),
     followUp: consultation.followUp ? {
       interval: consultation.followUp.interval,
@@ -25,25 +30,37 @@ function targetDate(value) {
   }).format(new Date(value))
 }
 
+function savePayload(draft) {
+  return { ...draft, prescriptionItems: draft.prescriptionItems.map(({ entryMode, medicineId, authorizedQuantity, ...item }) => ({
+    ...item, ...(entryMode === 'catalog' ? { medicineId, authorizedQuantity } : {}),
+  })) }
+}
+
 export function ClinicalWorkspace({ consultation, pending, error, onSave, onFinish }) {
+  const { m } = useMarketplace()
   const initial = useMemo(() => editableDraft(consultation), [consultation])
   const [draft, setDraft] = useState(initial)
   const [finishOpen, setFinishOpen] = useState(false)
   const [localError, setLocalError] = useState('')
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
+  const dirty = JSON.stringify(savePayload(draft)) !== JSON.stringify(savePayload(initial))
   const editable = consultation.editable
 
-  function updateMedicine(index, field, value) {
+  function updateMedicine(index, value) {
     setDraft(current => ({
       ...current,
-      prescriptionItems: current.prescriptionItems.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      prescriptionItems: current.prescriptionItems.map((item, itemIndex) => itemIndex === index ? value : item),
     }))
   }
 
   async function save() {
+    if (!editable || pending) return false
     setLocalError('')
+    if (draft.prescriptionItems.some(item => item.entryMode === 'catalog' && (!isMarketplaceId(item.medicineId) || !Number.isInteger(item.authorizedQuantity) || item.authorizedQuantity < 1 || item.authorizedQuantity > 1000))) {
+      setLocalError(m('catalogRequired'))
+      return false
+    }
     try {
-      await onSave(draft)
+      await onSave(savePayload(draft))
       return true
     } catch (saveError) {
       setLocalError(saveError.message)
@@ -52,6 +69,7 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
   }
 
   async function finish() {
+    if (!editable || pending) return
     setLocalError('')
     if (dirty && !await save()) return
     try {
@@ -70,11 +88,11 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
         <textarea disabled={!editable} id="consultation-notes" maxLength={20000} onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} placeholder="Document symptoms discussed, observations and care guidance." rows={8} value={draft.notes} />
       </section>
 
-      <section className="clinical-section"><div className="clinical-section__heading"><div><p className="clinical-section__eyebrow">Prescription</p><h3>Medicines</h3></div>{editable && <button onClick={() => setDraft(current => ({ ...current, prescriptionItems: [...current.prescriptionItems, emptyMedicine()] }))} type="button">+ Add medicine</button>}</div>
-        {draft.prescriptionItems.length === 0 && <p className="clinical-empty">No medicines added.</p>}
+      <section className="clinical-section"><div className="clinical-section__heading"><div><p className="clinical-section__eyebrow">Prescription</p><h3>{m('medicinesTitle')}</h3></div>{editable && <button disabled={Boolean(pending) || draft.prescriptionItems.length >= 30} onClick={() => setDraft(current => ({ ...current, prescriptionItems: [...current.prescriptionItems, emptyMedicine()] }))} type="button">{m('addMedicine')}</button>}</div>
+        {draft.prescriptionItems.length === 0 && <p className="clinical-empty">{m('noMedicines')}</p>}
         <div className="prescription-list">{draft.prescriptionItems.map((item, index) => <fieldset className="prescription-item" key={index}><legend>Medicine {index + 1}</legend>
-          {['medicineName', 'dosage', 'frequency', 'duration', 'instructions'].map(field => <label key={field}>{field === 'medicineName' ? 'Medicine' : field[0].toUpperCase() + field.slice(1)}<input disabled={!editable} maxLength={field === 'instructions' ? 1000 : field === 'medicineName' ? 200 : 120} onChange={event => updateMedicine(index, field, event.target.value)} required={field !== 'instructions'} value={item[field]} /></label>)}
-          {editable && <button className="prescription-item__remove" onClick={() => setDraft(current => ({ ...current, prescriptionItems: current.prescriptionItems.filter((_, itemIndex) => itemIndex !== index) }))} type="button">Remove</button>}
+          <PrescriptionMedicineEditor item={item} editable={editable} pending={pending} onChange={value => updateMedicine(index, value)} />
+          {editable && <button disabled={Boolean(pending)} className="prescription-item__remove" onClick={() => setDraft(current => ({ ...current, prescriptionItems: current.prescriptionItems.filter((_, itemIndex) => itemIndex !== index) }))} type="button">{m('removeMedicine')}</button>}
         </fieldset>)}</div>
       </section>
 
