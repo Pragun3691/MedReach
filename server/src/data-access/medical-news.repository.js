@@ -2,9 +2,45 @@ import { getPool } from '../db/pool.js'
 
 export const DEFAULT_MAX_ITEMS_PER_SOURCE = 500
 export const DEFAULT_MAX_AGE_DAYS = 180
+const NEWS_REFRESH_ADVISORY_LOCK_KEY = 72910555
 
 export function createMedicalNewsRepository(databaseProvider = getPool) {
   return {
+    async withRefreshLock(work) {
+      const client = await databaseProvider().connect()
+      let lockAcquired = false
+      let destroyConnection = false
+
+      try {
+        const lockRes = await client.query(
+          'SELECT pg_try_advisory_lock($1) AS acquired',
+          [NEWS_REFRESH_ADVISORY_LOCK_KEY],
+        )
+        lockAcquired = lockRes.rows[0]?.acquired === true
+        if (!lockAcquired) {
+          return { acquired: false, result: null }
+        }
+
+        const result = await work()
+        return { acquired: true, result }
+      } finally {
+        if (lockAcquired) {
+          try {
+            const unlockRes = await client.query(
+              'SELECT pg_advisory_unlock($1) AS released',
+              [NEWS_REFRESH_ADVISORY_LOCK_KEY],
+            )
+            if (unlockRes.rows[0]?.released !== true) {
+              destroyConnection = true
+            }
+          } catch {
+            destroyConnection = true
+          }
+        }
+        client.release(destroyConnection)
+      }
+    },
+
     async listActiveSources() {
       const result = await databaseProvider().query(
         `SELECT
@@ -165,6 +201,80 @@ export function createMedicalNewsRepository(databaseProvider = getPool) {
          WHERE id = $1`,
         [sourceId, normalizedCode],
       )
+    },
+
+    async listPublicNews({ q, source, category, limit, offset }) {
+      const database = databaseProvider()
+      const values = []
+      const conditions = ['s.is_active = TRUE']
+
+      if (q) {
+        const escapedQ = q.replace(/[\\%_]/g, '\\$&')
+        values.push(`%${escapedQ}%`)
+        conditions.push(`i.title ILIKE $${values.length} ESCAPE '\\'`)
+      }
+
+      if (source) {
+        values.push(source)
+        conditions.push(`s.source_key = $${values.length}`)
+      }
+
+      if (category) {
+        values.push(category)
+        conditions.push(`i.category = $${values.length}`)
+      }
+
+      const whereSql = `WHERE ${conditions.join(' AND ')}`
+
+      const countResult = await database.query(
+        `SELECT COUNT(*)::int AS total
+         FROM medical_news_items i
+         JOIN medical_news_sources s ON s.id = i.source_id
+         ${whereSql}`,
+        values,
+      )
+
+      const limitPlaceholder = `$${values.length + 1}`
+      const offsetPlaceholder = `$${values.length + 2}`
+      const itemsResult = await database.query(
+        `SELECT
+           i.id,
+           i.title,
+           i.summary,
+           i.canonical_url,
+           i.category,
+           i.language,
+           i.published_at,
+           s.source_key,
+           s.name AS source_name,
+           s.attribution_label AS source_attribution_label,
+           s.homepage_url AS source_homepage_url
+         FROM medical_news_items i
+         JOIN medical_news_sources s ON s.id = i.source_id
+         ${whereSql}
+         ORDER BY i.published_at DESC, i.id DESC
+         LIMIT ${limitPlaceholder}
+         OFFSET ${offsetPlaceholder}`,
+        [...values, limit, offset],
+      )
+
+      const sourcesResult = await database.query(
+        `SELECT
+           source_key,
+           name,
+           attribution_label,
+           homepage_url,
+           last_success_at
+         FROM medical_news_sources
+         WHERE is_active = TRUE
+         ORDER BY id ASC`,
+      )
+
+      return {
+        rows: itemsResult.rows,
+        total: Number(countResult.rows[0].total),
+        sources: sourcesResult.rows,
+      }
     },
   }
 }

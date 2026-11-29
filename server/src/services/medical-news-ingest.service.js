@@ -90,7 +90,7 @@ export function createMedicalNewsIngestService({
   maxBytes = MAX_RSS_BYTES,
   logger = console,
 } = {}) {
-  async function refreshSource(sourceRow) {
+  async function refreshSource(sourceRow, { signal: externalSignal } = {}) {
     const sourceId = Number(sourceRow.id)
     const trustedConfig = getTrustedMedicalNewsSourceConfig(sourceRow.source_key)
 
@@ -106,9 +106,12 @@ export function createMedicalNewsIngestService({
       }
     }
 
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const timeoutController = new AbortController()
+    const timer = setTimeout(() => timeoutController.abort(), timeoutMs)
     timer.unref?.()
+    const requestSignal = externalSignal
+      ? AbortSignal.any([timeoutController.signal, externalSignal])
+      : timeoutController.signal
 
     try {
       const headers = {
@@ -126,7 +129,7 @@ export function createMedicalNewsIngestService({
         method: 'GET',
         headers,
         redirect: 'error',
-        signal: controller.signal,
+        signal: requestSignal,
       })
 
       if (response.status === 304) {
@@ -151,7 +154,7 @@ export function createMedicalNewsIngestService({
         )
       }
 
-      const xmlText = await readStreamWithLimit(response, maxBytes, controller.signal)
+      const xmlText = await readStreamWithLimit(response, maxBytes, requestSignal)
       const parsed = parseRss2Feed(xmlText, trustedConfig)
 
       const nextEtag = response.headers?.get?.('etag') ?? null
@@ -193,13 +196,26 @@ export function createMedicalNewsIngestService({
   return {
     refreshSource,
 
-    async refreshAllActiveSources() {
-      const activeSources = await repository.listActiveSources()
-      const results = []
-      for (const sourceRow of activeSources) {
-        results.push(await refreshSource(sourceRow))
+    async refreshAllActiveSources({ signal } = {}) {
+      const runRefresh = async () => {
+        const activeSources = await repository.listActiveSources()
+        const results = []
+        for (const sourceRow of activeSources) {
+          if (signal?.aborted) break
+          results.push(await refreshSource(sourceRow, { signal }))
+        }
+        return { results }
       }
-      return { results }
+
+      if (typeof repository.withRefreshLock === 'function') {
+        const lockOutcome = await repository.withRefreshLock(runRefresh)
+        if (!lockOutcome.acquired) {
+          return { skipped: true, reason: 'lock_held', results: [] }
+        }
+        return lockOutcome.result
+      }
+
+      return runRefresh()
     },
   }
 }

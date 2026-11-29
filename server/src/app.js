@@ -29,6 +29,8 @@ import {
   createPublicArticleRouter,
 } from './routes/article.routes.js'
 import { articleService } from './services/article.service.js'
+import { createMedicalNewsRouter } from './routes/medical-news.routes.js'
+import { medicalNewsService } from './services/medical-news.service.js'
 
 export function createApp({
   articles = articleService,
@@ -36,12 +38,14 @@ export function createApp({
   availability = availabilityService,
   appointments = appointmentService,
   doctors = publicDoctorService,
+  medicalNews = medicalNewsService,
   notifications = notificationService,
   specializations = specializationService,
   verifications = verificationService,
   sessionMiddleware,
   frontendDirectory,
   maxConcurrentCoverUploads,
+  newsRateLimitMax,
 } = {}) {
   const app = express()
 
@@ -58,6 +62,7 @@ export function createApp({
   app.use('/api/appointments', createAppointmentRouter(appointments, authenticate))
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
   app.use('/api/specializations', createSpecializationRouter(specializations))
+  app.use('/api/news', createMedicalNewsRouter(medicalNews, { rateLimitMax: newsRateLimitMax }))
   app.use('/api/articles', createPublicArticleRouter(articles))
   app.use('/api/admin/articles', createAdminArticleRouter(articles, authenticate))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))

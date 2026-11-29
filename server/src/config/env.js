@@ -14,6 +14,8 @@ const envSchema = z.object({
   JAAS_TOKEN_TTL_SECONDS: z.string().optional(),
   ARTICLE_COVER_STORAGE_DRIVER: z.enum(['local', 'memory']).optional(),
   ARTICLE_COVER_LOCAL_DIR: z.string().min(1).optional(),
+  MEDICAL_NEWS_SYNC_ENABLED: z.enum(['true', 'false']).default('false'),
+  MEDICAL_NEWS_SYNC_INTERVAL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(1_800_000),
 })
 
 export function parseEnvironment(values) {
