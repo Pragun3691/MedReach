@@ -110,14 +110,29 @@ describe('Doctor verification status and resubmission', () => {
 })
 
 describe('Admin doctor verification dashboard', () => {
-  it('loads the Pending queue, credential details and all status filters', async () => {
+  it('loads the Pending queue with counts, opens dedicated review view with Back to applications, and hides pagination when unnecessary', async () => {
+    api.listDoctorVerifications.mockResolvedValue({
+      items: [record],
+      hasMore: false,
+      counts: { pending: 1, approved: 2, rejected: 0, missing_credentials: 0 },
+    })
     const host = await render(<AdminDoctorVerificationsPage />)
     expect(api.listDoctorVerifications).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', offset: 0 }))
+    expect(host.textContent).toContain('Pending review (1)')
+    expect(host.textContent).toContain('Approved (2)')
     expect(host.textContent).toContain('Cardiology')
-    await click(button(host, 'Review Dr. Test Doctor'))
+    expect(host.querySelector('nav[aria-label="Verification pages"]')).toBeNull()
+
+    await click(button(host, 'Review application'))
     expect(api.getDoctorVerification).toHaveBeenCalledWith('7', expect.any(AbortSignal))
     expect(host.textContent).toContain('self-reported text')
-    for (const [label, status] of [['Approved', 'approved'], ['Rejected', 'rejected'], ['Missing credentials', 'missing_credentials']]) {
+    expect(host.querySelectorAll('article.verification-panel')).toHaveLength(0)
+
+    await click(button(host, '← Back to applications'))
+    expect(host.querySelector('.verification-review')).toBeNull()
+    expect(host.querySelectorAll('article.verification-panel')).toHaveLength(1)
+
+    for (const [label, status] of [['Approved (2)', 'approved'], ['Rejected (0)', 'rejected'], ['Missing credentials (0)', 'missing_credentials']]) {
       await click(button(host, label))
       expect(api.listDoctorVerifications).toHaveBeenLastCalledWith(expect.objectContaining({ status }))
       expect(host.querySelector('.verification-review')).toBeNull()
@@ -126,7 +141,7 @@ describe('Admin doctor verification dashboard', () => {
 
   it('requires explicit confirmation for approval and prevents duplicate submissions', async () => {
     const host = await render(<AdminDoctorVerificationsPage />)
-    await click(button(host, 'Review Dr. Test Doctor'))
+    await click(button(host, 'Review application'))
     await click(button(host, 'Approve'))
     expect(api.reviewDoctorVerification).not.toHaveBeenCalled()
     expect(document.activeElement.textContent).toBe('Confirm manual approval')
@@ -146,7 +161,7 @@ describe('Admin doctor verification dashboard', () => {
 
   it('requires a reason before rejection and confirms with the displayed request version', async () => {
     const host = await render(<AdminDoctorVerificationsPage />)
-    await click(button(host, 'Review Dr. Test Doctor'))
+    await click(button(host, 'Review application'))
     await click(button(host, 'Reject'))
     expect(button(host, 'Confirm rejection').disabled).toBe(true)
     await submit(host.querySelector('form'))
@@ -164,7 +179,7 @@ describe('Admin doctor verification dashboard', () => {
   ])('withholds review actions for an ineligible request: %j', async override => {
     api.getDoctorVerification.mockResolvedValue({ verification: { ...record, ...override } })
     const host = await render(<AdminDoctorVerificationsPage />)
-    await click(button(host, 'Review Dr. Test Doctor'))
+    await click(button(host, 'Review application'))
     expect(button(host, 'Approve')).toBeUndefined()
     expect(button(host, 'Reject')).toBeUndefined()
   })
@@ -172,7 +187,7 @@ describe('Admin doctor verification dashboard', () => {
   it('recovers from conflicts by requiring fresh details', async () => {
     api.reviewDoctorVerification.mockRejectedValueOnce({ status: 409 })
     const host = await render(<AdminDoctorVerificationsPage />)
-    await click(button(host, 'Review Dr. Test Doctor'))
+    await click(button(host, 'Review application'))
     await click(button(host, 'Approve'))
     await submit(host.querySelector('form'))
     expect(host.textContent).toContain('Reload its latest details')
@@ -188,7 +203,7 @@ describe('Admin doctor verification dashboard', () => {
     const host = await render(<AdminDoctorVerificationsPage />)
     expect(host.textContent).toContain('Loading verification requests')
     await act(async () => resolve({ items: [], hasMore: false }))
-    expect(host.textContent).toContain('No pending review requests')
+    expect(host.textContent).toContain('No pending doctor verification requests.')
     api.listDoctorVerifications.mockRejectedValueOnce(new Error('offline'))
     await click(button(host, 'Approved'))
     expect(host.querySelector('[role="alert"]').textContent).toContain('could not be loaded')
@@ -232,7 +247,7 @@ describe('verification route protection', () => {
     api.downloadAdminVerificationDocument.mockResolvedValueOnce()
 
     const adminHost = await render(<AdminDoctorVerificationsPage />)
-    await click(button(adminHost, 'Review Dr. Test Doctor'))
+    await click(button(adminHost, 'Review application'))
     expect(adminHost.textContent).toContain('reg-cert.pdf')
     await click(button(adminHost, 'Download'))
     expect(api.downloadAdminVerificationDocument).toHaveBeenCalledWith('7', 12, 'reg-cert.pdf')
@@ -245,7 +260,7 @@ describe('verification route protection', () => {
     expect(host.textContent).toContain('डॉक्टर वेरिफिकेशन')
     expect(host.textContent).toContain('क्रेडेंशियल अधूरे')
     expect(host.textContent).toContain('मेडिकल रजिस्ट्रेशन प्रमाणपत्र')
-    expect(host.textContent).toContain('क्रेडेंशियल अपलोड करें')
+    expect(host.textContent).toContain('फ़ाइल चुनें')
 
     await submit(host.querySelector('form'))
     expect(host.textContent).toContain('अपना मेडिकल रजिस्ट्रेशन नंबर दर्ज करें')
@@ -265,7 +280,7 @@ describe('verification route protection', () => {
       documents: [{ id: 1, documentType: 'registration_certificate', filename: 'reg.pdf', mimeType: 'application/pdf', byteSize: 1024 }],
     })
     const docHost = await render(<DoctorVerificationPage />)
-    expect(docHost.textContent).toContain('Required certificates for verification')
+    expect(docHost.textContent).toContain('2. Mandatory certificates')
     await submit(docHost.querySelector('form.verification-form'))
     expect(api.submitMyVerification).not.toHaveBeenCalled()
     expect(docHost.textContent).toContain('Upload all required credential certificates')
@@ -278,7 +293,7 @@ describe('verification route protection', () => {
       },
     })
     const adminHost = await render(<AdminDoctorVerificationsPage />)
-    await click(button(adminHost, 'Review Dr. Test Doctor'))
+    await click(button(adminHost, 'Review application'))
     expect(adminHost.textContent).toContain('Missing required certificates')
     expect(button(adminHost, 'Approve')).toBeUndefined()
     expect(button(adminHost, 'Reject')).toBeDefined()

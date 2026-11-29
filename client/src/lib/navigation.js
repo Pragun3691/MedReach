@@ -34,6 +34,9 @@ export function isReturnToAllowedForRole(path, role) {
 export function roleAwareReturnTo(value, role) {
   const fallback = roleDefaultDestination(role)
   const safe = safeInternalReturnTo(value, fallback)
+  if (role === 'admin' && safe === '/') {
+    return fallback
+  }
   if (!isReturnToAllowedForRole(safe, role)) {
     return fallback
   }

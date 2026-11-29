@@ -62,12 +62,28 @@ export function createVerificationRepository(databaseProvider = getPool) {
 
   return {
     async list({ status, limit, offset }) {
-      const result = await databaseProvider().query(
-        `SELECT ${detailColumns} ${detailFrom}
-         WHERE v.status = $1 ORDER BY v.submitted_at ASC NULLS FIRST, v.id ASC LIMIT $2 OFFSET $3`,
-        [status, limit + 1, offset],
-      )
-      return { items: result.rows.slice(0, limit), hasMore: result.rows.length > limit }
+      const [result, countsResult] = await Promise.all([
+        databaseProvider().query(
+          `SELECT ${detailColumns} ${detailFrom}
+           WHERE v.status = $1 ORDER BY v.submitted_at ASC NULLS FIRST, v.id ASC LIMIT $2 OFFSET $3`,
+          [status, limit + 1, offset],
+        ),
+        databaseProvider().query(
+          'SELECT status, COUNT(*)::int AS count FROM doctor_verifications GROUP BY status',
+        ),
+      ])
+      const counts = {
+        pending: 0,
+        approved: 0,
+        rejected: 0,
+        missing_credentials: 0,
+      }
+      for (const row of countsResult.rows) {
+        if (row.status in counts) {
+          counts[row.status] = Number(row.count)
+        }
+      }
+      return { items: result.rows.slice(0, limit), hasMore: result.rows.length > limit, counts }
     },
 
     async get(id) {

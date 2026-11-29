@@ -8,9 +8,9 @@ function TemporaryWordmark({ inverse }) {
   )
 }
 
-export function Brand({ inverse = false, label = 'MedReach home' }) {
+export function Brand({ inverse = false, label = 'MedReach home', to = '/' }) {
   return (
-    <Link className="brand-slot" to="/" aria-label={label}>
+    <Link className="brand-slot" to={to} aria-label={label}>
       <TemporaryWordmark inverse={inverse} />
     </Link>
   )

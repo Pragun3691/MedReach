@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import continuityImage from '../assets/care-continuity.jpg'
 import doctorDiscoveryImage from '../assets/doctor-discovery.jpg'
 import doctorInsightsImage from '../assets/doctor-insights.jpg'
@@ -8,6 +8,7 @@ import medicineImage from '../assets/medicine-access-v2.jpg'
 import { DiscoverySearch } from '../components/DiscoverySearch.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { getHomeDiscovery } from '../lib/api.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { specializationDisplayName } from '../i18n/messages.js'
@@ -78,6 +79,7 @@ function SpecializationIcon({ name }) {
 }
 
 export function HomePage() {
+  const { status, currentUser } = useAuth()
   const { language, t } = useLanguage()
   const [discovery, setDiscovery] = useState({ specializations: [], doctors: [] })
   const [loading, setLoading] = useState(true)
@@ -91,6 +93,7 @@ export function HomePage() {
   }, [])
 
   useEffect(() => {
+    if (status === 'authenticated' && currentUser?.role === 'admin') return undefined
     const controller = new AbortController()
     getHomeDiscovery(controller.signal)
       .then(data => setDiscovery(data))
@@ -101,7 +104,7 @@ export function HomePage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [requestVersion])
+  }, [currentUser?.role, requestVersion, status])
 
   useEffect(() => {
     const revealItems = document.querySelectorAll('[data-home-reveal]')
@@ -122,6 +125,10 @@ export function HomePage() {
     revealItems.forEach(item => observer.observe(item))
     return () => observer.disconnect()
   }, [loading, error])
+
+  if (status === 'authenticated' && currentUser?.role === 'admin') {
+    return <Navigate replace to="/admin/doctor-verifications" />
+  }
 
   const specializations = specializationOrder.map(name => (
     discovery.specializations.find(item => item.name === name) ?? { id: name, name }

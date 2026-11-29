@@ -37,7 +37,8 @@ describe('PublicHeader role-aware navigation', () => {
   it('keeps doctor navigation focused on appointments, notifications, identity, and logout', async () => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Dr. Rohan Mehta', role: 'doctor' })
     expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(0)
-    expect(host.querySelectorAll('a[href="/doctor/appointments"]')).toHaveLength(2)
+    expect(host.querySelector('a.brand-slot')?.getAttribute('href')).toBe('/doctor/appointments')
+    expect(host.querySelectorAll('nav a[href="/doctor/appointments"]')).toHaveLength(2)
     expect(host.querySelectorAll('a[href="/doctor/profile"]')).toHaveLength(2)
     expect(host.querySelector('a[href="/notifications"]')).not.toBeNull()
     expect(host.textContent).toContain('Rohan')
@@ -45,8 +46,20 @@ describe('PublicHeader role-aware navigation', () => {
     await act(async () => root.unmount())
   })
 
+  it('hides Find Doctors from admin navigation and routes logo to Doctor Verification with Refunds link', async () => {
+    const { host, root } = await renderHeader({ id: 40, fullName: 'Local Admin', role: 'admin' })
+    expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(0)
+    expect(host.querySelector('a.brand-slot')?.getAttribute('href')).toBe('/admin/doctor-verifications')
+    expect(host.querySelectorAll('nav a[href="/admin/doctor-verifications"]')).toHaveLength(2)
+    expect(host.querySelectorAll('a[href="/admin/refunds"]')).toHaveLength(2)
+    expect(host.textContent).toContain('Doctor Verification')
+    expect(host.textContent).toContain('Refunds')
+    await act(async () => root.unmount())
+  })
+
   it('preserves Find Doctors navigation for a patient', async () => {
     const { host, root } = await renderHeader({ id: 1, fullName: 'Ananya Rao', role: 'patient' })
+    expect(host.querySelector('a.brand-slot')?.getAttribute('href')).toBe('/')
     expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(2)
     expect(host.querySelectorAll('a[href="/appointments"]')).toHaveLength(2)
     await act(async () => root.unmount())
@@ -65,12 +78,11 @@ describe('PublicHeader role-aware navigation', () => {
     await act(async () => root.unmount())
   })
 
-  it.each(['doctor', 'admin'])('hides the selector and keeps %s header controls English', async role => {
+  it.each(['doctor', 'admin'])('shows language selector for %s header controls and translates navigation', async role => {
     window.localStorage.setItem('medreach.language', 'hi')
     const { host, root } = await renderHeader({ id: 3, fullName: 'Dr. Rohan Mehta', role })
-    expect(host.querySelector('[role="group"]')).toBeNull()
-    expect(host.textContent).toContain('Logout')
-    expect(host.textContent).not.toContain('लॉग आउट')
+    expect(host.querySelectorAll('[role="group"]').length).toBeGreaterThan(0)
+    expect(host.textContent).toContain('लॉग आउट')
     await act(async () => root.unmount())
   })
 })
