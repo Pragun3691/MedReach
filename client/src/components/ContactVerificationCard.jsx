@@ -247,62 +247,70 @@ export function ContactVerificationCard() {
           </p>
         )}
 
-        {mobileFeedbackText && (
-          <p
-            className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${mobileFeedback.type === 'success' ? 'bg-[#E4EFE9] text-[#174E43]' : 'bg-red-50 text-red-700'}`}
-            role={mobileFeedback.type === 'error' ? 'alert' : 'status'}
-          >
-            {mobileFeedbackText}
+        {!statusData.delivery?.smsConfigured ? (
+          <p className="mt-3 rounded-lg border border-[#EAE5DA] bg-[#FAF8F3] px-3 py-2 text-xs leading-relaxed text-[#43545F]" data-testid="sms-deferred-note">
+            {t('contactVerification.mobileDeferredNote')}
           </p>
-        )}
+        ) : (
+          <>
+            {mobileFeedbackText && (
+              <p
+                className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${mobileFeedback.type === 'success' ? 'bg-[#E4EFE9] text-[#174E43]' : 'bg-red-50 text-red-700'}`}
+                role={mobileFeedback.type === 'error' ? 'alert' : 'status'}
+              >
+                {mobileFeedbackText}
+              </p>
+            )}
 
-        <form className="mt-3 flex flex-wrap items-end gap-2" noValidate onSubmit={handleSendOtp}>
-          <label className="min-w-52 flex-1">
-            <span className="block text-xs font-semibold text-[#0F2747]">{t('googleAuth.mobileLabel')}</span>
-            <input
-              autoComplete="tel"
-              className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
-              disabled={busy}
-              id="contact-mobile-input"
-              maxLength={20}
-              onChange={event => setMobileInput(event.target.value)}
-              placeholder={t('contactVerification.mobilePlaceholder')}
-              type="tel"
-              value={mobileInput}
-            />
-          </label>
-          <button
-            className="inline-flex min-h-10 items-center rounded-lg bg-[#0F2747] px-4 text-xs font-semibold text-white hover:bg-[#173960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] disabled:opacity-60"
-            disabled={busy}
-            type="submit"
-          >
-            {t('contactVerification.sendOtp')}
-          </button>
-        </form>
-
-        {otpRequested && (
-          <form className="mt-3 flex flex-wrap items-end gap-2" noValidate onSubmit={handleVerifyOtp}>
-            <label className="w-40">
-              <span className="block text-xs font-semibold text-[#0F2747]">{t('contactVerification.otpLabel')}</span>
-              <input
-                className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
+            <form className="mt-3 flex flex-wrap items-end gap-2" noValidate onSubmit={handleSendOtp}>
+              <label className="min-w-52 flex-1">
+                <span className="block text-xs font-semibold text-[#0F2747]">{t('googleAuth.mobileLabel')}</span>
+                <input
+                  autoComplete="tel"
+                  className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
+                  disabled={busy}
+                  id="contact-mobile-input"
+                  maxLength={20}
+                  onChange={event => setMobileInput(event.target.value)}
+                  placeholder={t('contactVerification.mobilePlaceholder')}
+                  type="tel"
+                  value={mobileInput}
+                />
+              </label>
+              <button
+                className="inline-flex min-h-10 items-center rounded-lg bg-[#0F2747] px-4 text-xs font-semibold text-white hover:bg-[#173960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C7A68] disabled:opacity-60"
                 disabled={busy}
-                id="contact-otp-input"
-                inputMode="numeric"
-                maxLength={6}
-                onChange={event => setOtpInput(event.target.value)}
-                type="text"
-                value={otpInput}
-              />
-            </label>
-            <button
-              className="inline-flex min-h-10 items-center rounded-lg bg-[#2C7A68] px-4 text-xs font-semibold text-white hover:bg-[#226152] disabled:opacity-60"
-              disabled={busy}
-              type="submit"
-            >
-              {t('contactVerification.verifyOtp')}
-            </button>
-          </form>
+                type="submit"
+              >
+                {t('contactVerification.sendOtp')}
+              </button>
+            </form>
+
+            {otpRequested && (
+              <form className="mt-3 flex flex-wrap items-end gap-2" noValidate onSubmit={handleVerifyOtp}>
+                <label className="w-40">
+                  <span className="block text-xs font-semibold text-[#0F2747]">{t('contactVerification.otpLabel')}</span>
+                  <input
+                    className="mt-1 w-full rounded-lg border border-[#CFC7B9] bg-white px-3 py-2 text-sm text-[#0F2747] focus:border-[#2C7A68] focus:outline-none"
+                    disabled={busy}
+                    id="contact-otp-input"
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={event => setOtpInput(event.target.value)}
+                    type="text"
+                    value={otpInput}
+                  />
+                </label>
+                <button
+                  className="inline-flex min-h-10 items-center rounded-lg bg-[#2C7A68] px-4 text-xs font-semibold text-white hover:bg-[#226152] disabled:opacity-60"
+                  disabled={busy}
+                  type="submit"
+                >
+                  {t('contactVerification.verifyOtp')}
+                </button>
+              </form>
+            )}
+          </>
         )}
       </div>
     </div>

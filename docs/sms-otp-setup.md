@@ -20,7 +20,16 @@ Sending transactional OTP SMS to Indian mobile numbers requires compliance with 
 | **Twilio Verify** | Managed OTP generation/verification; supports DLT domestic route or non-DLT ILDO route. | Trial restricts SMS only to verified test numbers (up to 5) without custom templates. | ~$0.05/verification + carrier fees (~₹0.45+/OTP) | If used, delegate both send + check to Twilio Verify rather than local OTP generation. |
 | **AWS SNS** | Requires DLT Entity ID & Template ID attributes (`AWS.MM.SMS.EntityId` / `TemplateId`). | Pay-as-you-go; unmapped DLT falls back to expensive ILDO routes. | ~$0.004–$0.007 domestic; ~$0.02–$0.07+ ILDO | Requires careful DLT attribute mapping to prevent ILDO billing spikes. |
 
-## 3. Required Server Configuration (Pending Morning Setup)
+## 3. Project Scope Decision (Future Enhancement)
+
+For this academic project deployment, paid live SMS delivery is **deferred as a future enhancement** due to SMS provider costs and India TRAI DLT registration requirements:
+
+- Backend OTP challenge/HMAC infrastructure, Indian mobile number validation (`+91[6-9]XXXXXXXXX`), and duplicate mobile prevention (`users_mobile_number_unique_idx`) remain preserved.
+- `REQUIRE_VERIFIED_MOBILE` remains `false`, and no workflow requires mobile verification.
+- In `ContactVerificationCard`, when `delivery.smsConfigured` is `false`, the OTP submission form is hidden and an informational note (in English and Hindi) states that live SMS OTP delivery is disabled and planned as a future enhancement.
+- Unverified mobile numbers are never falsely marked verified.
+
+## 4. Future Production Activation Checklist
 
 - Set a strong 32+ character `OTP_HMAC_SECRET` in `server/.env` (required in `NODE_ENV=production`).
 - Select and configure an approved SMS provider adapter in [delivery-provider.js](file:///c:/dev/MedReach/server/src/services/delivery-provider.js).
