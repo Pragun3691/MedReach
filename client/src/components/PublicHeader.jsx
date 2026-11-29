@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { translateMessage } from '../i18n/messages.js'
 import { listNotifications } from '../lib/api.js'
 import { roleDefaultDestination } from '../lib/navigation.js'
 import { Brand } from './Brand.jsx'
+import { MarketplaceNavigation } from './MarketplaceNavigation.jsx'
+import { marketplaceText } from '../i18n/marketplace-messages.js'
 
 function firstName(fullName) {
   return fullName.replace(/^Dr\.\s*/i, '').trim().split(/\s+/)[0]
@@ -69,6 +71,8 @@ function NotificationEntry({ userId, inverse = false, editorial = false, t }) {
 
 export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false }) {
   const { status, currentUser, logout } = useAuth()
+  const pathname = useLocation().pathname
+  const marketplacePage = /^\/(medicines|cart|checkout|orders|admin\/medicines|admin\/medicine-orders)(\/|$)/.test(pathname)
   const languageState = useLanguage()
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
@@ -78,7 +82,11 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
   const brandPath = roleDefaultDestination(currentUser?.role)
   const showLanguageToggle = !forceEnglish
   const t = showLanguageToggle ? languageState.t : (key, values) => translateMessage('en', key, values)
-  const appointmentLabel = currentUser?.role === 'admin' ? t('navigation.doctorVerification') : currentUser?.role === 'doctor' ? t('navigation.appointments') : t('navigation.myAppointments')
+  const appointmentLabel = currentUser?.role === 'admin'
+    ? (marketplacePage && !forceEnglish ? marketplaceText(languageState.language, 'verificationNavigation') : t('navigation.doctorVerification'))
+    : currentUser?.role === 'doctor'
+      ? t('navigation.appointments')
+      : t('navigation.myAppointments')
   const inverse = overlay && !hasScrolled
 
   useEffect(() => {
@@ -111,7 +119,8 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
       <div className={`mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 transition-[min-height] duration-300 sm:gap-3 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
         <Brand inverse={inverse} label={t('common.medreachHome')} to={brandPath} />
 
-        <nav className="public-header-nav flex items-center gap-2 sm:gap-5 lg:gap-8" aria-label={t('navigation.primary')}>
+        <nav className="public-header-nav flex flex-wrap items-center justify-end gap-x-3 gap-y-2 py-2 sm:gap-x-5 lg:gap-x-8" aria-label={t('navigation.primary')}>
+          <div className="hidden md:block"><MarketplaceNavigation inverse={inverse} /></div>
           {(!currentUser || currentUser.role === 'patient') && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           {status === 'authenticated' && currentUser && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to={appointmentPath}>{appointmentLabel}</NavLink>}
           {currentUser?.role === 'admin' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/admin/refunds">{t('navigation.refunds')}</NavLink>}
@@ -147,8 +156,9 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
       </div>
 
       {status === 'authenticated' && currentUser && (
-        <nav className={`mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
+        <nav className={`mx-auto flex max-w-7xl items-center gap-4 overflow-x-auto border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
           {showLanguageToggle && <LanguageControl inverse={inverse} />}
+          <MarketplaceNavigation inverse={inverse} />
           {(!currentUser || currentUser.role === 'patient') && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to={appointmentPath}>{appointmentLabel}</NavLink>
           {currentUser.role === 'admin' && <NavLink className={({ isActive }) => navigationClass({ isActive }, inverse, editorial)} to="/admin/refunds">{t('navigation.refunds')}</NavLink>}

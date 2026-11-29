@@ -21,6 +21,17 @@ import { GoogleOnboardingPage } from './pages/GoogleOnboardingPage.jsx'
 import { PatientProfilePage } from './pages/PatientProfilePage.jsx'
 import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
+import { MedicinesPage } from './pages/MedicinesPage.jsx'
+import { MedicineDetailPage } from './pages/MedicineDetailPage.jsx'
+import { MarketplaceCartProvider } from './context/MarketplaceCartProvider.jsx'
+import { CartPage } from './pages/CartPage.jsx'
+import { CheckoutPage } from './pages/CheckoutPage.jsx'
+import { MedicineOrdersPage } from './pages/MedicineOrdersPage.jsx'
+import { MedicineOrderDetailPage } from './pages/MedicineOrderDetailPage.jsx'
+import { AdminMedicinesPage } from './pages/AdminMedicinesPage.jsx'
+import { AdminMedicineOrdersPage } from './pages/AdminMedicineOrdersPage.jsx'
+import { AdminMedicineOrderDetailPage } from './pages/AdminMedicineOrderDetailPage.jsx'
+import { PrescriptionAutoSync } from './components/PrescriptionAutoSync.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -43,7 +54,16 @@ function NotFoundPage() {
 
 function App() {
   return (
-    <Routes>
+    <MarketplaceCartProvider><PrescriptionAutoSync/><Routes>
+      <Route path="/admin/medicines" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicinesPage /></ProtectedRoute>} />
+      <Route path="/admin/medicine-orders" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicineOrdersPage /></ProtectedRoute>} />
+      <Route path="/admin/medicine-orders/:orderId" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicineOrderDetailPage /></ProtectedRoute>} />
+      <Route path="/cart" element={<ProtectedRoute allowedRoles={['patient']}><CartPage /></ProtectedRoute>} />
+      <Route path="/checkout" element={<ProtectedRoute allowedRoles={['patient']}><CheckoutPage /></ProtectedRoute>} />
+      <Route path="/orders" element={<ProtectedRoute allowedRoles={['patient']}><MedicineOrdersPage /></ProtectedRoute>} />
+      <Route path="/orders/:orderId" element={<ProtectedRoute allowedRoles={['patient']}><MedicineOrderDetailPage /></ProtectedRoute>} />
+      <Route path="/medicines" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicinesPage /></ProtectedRoute>} />
+      <Route path="/medicines/:medicineId" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicineDetailPage /></ProtectedRoute>} />
       <Route path="/" element={<HomePage />} />
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
@@ -92,7 +112,7 @@ function App() {
         element={<ProtectedRoute allowedRoles={['patient', 'doctor', 'admin']}><NotificationsPage /></ProtectedRoute>}
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    </Routes></MarketplaceCartProvider>
   )
 }
 

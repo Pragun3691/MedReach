@@ -40,28 +40,6 @@ function normalizeSql(sql) {
   return sql.replace(/\s+/g, ' ').trim()
 }
 
-function addKolkataDays(baseDate, days) {
-  const istString = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(baseDate)
-  const [year, month, day] = istString.split('-').map(Number)
-  const utc = new Date(Date.UTC(year, month - 1, day + days))
-  return utc.toISOString().slice(0, 10)
-}
-
-function nextKolkataSunday(baseDate, minDaysAhead = 2) {
-  for (let offset = minDaysAhead; offset < minDaysAhead + 7; offset += 1) {
-    const candidate = addKolkataDays(baseDate, offset)
-    if (new Date(`${candidate}T00:00:00Z`).getUTCDay() === 0) {
-      return candidate
-    }
-  }
-  return addKolkataDays(baseDate, minDaysAhead)
-}
-
 describe('active availability exception predicate', () => {
   it('uses Doctor scope, active rows, India-local date and half-open interval overlap', () => {
     const sql = activeAvailabilityExceptionExistsSql({
@@ -120,6 +98,24 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
     } finally {
       client.release()
     }
+  }
+
+  async function futurePublicSlotFixture() {
+    // Public discovery uses PostgreSQL's clock, not the injected September clock.
+    // A full week's margin keeps early-morning slots future across UTC/IST boundaries.
+    const result = await query(
+      `WITH fixture AS (
+         SELECT (current_timestamp AT TIME ZONE 'Asia/Kolkata')::date + 7 AS date
+       )
+       SELECT current_timestamp AS now,
+         to_char(date, 'YYYY-MM-DD') AS date,
+         to_char(date - 1, 'YYYY-MM-DD') AS previous_date,
+         to_char(date + 1, 'YYYY-MM-DD') AS next_date,
+         to_char(date + 4, 'YYYY-MM-DD') AS range_end_date,
+         EXTRACT(ISODOW FROM date)::int AS weekday
+       FROM fixture`,
+    )
+    return result.rows[0]
   }
 
   async function insertDoctor(label, { enabled = true, verification = 'approved' } = {}) {
@@ -665,7 +661,7 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('suppresses exception slots from next availability, date search and public slot listing', async () => {
-    const date = addKolkataDays(new Date(), 3)
+    const { date, now } = await futurePublicSlotFixture()
     const first = await insertSlot({ date, startTime: '04:00', endTime: '04:30' })
     const second = await insertSlot({ date, startTime: '04:30', endTime: '05:00' })
     const visible = await insertSlot({ date, startTime: '05:00', endTime: '05:30' })
@@ -691,31 +687,46 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('matches exception dates at both Asia/Kolkata day boundaries', async () => {
-    const date = '2026-11-29'
+    const { date, now, previous_date: previousDate } = await futurePublicSlotFixture()
     const midnight = await insertSlot({ date, startTime: '00:00', endTime: '00:30' })
+    expect((await publicRepository.findSlotsByDate(doctorId, date)).map(slot => slot.id))
+      .toEqual([midnight.id])
     await repository.createException(partial({ date, startTime: '00:00', endTime: '00:30' }), now)
-    expect(new Date(midnight.start_at).toISOString()).toBe('2026-11-28T18:30:00.000Z')
+    expect(new Date(midnight.start_at).toISOString()).toBe(`${previousDate}T18:30:00.000Z`)
     expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
 
     await query('DELETE FROM availability_exceptions')
     await query('DELETE FROM slots')
     await query('DELETE FROM availability_blocks')
     const late = await insertSlot({ date, startTime: '23:30', endTime: '24:00' })
+    expect((await publicRepository.findSlotsByDate(doctorId, date)).map(slot => slot.id))
+      .toEqual([late.id])
     await repository.createException(allDay({ date }), now)
-    expect(new Date(late.start_at).toISOString()).toBe('2026-11-29T18:00:00.000Z')
+    expect(new Date(late.start_at).toISOString()).toBe(`${date}T18:00:00.000Z`)
     expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
   })
 
   it('restores only otherwise-bookable slots when exceptions are removed', async () => {
-    const date = addKolkataDays(new Date(), 3)
+    const { date, now } = await futurePublicSlotFixture()
     const active = await insertSlot({ date, startTime: '04:00', endTime: '04:30' })
     const inactive = await insertSlot({ date, startTime: '04:30', endTime: '05:00', active: false })
     const booked = await insertSlot({ date, startTime: '05:00', endTime: '05:30' })
+    const eligibility = await query(
+      'SELECT start_at > current_timestamp AS is_future FROM slots WHERE id = $1',
+      [active.id],
+    )
+    expect(eligibility.rows[0].is_future).toBe(true)
     const exception = await repository.createException(allDay({ date }), now)
     await insertAppointment(booked.id)
 
     expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
-    await repository.removeException({ doctorId, exceptionId: exception.id }, now)
+    const removal = await repository.removeException({ doctorId, exceptionId: exception.id }, now)
+    expect(removal.removed).toBe(true)
+    const persisted = await query(
+      'SELECT removed_at FROM availability_exceptions WHERE id = $1',
+      [exception.id],
+    )
+    expect(persisted.rows[0].removed_at).toEqual(now)
     const restored = await publicRepository.findSlotsByDate(doctorId, date)
     expect(restored.map(slot => Number(slot.id))).toEqual([Number(active.id)])
     expect(restored.map(slot => Number(slot.id))).not.toContain(Number(inactive.id))
@@ -723,8 +734,10 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('keeps a slot suppressed while another overlapping active exception remains', async () => {
-    const date = '2026-11-29'
+    const { date, now } = await futurePublicSlotFixture()
     const slot = await insertSlot({ date, startTime: '04:30', endTime: '05:00' })
+    expect((await publicRepository.findSlotsByDate(doctorId, date)).map(item => item.id))
+      .toEqual([slot.id])
     const first = await repository.createException(partial({ date }), now)
     await query(
       `INSERT INTO availability_exceptions (
@@ -901,12 +914,12 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('soft-removes a whole owned range idempotently and protects grouped children from partial removal', async () => {
-    const date = addKolkataDays(new Date(), 3)
+    const { date, now, range_end_date: endDate } = await futurePublicSlotFixture()
     const active = await insertSlot({ date })
     const inactive = await insertSlot({ date, startTime: '05:00', endTime: '05:30', active: false })
     const booked = await insertSlot({ date, startTime: '05:30', endTime: '06:00' })
     const created = await repository.createExceptionRange(range({
-      startDate: date, endDate: addKolkataDays(new Date(), 7),
+      startDate: date, endDate,
     }), now)
     await insertAppointment(booked.id)
     const child = await query(
@@ -949,18 +962,17 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
   })
 
   it('keeps recurring materialization intact under a range overlay and reveals it after removal', async () => {
-    const sunday = nextKolkataSunday(new Date(), 2)
-    const monday = addKolkataDays(new Date(`${sunday}T12:00:00+05:30`), 1)
+    const { date, now, next_date: endDate, weekday } = await futurePublicSlotFixture()
     const created = await repository.createExceptionRange(range({
-      startDate: sunday, endDate: monday,
+      startDate: date, endDate,
     }), now)
     await repository.createRecurring({
       doctorId,
-      weekdays: [7, 1],
+      weekdays: [weekday, weekday % 7 + 1],
       startTime: '09:00',
       endTime: '10:00',
-      startsOn: sunday,
-      endsOn: monday,
+      startsOn: date,
+      endsOn: endDate,
       fee: null,
     }, now)
 
@@ -971,9 +983,9 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
        WHERE block.recurring_rule_id IS NOT NULL`,
     )
     expect(materialized.rows[0]).toEqual({ slots: 4, active: true })
-    expect(await publicRepository.findSlotsByDate(doctorId, sunday)).toEqual([])
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toEqual([])
 
     await repository.removeExceptionRange({ doctorId, rangeId: created.rangeId }, now)
-    expect(await publicRepository.findSlotsByDate(doctorId, sunday)).toHaveLength(2)
+    expect(await publicRepository.findSlotsByDate(doctorId, date)).toHaveLength(2)
   })
 })

@@ -223,7 +223,7 @@ export function AppointmentDetailPage() {
   const clinicalRecord = shouldLoadClinical && clinicalState.key === clinicalKey && clinicalState.consultation
     ? isDoctor
       ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} sharedDocuments={sharedDocsPanel} />
-      : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} />
+      : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} appointmentId={appointment.id} />
     : null
   const activeVideoSession = appointment?.status === 'booked' ? videoSession : null
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AdminMarketplaceNavigation } from '../components/AdminMarketplaceNavigation.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { specializationDisplayName } from '../i18n/messages.js'
@@ -290,6 +291,7 @@ export function AdminDoctorVerificationsPage() {
             {t('adminVerification.refundQueueLink')}
           </Link>
         </div>
+        <AdminMarketplaceNavigation />
         <p className="verification-intro">{t('adminVerification.intro')}</p>
 
         <div className="verification-filters" role="group" aria-label={t('adminVerification.statusFilterLabel')}>

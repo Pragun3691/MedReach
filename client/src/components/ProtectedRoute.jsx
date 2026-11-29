@@ -9,7 +9,7 @@ export function ProtectedRoute({ allowedRoles, allowIncompleteOnboarding = false
   const { status, currentUser, sessionError, refresh } = useAuth()
   const languageState = useLanguage()
   const location = useLocation()
-  const t = currentUser && currentUser.role !== 'patient'
+  const t = currentUser && currentUser.role !== 'patient' && !location.pathname.startsWith('/medicines') && !location.pathname.startsWith('/admin/medicines') && !location.pathname.startsWith('/admin/medicine-orders')
     ? (key, values) => translateMessage('en', key, values)
     : languageState.t
 

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PublicHeader } from './PublicHeader.jsx'
 import { LanguageProvider } from '../context/LanguageProvider.jsx'
+import { MarketplaceCartProvider } from '../context/MarketplaceCartProvider.jsx'
 
 const auth = vi.hoisted(() => ({ value: null }))
 const api = vi.hoisted(() => ({ listNotifications: vi.fn() }))
@@ -14,13 +15,13 @@ vi.mock('../lib/api.js', () => api)
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-async function renderHeader(user) {
+async function renderHeader(user, entry = '/') {
   auth.value = { status: user ? 'authenticated' : 'anonymous', currentUser: user, logout: vi.fn() }
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   await act(async () => {
-    root.render(<LanguageProvider><MemoryRouter><PublicHeader editorial /></MemoryRouter></LanguageProvider>)
+    root.render(<LanguageProvider><MemoryRouter initialEntries={[entry]}><MarketplaceCartProvider><PublicHeader editorial /></MarketplaceCartProvider></MemoryRouter></LanguageProvider>)
     await Promise.resolve()
   })
   return { host, root }
@@ -34,6 +35,49 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren())
 
 describe('PublicHeader role-aware navigation', () => {
+  it.each(['/admin/medicine-orders', '/admin/medicine-orders/9007199254740993'])('provides localized Admin order navigation on %s', async path => {
+    const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional Admin', role: 'admin' }, path)
+    expect(host.querySelectorAll('a[href="/medicines"]')).toHaveLength(2)
+    expect(host.querySelector('a[href="/admin/medicine-orders"],a[href="/admin/medicines"]')).toBeNull()
+    expect(host.querySelector('a[href="/cart"], a[href="/orders"]')).toBeNull()
+    await act(async () => host.querySelector('button[lang=hi]').click())
+    expect(host.textContent).toContain('दवाइयाँ'); expect(host.textContent).toContain('लॉग आउट')
+    await act(async () => root.unmount())
+  })
+  it('provides inventory navigation and Hindi header controls on the implemented Admin marketplace route', async () => {
+    const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional Admin', role: 'admin' }, '/admin/medicines')
+    expect(host.querySelectorAll('a[href="/medicines"]')).toHaveLength(2)
+    expect(host.querySelector('a[href="/admin/medicines"]')).toBeNull()
+    expect(host.querySelector('a[href="/admin/orders"]')).toBeNull()
+    await act(async () => host.querySelector('button[lang=hi]').click())
+    expect(host.textContent).toContain('दवाइयाँ')
+    expect(host.textContent).toContain('डॉक्टर सत्यापन')
+    expect(host.textContent).toContain('लॉग आउट')
+    await act(async () => root.unmount())
+  })
+  it.each(['patient', 'doctor'])('does not show inventory navigation to %s', async role => {
+    const { host, root } = await renderHeader({ id: 3, fullName: 'Fictional User', role }, '/medicines')
+    expect(host.querySelector('a[href="/admin/medicines"]')).toBeNull()
+    expect(host.querySelector('a[href="/admin/medicine-orders"]')).toBeNull()
+    await act(async () => root.unmount())
+  })
+  it.each(['doctor','admin'])('supports Hindi language switching on marketplace pages for %s', async role => {
+    const {host,root}=await renderHeader({id:3,fullName:'Demo User',role},'/medicines')
+    expect(host.querySelector('a[href="/medicines"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/cart"]')).toBeNull()
+    await act(async()=>host.querySelector('button[lang=hi]').click())
+    expect(host.textContent).toContain('दवाइयाँ')
+    expect(host.textContent).not.toContain('Cart:')
+    await act(async()=>root.unmount())
+  })
+  it('groups Patient purchasing navigation behind a single Medicines entry in each responsive header', async()=>{
+    localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'12',quantity:3}]))
+    const {host,root}=await renderHeader({id:1,fullName:'Demo Patient',role:'patient'},'/medicines')
+    expect(host.querySelectorAll('a[href="/medicines"]')).toHaveLength(2)
+    expect(host.querySelector('a[href="/cart"],a[href="/orders"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Cart: 3 units"]')).toBeNull()
+    await act(async()=>root.unmount())
+  })
   it('keeps doctor navigation focused on appointments, notifications, identity, and logout', async () => {
     const { host, root } = await renderHeader({ id: 3, fullName: 'Dr. Rohan Mehta', role: 'doctor' })
     expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(0)

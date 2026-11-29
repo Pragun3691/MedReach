@@ -8,6 +8,8 @@ import { safeInternalReturnTo } from '../lib/navigation.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { translateMessage } from '../i18n/messages.js'
+import { useMarketplace } from '../hooks/useMarketplace.js'
+import { isMarketplaceId } from '../lib/marketplace-cart.js'
 
 const pageSize = 20
 const notificationDetails = {
@@ -27,6 +29,9 @@ function isToday(value) {
 }
 
 function NotificationIcon({ type }) {
+  if (['medicine_order_confirmed','medicine_order_shipped','medicine_order_delivered','medicine_order_cancelled'].includes(type)) {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4v12l-9 3-9-3zM3 7l9 4 9-4M12 11v11" />{type.endsWith('cancelled') ? <path d="m7 13 3 3m0-3-3 3" /> : <path d="m15 13 1 1 3-3" />}</svg>
+  }
   const kind = notificationDetails[type]?.icon ?? 'check'
 
   if (kind === 'arrow') {
@@ -39,10 +44,13 @@ function NotificationIcon({ type }) {
 }
 
 function NotificationRow({ notification, markingRead, onMarkRead, locale, t }) {
+  const { m } = useMarketplace()
+  const orderType = ['medicine_order_confirmed','medicine_order_shipped','medicine_order_delivered','medicine_order_cancelled'].includes(notification.type)
   const details = notificationDetails[notification.type] ?? { label: 'update', title: 'appointmentUpdate' }
-  const label = t(`notifications.${details.label}`)
-  const title = t(`notifications.${details.title}`)
-  const actionPath = safeInternalReturnTo(notification.actionPath, null)
+  const label = orderType ? m('order') : t(`notifications.${details.label}`)
+  const title = orderType ? m(notification.type.replace('medicine_', '')) : t(`notifications.${details.title}`)
+  const orderId = /^\/orders\/([1-9]\d{0,18})$/.exec(notification.actionPath ?? '')?.[1]
+  const actionPath = orderType ? (isMarketplaceId(orderId) ? `/orders/${orderId}` : null) : safeInternalReturnTo(notification.actionPath, null)
 
   return (
     <li className="notification-row" data-unread={!notification.isRead}>
@@ -57,9 +65,9 @@ function NotificationRow({ notification, markingRead, onMarkRead, locale, t }) {
             <time dateTime={notification.createdAt}>{formatNotificationTime(notification.createdAt, locale)}</time>
           </div>
           <h3>{title}</h3>
-          <p>{notification.message}</p>
+          <p>{orderType ? (orderId ? m('orderDescription', { id: orderId }) : m('orderGeneric')) : notification.message}</p>
           <div className="notification-row__actions">
-            {actionPath && <Link to={actionPath}>{t('notifications.view')} <span aria-hidden="true">→</span></Link>}
+            {actionPath && <Link to={actionPath}>{orderType ? m('viewOrder') : t('notifications.view')} <span aria-hidden="true">→</span></Link>}
             {!notification.isRead && (
               <button disabled={markingRead} onClick={() => onMarkRead(notification.id)} type="button">
                 {markingRead ? t('notifications.marking') : t('notifications.markRead')}

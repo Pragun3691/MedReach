@@ -8,6 +8,8 @@ async function login(app, email) {
   const agent = request.agent(app)
   const response = await agent.post('/api/auth/login').send({ email, password: 'test-password' })
   expect(response.status).toBe(200)
+  const csrf = await agent.get('/api/auth/csrf')
+  agent.set('X-CSRF-Token', csrf.body.csrfToken)
   return agent
 }
 
@@ -693,6 +695,30 @@ describe('consultation clinical workspace API', () => {
     const response = await doctor.patch(`/api/appointments/${appointmentId}/consultation`).send({ notes: '', prescriptionItems: [], followUp: null })
     expect(response.status).toBe(200)
     expect(response.body.consultation).toMatchObject({ prescriptionItems: [], followUp: null })
+  })
+
+  it('requires valid session CSRF for draft saves and completion', async () => {
+    for (const path of [`/api/appointments/${appointmentId}/consultation`, `/api/appointments/${appointmentId}/consultation/finish`]) {
+      const method = path.endsWith('/finish') ? 'post' : 'patch'
+      const response = await doctor[method](path).set('X-CSRF-Token', 'b'.repeat(64)).send(draft)
+      expect(response.status).toBe(403)
+      expect(response.body.error.code).toBe('CSRF_INVALID')
+    }
+    expect(context.consultations[0].notes).toBe('')
+  })
+
+  it.each([
+    { medicineId: '01', authorizedQuantity: 1 },
+    { medicineId: '9223372036854775808', authorizedQuantity: 1 },
+    { medicineId: '1' }, { authorizedQuantity: 1 },
+    { medicineId: '1', authorizedQuantity: 0 },
+    { medicineId: '1', authorizedQuantity: 1001 },
+    { medicineId: '1', authorizedQuantity: 1.5 },
+  ])('rejects invalid catalog prescription fields %j', async fields => {
+    const response = await doctor.patch(`/api/appointments/${appointmentId}/consultation`).send({ ...draft, prescriptionItems: [{ ...draft.prescriptionItems[0], ...fields }] })
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('VALIDATION_ERROR')
+    expect(context.consultations[0].notes).toBe('')
   })
 
   it.each([

@@ -1,4 +1,5 @@
 import { getPool } from '../db/pool.js'
+import { sortUniqueBigintIds } from '../lib/marketplace-ids.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
 
 const slotExceptionSql = activeAvailabilityExceptionExistsSql({
@@ -269,7 +270,9 @@ async function findClinicalWorkspace(client, appointmentId) {
        ab.doctor_id,
        COALESCE((
          SELECT jsonb_agg(jsonb_build_object(
-           'id', item.id,
+           'id', item.id::text,
+           'medicineId', item.medicine_id::text,
+           'authorizedQuantity', item.authorized_quantity,
            'medicineName', item.medicine_name,
            'dosage', item.dosage,
            'frequency', item.frequency,
@@ -400,6 +403,15 @@ export function createAppointmentRepository(databaseProvider = getPool) {
         throw new AppointmentDataError('CLINICAL_WORKSPACE_LOCKED')
       }
 
+      // Clinical locks precede catalog locks. Admin edits only lock catalog rows.
+      const medicines = new Map()
+      for (const id of sortUniqueBigintIds(draft.prescriptionItems.flatMap(item => item.medicineId == null ? [] : [item.medicineId]))) {
+        const result = await client.query('SELECT id, name, is_active FROM medicines WHERE id = $1 FOR UPDATE', [id])
+        const medicine = result.rows[0]
+        if (!medicine?.is_active) throw new AppointmentDataError('PRESCRIPTION_MEDICINE_UNAVAILABLE')
+        medicines.set(id, medicine)
+      }
+
       await client.query(
         `UPDATE consultations
          SET notes = $2,
@@ -417,9 +429,10 @@ export function createAppointmentRepository(databaseProvider = getPool) {
       for (const [position, item] of draft.prescriptionItems.entries()) {
         await client.query(
           `INSERT INTO consultation_prescription_items (
-             consultation_id, position, medicine_name, dosage, frequency, duration, instructions
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [consultation.id, position, item.medicineName, item.dosage, item.frequency, item.duration, item.instructions || null],
+             consultation_id, position, medicine_name, dosage, frequency, duration, instructions, medicine_id, authorized_quantity
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [consultation.id, position, item.medicineId == null ? item.medicineName : medicines.get(item.medicineId).name,
+            item.dosage, item.frequency, item.duration, item.instructions || null, item.medicineId ?? null, item.authorizedQuantity ?? null],
         )
       }
       return findClinicalWorkspace(client, appointmentId)

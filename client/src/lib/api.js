@@ -1,3 +1,5 @@
+import { isMarketplaceId } from './marketplace-cart.js'
+
 async function requestJson(path, { signal, ...options } = {}) {
   let response
   try {
@@ -35,6 +37,95 @@ async function requestJson(path, { signal, ...options } = {}) {
 
 export function listSpecializations(signal) {
   return requestJson('/api/specializations', { signal })
+}
+export function listPrescriptionSync({ after, signal, patientId } = {}) {
+  if (after !== undefined && !isMarketplaceId(after)) return Promise.reject(new Error('Invalid prescription cursor'))
+  const query = new URLSearchParams({ limit: '50' })
+  if (after !== undefined) query.set('after',after)
+  return requestJson(`/api/marketplace/prescription-sync?${query}`, { signal, headers:marketplacePatientHeaders(patientId) })
+}
+
+export function listMedicines(filters = {}, signal) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== undefined && value !== null) query.set(key, String(value))
+  return requestJson(`/api/medicines?${query}`, { signal })
+}
+export function getMedicine(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR', status: 400 }))
+  return requestJson(`/api/medicines/${id}`, { signal })
+}
+export function listAdminMedicines(filters = {}, signal) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== undefined && value !== null) query.set(key, String(value))
+  return requestJson(`/api/admin/medicines?${query}`, { signal })
+}
+export function createAdminMedicine(payload, signal) {
+  return clinicalMutation('/api/admin/medicines', 'POST', payload, signal)
+}
+export function updateAdminMedicine(id, payload, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicines/${id}`, 'PATCH', payload, signal)
+}
+// The existing Admin API has no detail route. Scan the unfiltered catalog so
+// renamed and inactive medicines can still be reviewed after a conflict.
+export async function findAdminMedicine(id, signal) {
+  if (!isMarketplaceId(id)) throw Object.assign(new Error('Invalid medicine identifier'), { code: 'VALIDATION_ERROR' })
+  for (let offset = 0; ; offset += 50) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    const page = await listAdminMedicines({ limit: 50, offset }, signal)
+    const medicine = page.items.find(item => item.id === id)
+    if (medicine) return medicine
+    if (!page.items.length || offset + 50 >= page.total) throw Object.assign(new Error('Medicine not found'), { code: 'MEDICINE_NOT_FOUND', status: 404 })
+  }
+}
+export function getMedicineEligibility(ids, { appointmentId, signal } = {}) {
+  if (!ids.length || ids.length > 50 || !ids.every(isMarketplaceId) || (appointmentId !== undefined && !isMarketplaceId(appointmentId))) return Promise.reject(Object.assign(new Error('Invalid medicine identifiers'), { code: 'VALIDATION_ERROR' }))
+  const query = new URLSearchParams({ medicineIds: ids.join(',') })
+  if (appointmentId !== undefined) query.set('appointmentId', appointmentId)
+  return requestJson(`/api/marketplace/eligibility?${query}`, { signal })
+}
+
+export function previewMedicineCheckout(items, signal, patientId) {
+  return clinicalMutation('/api/marketplace/checkout/preview', 'POST', { items }, signal, marketplacePatientHeaders(patientId))
+}
+export function placeMedicineOrder(payload, signal, patientId) {
+  return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal, marketplacePatientHeaders(patientId))
+}
+function marketplacePatientHeaders(id){
+  if(id===undefined)return {}
+  if(!isMarketplaceId(id))throw Object.assign(new Error('Invalid Patient identity'),{code:'MARKETPLACE_ACCOUNT_CHANGED',status:409})
+  return {'X-Marketplace-Patient':id}
+}
+export function listMedicineOrders({ status, offset = 0, limit = 10 } = {}, signal) {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (status) query.set('status', status)
+  return requestJson(`/api/marketplace/orders?${query}`, { signal })
+}
+export function getMedicineOrder(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404 }))
+  return requestJson(`/api/marketplace/orders/${id}`, { signal })
+}
+export function cancelMedicineOrder(id, reason, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404 }))
+  return clinicalMutation(`/api/marketplace/orders/${id}/cancel`, 'POST', reason?.trim() ? { reason: reason.trim() } : {}, signal)
+}
+
+export function listAdminMedicineOrders({ status, offset = 0, limit = 10 } = {}, signal) {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (status) query.set('status', status)
+  return requestJson(`/api/admin/medicine-orders?${query}`, { signal })
+}
+export function getAdminMedicineOrder(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404, code: 'MEDICINE_ORDER_NOT_FOUND' }))
+  return requestJson(`/api/admin/medicine-orders/${id}`, { signal })
+}
+export function transitionAdminMedicineOrder(id, status, signal) {
+  if (!isMarketplaceId(id) || !['confirmed', 'processing', 'shipped', 'delivered'].includes(status)) return Promise.reject(Object.assign(new Error('Invalid order transition'), { status: 400, code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicine-orders/${id}/status`, 'PATCH', { status }, signal)
+}
+export function cancelAdminMedicineOrder(id, reason, signal) {
+  if (!isMarketplaceId(id) || typeof reason !== 'string' || !reason.trim() || reason.trim().length > 1000) return Promise.reject(Object.assign(new Error('Invalid cancellation'), { status: 400, code: 'VALIDATION_ERROR' }))
+  return clinicalMutation(`/api/admin/medicine-orders/${id}/cancel`, 'POST', { reason: reason.trim() }, signal)
 }
 
 export function searchDoctors(searchParams, signal) {
@@ -353,14 +444,19 @@ export function getAppointmentConsultation(appointmentId, signal) {
 }
 
 export function saveAppointmentConsultation(appointmentId, draft) {
-  return requestJson(`/api/appointments/${appointmentId}/consultation`, {
-    method: 'PATCH',
-    body: JSON.stringify(draft),
-  })
+  return clinicalMutation(`/api/appointments/${appointmentId}/consultation`, 'PATCH', draft)
 }
 
 export function finishAppointmentConsultation(appointmentId) {
-  return requestJson(`/api/appointments/${appointmentId}/consultation/finish`, { method: 'POST' })
+  return clinicalMutation(`/api/appointments/${appointmentId}/consultation/finish`, 'POST')
+}
+
+async function clinicalMutation(path, method, body, signal, headers={}) {
+  const { csrfToken } = await requestJson('/api/auth/csrf', { signal })
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  return requestJson(path, { method, headers: { 'X-CSRF-Token': csrfToken, ...headers },
+    signal,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 }
 
 export function markAppointmentNoShow(appointmentId) {

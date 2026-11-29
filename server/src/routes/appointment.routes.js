@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { createAppointmentController } from '../controllers/appointment.controller.js'
 import { authorizeRoles } from '../middleware/authorize-roles.js'
+import { requireCsrf } from '../middleware/csrf.js'
 
 export function createAppointmentRouter(service, authenticate) {
   const router = Router()
@@ -16,8 +17,8 @@ export function createAppointmentRouter(service, authenticate) {
   router.post('/:appointmentId/begin-consultation', authenticate, authorizeRoles('doctor'), controller.beginConsultation)
   router.post('/:appointmentId/no-show', authenticate, authorizeRoles('doctor'), controller.markNoShow)
   router.get('/:appointmentId/consultation', authenticate, authorizeRoles('patient', 'doctor'), controller.getClinicalWorkspace)
-  router.patch('/:appointmentId/consultation', authenticate, authorizeRoles('doctor'), controller.saveClinicalDraft)
-  router.post('/:appointmentId/consultation/finish', authenticate, authorizeRoles('doctor'), controller.finishConsultation)
+  router.patch('/:appointmentId/consultation', authenticate, authorizeRoles('doctor'), requireCsrf, controller.saveClinicalDraft)
+  router.post('/:appointmentId/consultation/finish', authenticate, authorizeRoles('doctor'), requireCsrf, controller.finishConsultation)
   router.post('/:appointmentId/video-token', authenticate, authorizeRoles('patient', 'doctor'), controller.createVideoSession)
 
   return router

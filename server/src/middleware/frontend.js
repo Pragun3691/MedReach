@@ -6,12 +6,18 @@ const frontendDirectory = fileURLToPath(new URL('../../../client/dist/', import.
 // Keep these page routes aligned with client/src/App.jsx. Asset paths never match.
 const pageRoutes = [
   /^\/$/,
-  /^\/(?:doctors|login|register|forgot-password|reset-password|verify-email|appointments|notifications|profile)\/?$/i,
+  /^\/(?:doctors|login|register|forgot-password|reset-password|verify-email|appointments|notifications|profile|medicines)\/?$/i,
+  /^\/medicines\/[1-9]\d{0,18}\/?$/,
+  /^\/(?:cart|checkout|orders)\/?$/,
+  /^\/orders\/[1-9]\d{0,18}\/?$/,
   /^\/google\/onboarding\/?$/i,
   /^\/doctor\/google\/onboarding\/?$/i,
   /^\/(?:doctors|appointments)\/[^/.\\]+\/?$/i,
   /^\/doctor\/(?:appointments|availability|verification|profile)\/?$/i,
   /^\/admin\/(?:doctor-verifications|refunds)\/?$/i,
+  /^\/admin\/medicines\/?$/,
+  /^\/admin\/medicine-orders\/?$/,
+  /^\/admin\/medicine-orders\/[1-9]\d{0,18}\/?$/,
 ]
 
 export function createFrontendRouter(directory = frontendDirectory) {

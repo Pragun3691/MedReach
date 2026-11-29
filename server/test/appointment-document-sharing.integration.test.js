@@ -407,7 +407,7 @@ withDatabase('appointment document sharing & doctor authorization integration', 
     const [downloadDuringFinish, listDuringFinish, finishRes] = await Promise.all([
       d1.agent.get(`/api/appointments/${apptId}/documents/${docId}/download`),
       d1.agent.get(`/api/appointments/${apptId}/documents`),
-      d1.agent.post(`/api/appointments/${apptId}/consultation/finish`),
+      d1.agent.post(`/api/appointments/${apptId}/consultation/finish`).set('X-CSRF-Token', d1.csrf),
     ])
     expect(finishRes.status).toBe(200)
     expect([200, 404]).toContain(downloadDuringFinish.status)
