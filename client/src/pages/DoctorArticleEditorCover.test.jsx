@@ -444,12 +444,13 @@ describe('DoctorArticleEditorPage cover image integration', () => {
       await Promise.resolve()
     })
 
-    // Storage unavailable (503) and uncertain outcome (500) + reload recovery.
+    // Storage unavailable (503), upload busy (503), and uncertain outcome (500) + reload recovery.
     articleApiMock.getDoctorArticle
       .mockResolvedValueOnce({ article: initial })
       .mockResolvedValueOnce({ article: makeArticle({ id: 42, version: 3, hasCoverImage: true }) })
     articleApiMock.uploadDoctorArticleCover
       .mockRejectedValueOnce(Object.assign(new Error('Storage down'), { status: 503, code: 'COVER_STORAGE_UNAVAILABLE' }))
+      .mockRejectedValueOnce(Object.assign(new Error('Busy'), { status: 503, code: 'COVER_UPLOAD_BUSY' }))
       .mockRejectedValueOnce(Object.assign(new Error('Uncertain'), { status: 500, code: 'COVER_UPLOAD_OUTCOME_UNCERTAIN' }))
 
     const errView = await renderEditor('/doctor/articles/42')
@@ -461,6 +462,16 @@ describe('DoctorArticleEditorPage cover image integration', () => {
       await Promise.resolve()
     })
     expect(errView.host.textContent).toContain('Cover image storage is currently unavailable in this environment.')
+    expect(findButton(errView.host, 'Upload cover')?.disabled).toBe(false)
+
+    // COVER_UPLOAD_BUSY remains safely retryable without staleLock.
+    await act(async () => {
+      findButton(errView.host, 'Upload cover').click()
+      await Promise.resolve()
+    })
+    expect(errView.host.textContent).toContain('Too many cover uploads are currently in progress.')
+    expect(findButton(errView.host, 'Upload cover')?.disabled).toBe(false)
+    expect(findButton(errView.host, 'Save draft')?.disabled).toBe(false)
 
     await act(async () => {
       findButton(errView.host, 'Upload cover').click()
@@ -476,6 +487,25 @@ describe('DoctorArticleEditorPage cover image integration', () => {
     })
     expect(errView.host.textContent).toContain('Version 3')
     await act(async () => errView.root.unmount())
+
+    // Unexpected 502 triggers conservative reload-required staleLock and preserves unsaved text.
+    articleApiMock.getDoctorArticle.mockResolvedValueOnce({ article: initial })
+    articleApiMock.uploadDoctorArticleCover.mockRejectedValueOnce(Object.assign(new Error('Bad gateway'), { status: 502 }))
+    const unexpected5xxView = await renderEditor('/doctor/articles/42')
+    await act(async () => {
+      setFormValue(unexpected5xxView.host.querySelector('#article-title'), 'Unsaved Before 502')
+      selectFile(unexpected5xxView.host.querySelector('#article-cover-file'), new File([new Uint8Array([1, 2])], 'c.png', { type: 'image/png' }))
+    })
+    await act(async () => {
+      findButton(unexpected5xxView.host, 'Upload cover').click()
+      await Promise.resolve()
+    })
+    expect(unexpected5xxView.host.textContent).toContain('Unexpected server error while updating the cover image.')
+    expect(unexpected5xxView.host.textContent).toContain('Warning: reloading will discard your unsaved local edits.')
+    expect(unexpected5xxView.host.querySelector('#article-title')?.value).toBe('Unsaved Before 502')
+    expect(findButton(unexpected5xxView.host, 'Save draft')?.disabled).toBe(true)
+    expect(findButton(unexpected5xxView.host, 'Upload cover')?.disabled).toBe(true)
+    await act(async () => unexpected5xxView.root.unmount())
 
     // Ambiguous removal outcome (COVER_REMOVAL_OUTCOME_UNCERTAIN) locks all mutations and warns about unsaved text before reload.
     const withCover = makeArticle({ id: 42, status: 'published', version: 4, hasCoverImage: true })

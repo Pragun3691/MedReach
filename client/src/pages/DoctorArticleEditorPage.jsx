@@ -44,12 +44,25 @@ const COVER_ERROR_MESSAGES = {
   ARTICLE_CONFLICT: 'This article has changed on the server. Reload the latest version before making further changes.',
 }
 
+const SAFE_RETRYABLE_5XX_CODES = new Set(['COVER_STORAGE_UNAVAILABLE', 'COVER_UPLOAD_BUSY'])
+
+function isUncertainCoverError(err) {
+  if (!err?.status) return true
+  if (err.code === 'COVER_UPLOAD_OUTCOME_UNCERTAIN' || err.code === 'COVER_REMOVAL_OUTCOME_UNCERTAIN') {
+    return true
+  }
+  return err.status >= 500 && !SAFE_RETRYABLE_5XX_CODES.has(err.code)
+}
+
 function formatCoverErrorMessage(err) {
   if (err?.code && COVER_ERROR_MESSAGES[err.code]) {
     return COVER_ERROR_MESSAGES[err.code]
   }
   if (!err?.status) {
     return 'Network error while updating the cover image. Reload the article to verify its latest state before retrying.'
+  }
+  if (err.status >= 500) {
+    return 'Unexpected server error while updating the cover image. Reload the latest article version before retrying.'
   }
   return err?.message || 'Could not update the cover image.'
 }
@@ -429,7 +442,7 @@ function DoctorArticleEditorSession() {
         const nextErr = Object.assign(new Error(message), {
           code: err?.code,
           status: err?.status,
-          isUncertainCoverFailure: !err?.status,
+          isUncertainCoverFailure: isUncertainCoverError(err),
         })
         patchUi({ confirmMode: null, confirmError: '', actionError: nextErr })
       }
@@ -486,7 +499,7 @@ function DoctorArticleEditorSession() {
         const nextErr = Object.assign(new Error(message), {
           code: err?.code,
           status: err?.status,
-          isUncertainCoverFailure: !err?.status,
+          isUncertainCoverFailure: isUncertainCoverError(err),
         })
         patchUi({ confirmMode: null, confirmError: '', actionError: nextErr })
       }
