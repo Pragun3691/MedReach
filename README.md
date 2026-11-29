@@ -20,6 +20,7 @@ Authentication uses `express-session` with PostgreSQL-backed sessions and Argon2
 - [Database and migrations](docs/DATABASE.md) — schema relationships, migration order, and database safety notes.
 - [API reference](docs/API.md) — route inventory, access rules, and validation notes.
 - [Testing](docs/TESTING.md) — package commands, test organization, and safe database-test guidance.
+- [M7.1 review](docs/M7.1-REVIEW.md) — marketplace audit, unresolved security findings, fixture corrections and local verification commands; final acceptance is pending.
 - [Doctor verification](docs/doctor-verification.md) — verification workflow, Admin bootstrap, and its historical validation notes.
 
 ## Prerequisites

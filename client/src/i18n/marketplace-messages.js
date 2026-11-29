@@ -53,5 +53,7 @@ export const marketplaceMessages = {
 export const medicineCategories = ['pain_fever','antibiotic','allergy','digestive','respiratory','cardiac','diabetes','dermatology','vitamins','eye_ear','other']
 export function marketplaceText(language, key, values = {}) {
   const value = marketplaceMessages[language]?.[key] ?? marketplaceMessages.en[key] ?? key
-  return value.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? ''))
+  // Unknown keys such as "constructor" can resolve to inherited non-string values.
+  const template = typeof value === 'string' ? value : String(key)
+  return template.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? ''))
 }
