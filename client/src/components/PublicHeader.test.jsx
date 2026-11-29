@@ -44,12 +44,12 @@ describe('PublicHeader role-aware navigation', () => {
     expect(host.textContent).not.toContain('Cart:')
     await act(async()=>root.unmount())
   })
-  it('shows persisted Patient cart count without linking to unimplemented pages', async()=>{
+  it('shows persisted Patient cart count and implemented purchasing navigation', async()=>{
     localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'12',quantity:3}]))
     const {host,root}=await renderHeader({id:1,fullName:'Demo Patient',role:'patient'},'/medicines')
     expect(host.querySelector('[aria-label="Cart: 3 units"]')).not.toBeNull()
-    expect(host.querySelector('a[href="/cart"]')).toBeNull()
-    expect(host.querySelector('a[href="/orders"]')).toBeNull()
+    expect(host.querySelector('a[href="/cart"]')).not.toBeNull()
+    expect(host.querySelector('a[href="/orders"]')).not.toBeNull()
     await act(async()=>root.unmount())
   })
   it('keeps doctor navigation focused on appointments, notifications, identity, and logout', async () => {

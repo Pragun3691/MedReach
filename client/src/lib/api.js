@@ -45,6 +45,26 @@ export function getMedicineEligibility(ids, { appointmentId, signal } = {}) {
   return requestJson(`/api/marketplace/eligibility?${query}`, { signal })
 }
 
+export function previewMedicineCheckout(items, signal) {
+  return clinicalMutation('/api/marketplace/checkout/preview', 'POST', { items }, signal)
+}
+export function placeMedicineOrder(payload, signal) {
+  return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal)
+}
+export function listMedicineOrders({ status, offset = 0, limit = 10 } = {}, signal) {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (status) query.set('status', status)
+  return requestJson(`/api/marketplace/orders?${query}`, { signal })
+}
+export function getMedicineOrder(id, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404 }))
+  return requestJson(`/api/marketplace/orders/${id}`, { signal })
+}
+export function cancelMedicineOrder(id, reason, signal) {
+  if (!isMarketplaceId(id)) return Promise.reject(Object.assign(new Error('Invalid order identifier'), { status: 404 }))
+  return clinicalMutation(`/api/marketplace/orders/${id}/cancel`, 'POST', reason?.trim() ? { reason: reason.trim() } : {}, signal)
+}
+
 export function searchDoctors(searchParams, signal) {
   const query = searchParams.toString()
   return requestJson(`/api/doctors${query ? `?${query}` : ''}`, { signal })
@@ -222,9 +242,11 @@ export function finishAppointmentConsultation(appointmentId) {
   return clinicalMutation(`/api/appointments/${appointmentId}/consultation/finish`, 'POST')
 }
 
-async function clinicalMutation(path, method, body) {
-  const { csrfToken } = await requestJson('/api/auth/csrf')
+async function clinicalMutation(path, method, body, signal) {
+  const { csrfToken } = await requestJson('/api/auth/csrf', { signal })
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   return requestJson(path, { method, headers: { 'X-CSRF-Token': csrfToken },
+    signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 }
 

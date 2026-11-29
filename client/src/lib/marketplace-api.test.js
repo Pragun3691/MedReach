@@ -1,7 +1,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listMedicines, getMedicine, getMedicineEligibility } from './api.js'
+import { previewMedicineCheckout, placeMedicineOrder, listMedicineOrders, getMedicineOrder, cancelMedicineOrder } from './api.js'
 afterEach(()=>vi.unstubAllGlobals())
 describe('marketplace API helpers',()=>{
+  it.each(['preview','place','cancel'])('fetches fresh CSRF and uses the implemented %s contract',async action=>{
+    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({csrfToken:'current-session-token'}),{status:200})).mockResolvedValueOnce(new Response(JSON.stringify({order:{id:'9007199254740993'}}),{status:200}))
+    vi.stubGlobal('fetch',fetch)
+    const controller=new AbortController(),items=[{medicineId:'9007199254740993',quantity:2}]
+    const payload={idempotencyKey:'checkout-demo-000001',expectedTotalAmount:'2.50',items:[{...items[0],expectedUnitPrice:'1.25'}]}
+    await (action==='preview'?previewMedicineCheckout(items,controller.signal):action==='place'?placeMedicineOrder(payload,controller.signal):cancelMedicineOrder('9007199254740993',' Demo reason ',controller.signal))
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/csrf')
+    expect(fetch.mock.calls[1][0]).toBe(action==='preview'?'/api/marketplace/checkout/preview':action==='place'?'/api/marketplace/orders':'/api/marketplace/orders/9007199254740993/cancel')
+    expect(fetch.mock.calls[1][1]).toMatchObject({method:'POST',credentials:'include',signal:controller.signal,headers:{'X-CSRF-Token':'current-session-token','Content-Type':'application/json'}})
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(action==='preview'?{items}:action==='place'?payload:{reason:'Demo reason'})
+  })
+  it('does not send a mutation if token acquisition fails or the account-bound signal aborts',async()=>{
+    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({error:{code:'CSRF_INVALID'}}),{status:403}))
+    vi.stubGlobal('fetch',fetch)
+    await expect(placeMedicineOrder({})).rejects.toMatchObject({status:403})
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const controller=new AbortController()
+    fetch.mockReset().mockImplementation(async()=>{controller.abort();return new Response(JSON.stringify({csrfToken:'token'}),{status:200})})
+    await expect(placeMedicineOrder({},controller.signal)).rejects.toMatchObject({name:'AbortError'})
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it('requests owned order lists and exact string IDs without catalog substitution',async()=>{
+    const fetch=vi.fn().mockImplementation(()=>Promise.resolve(new Response(JSON.stringify({}),{status:200})));vi.stubGlobal('fetch',fetch)
+    await listMedicineOrders({status:'shipped',offset:10,limit:10})
+    expect(fetch.mock.calls[0][0]).toBe('/api/marketplace/orders?offset=10&limit=10&status=shipped')
+    await getMedicineOrder('9007199254740993')
+    expect(fetch.mock.calls[1][0]).toBe('/api/marketplace/orders/9007199254740993')
+    await expect(getMedicineOrder('01')).rejects.toMatchObject({status:404})
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
   it('encodes real catalog filters and preserves credentials and exact money strings',async()=>{
     const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({items:[{id:'9007199254740993',price:'19.99'}]}),{status:200}))
     vi.stubGlobal('fetch',fetch)

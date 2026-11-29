@@ -16,6 +16,10 @@ import { DoctorVerificationPage } from './pages/DoctorVerificationPage.jsx'
 import { MedicinesPage } from './pages/MedicinesPage.jsx'
 import { MedicineDetailPage } from './pages/MedicineDetailPage.jsx'
 import { MarketplaceCartProvider } from './context/MarketplaceCartProvider.jsx'
+import { CartPage } from './pages/CartPage.jsx'
+import { CheckoutPage } from './pages/CheckoutPage.jsx'
+import { MedicineOrdersPage } from './pages/MedicineOrdersPage.jsx'
+import { MedicineOrderDetailPage } from './pages/MedicineOrderDetailPage.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -39,6 +43,10 @@ function NotFoundPage() {
 function App() {
   return (
     <MarketplaceCartProvider><Routes>
+      <Route path="/cart" element={<ProtectedRoute allowedRoles={['patient']}><CartPage /></ProtectedRoute>} />
+      <Route path="/checkout" element={<ProtectedRoute allowedRoles={['patient']}><CheckoutPage /></ProtectedRoute>} />
+      <Route path="/orders" element={<ProtectedRoute allowedRoles={['patient']}><MedicineOrdersPage /></ProtectedRoute>} />
+      <Route path="/orders/:orderId" element={<ProtectedRoute allowedRoles={['patient']}><MedicineOrderDetailPage /></ProtectedRoute>} />
       <Route path="/medicines" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicinesPage /></ProtectedRoute>} />
       <Route path="/medicines/:medicineId" element={<ProtectedRoute allowedRoles={['patient','doctor','admin']}><MedicineDetailPage /></ProtectedRoute>} />
       <Route path="/" element={<HomePage />} />

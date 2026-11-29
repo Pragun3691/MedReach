@@ -27,17 +27,20 @@ function AccountCart({ patientId, children }) {
     // Re-read before edits to incorporate changes made in another tab where possible.
     const fresh = read(key)
     const items = fresh.storageAvailable && current.current.storageAvailable ? fresh.items : current.current.items
-    const result = changeCart(items, operation, id, quantity)
+    const purchased = operation === 'consume' ? new Map(id.map(item => [item.medicineId, item.quantity])) : null
+    const result = purchased ? { ok: true, items: items.map(item => ({ ...item, quantity: Math.max(0, item.quantity - (purchased.get(item.medicineId) ?? 0)) })).filter(item => item.quantity > 0) } : changeCart(items, operation, id, quantity)
     if (!result.ok) return result
     if (operation === 'add' && result.items.find(item => item.medicineId === id)?.quantity > maximum) return { ok: false, code: 'invalidQuantity' }
     let storageAvailable = fresh.storageAvailable
     try { window.localStorage.setItem(key, JSON.stringify(result.items)) } catch { storageAvailable = false }
     publish({ items: result.items, storageAvailable })
-    return { ok: true }
+    return { ok: true, storageAvailable }
   }
   const value = { ...state, count: state.items.reduce((count, item) => count + item.quantity, 0),
     add: (id, quantity, maximum) => mutate('add', id, quantity, maximum), update: (id, quantity) => mutate('update', id, quantity),
-    remove: id => mutate('remove', id), clear: () => mutate('clear') }
+    remove: id => mutate('remove', id), clear: () => mutate('clear'), consume: items => mutate('consume', items),
+    sync: () => { if (key && active.current) { const fresh = read(key); if (fresh.storageAvailable) publish(fresh) } },
+    snapshot: () => { const fresh = read(key); return fresh.storageAvailable && current.current.storageAvailable ? fresh.items : current.current.items } }
   return <MarketplaceCartContext.Provider value={value}>{children}</MarketplaceCartContext.Provider>
 }
 export function MarketplaceCartProvider({ children }) {

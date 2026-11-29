@@ -86,6 +86,13 @@ describe('marketplace cart storage', () => {
     expect(cart.add('1',1,5)).toMatchObject({ok:false,code:'invalidQuantity'})
     expect(parseStoredCart(localStorage.getItem(cartStorageKey('1')))[0].quantity).toBe(5)
   })
+  it('consumes only purchased quantities while preserving fresh cross-tab additions',async()=>{
+    await render()
+    await act(async()=>cart.add('1',2))
+    localStorage.setItem(cartStorageKey('1'),JSON.stringify([{medicineId:'1',quantity:5},{medicineId:'2',quantity:3}]))
+    await act(async()=>cart.consume([{medicineId:'1',quantity:2}]))
+    expect(cart.items).toEqual([{medicineId:'1',quantity:3},{medicineId:'2',quantity:3}])
+  })
   it.each(['read','write','readOnly'])('continues in memory when storage %s fails', async failure => {
     if (failure === 'read' || failure === 'readOnly') vi.spyOn(Storage.prototype,'getItem').mockImplementation(() => {throw new Error('blocked')})
     if (failure !== 'readOnly') vi.spyOn(Storage.prototype,'setItem').mockImplementation(() => {throw new Error('blocked')})

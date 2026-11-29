@@ -110,7 +110,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
       <div className={`mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 transition-[min-height] duration-300 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
         <Brand inverse={inverse} label={t('common.medreachHome')} />
 
-        <nav className="public-header-nav flex items-center gap-3 sm:gap-5 lg:gap-8" aria-label={t('navigation.primary')}>
+        <nav className="public-header-nav flex flex-wrap items-center justify-end gap-x-3 gap-y-2 py-2 sm:gap-x-5 lg:gap-x-8" aria-label={t('navigation.primary')}>
           <div className="hidden md:block"><MarketplaceNavigation inverse={inverse} /></div>
           {currentUser?.role !== 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
           {status === 'authenticated' && currentUser && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to={appointmentPath}>{appointmentLabel}</NavLink>}

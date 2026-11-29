@@ -8,6 +8,8 @@ const pageRoutes = [
   /^\/$/,
   /^\/(?:doctors|login|register|appointments|notifications|medicines)\/?$/i,
   /^\/medicines\/[1-9]\d{0,18}\/?$/,
+  /^\/(?:cart|checkout|orders)\/?$/,
+  /^\/orders\/[1-9]\d{0,18}\/?$/,
   /^\/(?:doctors|appointments)\/[^/.\\]+\/?$/i,
   /^\/doctor\/(?:appointments|availability|verification)\/?$/i,
   /^\/admin\/doctor-verifications\/?$/i,

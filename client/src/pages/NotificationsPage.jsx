@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { translateMessage } from '../i18n/messages.js'
 import { useMarketplace } from '../hooks/useMarketplace.js'
+import { isMarketplaceId } from '../lib/marketplace-cart.js'
 
 const pageSize = 20
 const notificationDetails = {
@@ -49,7 +50,7 @@ function NotificationRow({ notification, markingRead, onMarkRead, locale, t }) {
   const label = orderType ? m('order') : t(`notifications.${details.label}`)
   const title = orderType ? m(notification.type.replace('medicine_', '')) : t(`notifications.${details.title}`)
   const orderId = /^\/orders\/([1-9]\d{0,18})$/.exec(notification.actionPath ?? '')?.[1]
-  const actionPath = orderType ? null : safeInternalReturnTo(notification.actionPath, null)
+  const actionPath = orderType ? (isMarketplaceId(orderId) ? `/orders/${orderId}` : null) : safeInternalReturnTo(notification.actionPath, null)
 
   return (
     <li className="notification-row" data-unread={!notification.isRead}>
@@ -65,9 +66,8 @@ function NotificationRow({ notification, markingRead, onMarkRead, locale, t }) {
           </div>
           <h3>{title}</h3>
           <p>{orderType ? (orderId ? m('orderDescription', { id: orderId }) : m('orderGeneric')) : notification.message}</p>
-          {orderType && <p className="text-sm text-slate-500">{m('orderSoon')}</p>}
           <div className="notification-row__actions">
-            {actionPath && <Link to={actionPath}>{t('notifications.view')} <span aria-hidden="true">→</span></Link>}
+            {actionPath && <Link to={actionPath}>{orderType ? m('viewOrder') : t('notifications.view')} <span aria-hidden="true">→</span></Link>}
             {!notification.isRead && (
               <button disabled={markingRead} onClick={() => onMarkRead(notification.id)} type="button">
                 {markingRead ? t('notifications.marking') : t('notifications.markRead')}

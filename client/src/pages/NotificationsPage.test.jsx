@@ -50,7 +50,7 @@ describe('NotificationsPage localization boundaries', () => {
     expect(row.textContent).toContain(language==='hi'?'सिमुलेटेड':'Simulated')
     expect(row.textContent).toContain('9007199254740993')
     expect(row.textContent).not.toContain('Raw English fallback')
-    expect(row.querySelector('a')).toBeNull()
+    expect(row.querySelector('a').getAttribute('href')).toBe('/orders/9007199254740993')
     expect(row.querySelector('h3').textContent).not.toContain('Appointment')
     await act(async()=>root.unmount())
   })
