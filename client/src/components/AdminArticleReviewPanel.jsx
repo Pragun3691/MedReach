@@ -3,13 +3,16 @@ import {
   approveAdminArticle,
   archiveAdminArticle,
   getAdminArticle,
+  getAdminArticleCoverUrl,
   rejectAdminArticle,
 } from '../lib/articleApi.js'
+import { formatCoverBytes } from '../lib/articlePresentation.js'
 import { validateModerationReason } from '../lib/articleValidation.js'
 import { verificationLabels } from '../lib/verification.js'
 import { AdminArticleHistorySection } from './AdminArticleHistorySection.jsx'
 import { AdminModerationReasonDialog } from './AdminModerationReasonDialog.jsx'
 import { ArticleConfirmDialog } from './ArticleConfirmDialog.jsx'
+import { ArticleCoverImage } from './ArticleCoverImage.jsx'
 import { ArticleMarkdownRenderer } from './ArticleMarkdownRenderer.jsx'
 import { ArticleStatusBadge } from './ArticleStatusBadge.jsx'
 
@@ -319,6 +322,48 @@ export function AdminArticleReviewPanel({
               <p className="mt-2 break-words text-sm leading-6 text-slate-600">{article.summary}</p>
             )}
           </div>
+
+          {article.hasCoverImage && (
+            <div className="rounded-xl border border-[#d9d1c5] bg-[#f8f6f1]/45 p-4" data-testid="admin-current-cover">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Cover image</p>
+              <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
+                <ArticleCoverImage
+                  alt={article.coverImageAlt || article.title || 'Article cover image'}
+                  containerClassName="h-32 w-48 shrink-0 overflow-hidden rounded-lg border border-[#d9d1c5] bg-white"
+                  fallback={(
+                    <div
+                      className="flex h-32 w-48 shrink-0 items-center justify-center rounded-lg border border-[#d9d1c5] bg-white p-3 text-center text-xs text-slate-500"
+                      data-testid="admin-current-cover-fallback"
+                    >
+                      Cover image could not be loaded.
+                    </div>
+                  )}
+                  hasCoverImage={Boolean(article.hasCoverImage)}
+                  imageKey={`admin-current:${article.id}:${article.version}`}
+                  src={getAdminArticleCoverUrl(article.id)}
+                  testId="admin-current-cover-image"
+                />
+                <div className="min-w-0 flex-1 space-y-2 text-xs text-slate-700">
+                  <div className="flex flex-wrap gap-2">
+                    {article.coverImageMime && (
+                      <span className="rounded bg-white px-2 py-0.5 font-medium ring-1 ring-slate-200">
+                        {article.coverImageMime}
+                      </span>
+                    )}
+                    {formatCoverBytes(article.coverImageSizeBytes) && (
+                      <span className="rounded bg-white px-2 py-0.5 font-medium ring-1 ring-slate-200">
+                        {formatCoverBytes(article.coverImageSizeBytes)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="break-words text-sm text-slate-700">
+                    <span className="font-semibold">Alternative text: </span>
+                    {article.coverImageAlt || 'None provided'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {actionError && !dialogMode && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-950" role="alert">

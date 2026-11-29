@@ -33,6 +33,18 @@ export function getPublicArticle(articleId, signal) {
   return requestJson(`/api/articles/${encodeURIComponent(articleId)}`, { signal })
 }
 
+export function getPublicArticleCoverUrl(articleId) {
+  return `/api/articles/${encodeURIComponent(articleId)}/cover`
+}
+
+export function getAdminArticleCoverUrl(articleId, { revisionNumber } = {}) {
+  const base = `/api/admin/articles/${encodeURIComponent(articleId)}/cover`
+  if (revisionNumber !== undefined && revisionNumber !== null && revisionNumber !== '') {
+    return `${base}?${new URLSearchParams({ revisionNumber: String(revisionNumber) }).toString()}`
+  }
+  return base
+}
+
 export function listDoctorArticles({ status, limit, offset, signal } = {}) {
   const query = buildQueryString({ status, limit, offset })
   return requestJson(`/api/doctors/me/articles${query}`, { signal })

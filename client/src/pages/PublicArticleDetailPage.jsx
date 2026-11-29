@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { ArticleCoverImage } from '../components/ArticleCoverImage.jsx'
 import { ArticleMarkdownRenderer } from '../components/ArticleMarkdownRenderer.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { specializationDisplayName } from '../i18n/messages.js'
-import { getPublicArticle } from '../lib/articleApi.js'
+import { getPublicArticle, getPublicArticleCoverUrl } from '../lib/articleApi.js'
 import { formatArticleIstDate, getCategoryVisual } from '../lib/articlePresentation.js'
 import { safeInternalReturnTo } from '../lib/navigation.js'
 
@@ -155,24 +156,34 @@ export function PublicArticleDetailPage() {
 
         {!loading && !isNotFound && !error && article && (
           <article className="mt-5 overflow-hidden rounded-2xl border border-[#d9d1c5] bg-white shadow-xs">
-            <div
-              aria-hidden="true"
-              className={`flex h-28 items-end justify-between border-b border-[#d9d1c5]/70 px-6 py-4 sm:px-8 ${visual.bgClass}`}
-            >
-              <span className={`text-xs font-semibold uppercase tracking-[0.14em] ${visual.accentClass}`}>
-                {categoryLabel}
-              </span>
-              <svg
-                className={`size-9 opacity-45 ${visual.accentClass}`}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                viewBox="0 0 24 24"
-              >
-                <path d="M6 4h9l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M9 11h6M9 15h4" strokeLinecap="round" />
-              </svg>
-            </div>
+            <ArticleCoverImage
+              alt={article.coverImageAlt || article.title}
+              containerClassName="h-56 w-full overflow-hidden border-b border-[#d9d1c5]/70 bg-[#f8f6f1] sm:h-72"
+              fallback={(
+                <div
+                  aria-hidden="true"
+                  className={`flex h-28 items-end justify-between border-b border-[#d9d1c5]/70 px-6 py-4 sm:px-8 ${visual.bgClass}`}
+                >
+                  <span className={`text-xs font-semibold uppercase tracking-[0.14em] ${visual.accentClass}`}>
+                    {categoryLabel}
+                  </span>
+                  <svg
+                    className={`size-9 opacity-45 ${visual.accentClass}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    viewBox="0 0 24 24"
+                  >
+                    <path d="M6 4h9l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M9 11h6M9 15h4" strokeLinecap="round" />
+                  </svg>
+                </div>
+              )}
+              hasCoverImage={Boolean(article.hasCoverImage)}
+              imageKey={`public-detail:${article.id}:${article.publishedRevisionNumber ?? ''}`}
+              src={article.hasCoverImage ? getPublicArticleCoverUrl(article.id) : null}
+              testId="public-detail-cover-image"
+            />
 
             <div className="p-6 sm:p-8">
               <div className="flex flex-wrap items-center gap-2 text-xs">

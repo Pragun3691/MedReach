@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  getAdminArticleCoverUrl,
   listAdminArticleModerationEvents,
   listAdminArticleRevisions,
 } from '../lib/articleApi.js'
+import { formatCoverBytes } from '../lib/articlePresentation.js'
+import { ArticleCoverImage } from './ArticleCoverImage.jsx'
 import { ArticleMarkdownRenderer } from './ArticleMarkdownRenderer.jsx'
 
 const CHANGE_TYPE_LABELS = {
@@ -250,6 +253,46 @@ export function AdminArticleHistorySection({ articleId, refreshKey = 0, onAuthor
                     </h3>
                     {selectedRevision.summary && (
                       <p className="mt-1.5 break-words text-sm text-slate-600">{selectedRevision.summary}</p>
+                    )}
+                    {selectedRevision.hasCoverImage && (
+                      <div className="mt-3 rounded-lg border border-[#d9d1c5] bg-white p-3" data-testid="historical-revision-cover">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                          <ArticleCoverImage
+                            alt={selectedRevision.coverImageAlt || selectedRevision.title || 'Historical revision cover'}
+                            containerClassName="h-28 w-44 shrink-0 overflow-hidden rounded-md border border-[#d9d1c5] bg-[#f8f6f1]"
+                            fallback={(
+                              <div
+                                className="flex h-28 w-44 shrink-0 items-center justify-center rounded-md border border-[#d9d1c5] bg-[#f8f6f1] p-2 text-center text-xs text-slate-500"
+                                data-testid="historical-revision-cover-fallback"
+                              >
+                                Historical cover image could not be loaded.
+                              </div>
+                            )}
+                            hasCoverImage={Boolean(selectedRevision.hasCoverImage)}
+                            imageKey={`admin-rev:${articleId}:${selectedRevision.revisionNumber}`}
+                            src={getAdminArticleCoverUrl(articleId, { revisionNumber: selectedRevision.revisionNumber })}
+                            testId="historical-revision-cover-image"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1.5 text-xs text-slate-700">
+                            <div className="flex flex-wrap gap-2">
+                              {selectedRevision.coverImageMime && (
+                                <span className="rounded bg-[#f8f6f1] px-2 py-0.5 font-medium ring-1 ring-slate-200">
+                                  {selectedRevision.coverImageMime}
+                                </span>
+                              )}
+                              {formatCoverBytes(selectedRevision.coverImageSizeBytes) && (
+                                <span className="rounded bg-[#f8f6f1] px-2 py-0.5 font-medium ring-1 ring-slate-200">
+                                  {formatCoverBytes(selectedRevision.coverImageSizeBytes)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="break-words text-xs text-slate-700">
+                              <span className="font-semibold">Alternative text: </span>
+                              {selectedRevision.coverImageAlt || 'None provided'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
                     )}
                     <div className="mt-3 overflow-x-auto border-t border-slate-200 pt-3">
                       <ArticleMarkdownRenderer markdown={selectedRevision.bodyMarkdown ?? ''} />

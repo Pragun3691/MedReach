@@ -4,9 +4,11 @@ import {
   archiveAdminArticle,
   createDoctorArticleDraft,
   getAdminArticle,
+  getAdminArticleCoverUrl,
   getDoctorArticle,
   getDoctorArticleCoverUrl,
   getPublicArticle,
+  getPublicArticleCoverUrl,
   listAdminArticleModerationEvents,
   listAdminArticleRevisions,
   listAdminArticles,
@@ -364,5 +366,13 @@ describe('articleApi CSRF mutations', () => {
     fetch.mockResolvedValueOnce(jsonResponse({ article: { id: 42, version: 4 } }))
     await expect(getDoctorArticle(42)).resolves.toEqual({ article: { id: 42, version: 4 } })
     expect(fetch.mock.calls[6][1].headers['Content-Type']).toBeUndefined()
+
+    // Public and admin cover URL helpers.
+    expect(getPublicArticleCoverUrl('15/bad')).toBe('/api/articles/15%2Fbad/cover')
+    expect(getPublicArticleCoverUrl(15)).toBe('/api/articles/15/cover')
+    expect(getAdminArticleCoverUrl(15)).toBe('/api/admin/articles/15/cover')
+    expect(getAdminArticleCoverUrl(15, { revisionNumber: 3, ignored: 'x' })).toBe(
+      '/api/admin/articles/15/cover?revisionNumber=3',
+    )
   })
 })

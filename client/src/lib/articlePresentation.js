@@ -55,3 +55,10 @@ export function formatArticleIstDate(value, interfaceLanguage) {
     year: 'numeric',
   })
 }
+
+export function formatCoverBytes(sizeBytes) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return null
+  if (sizeBytes < 1024) return `${sizeBytes} B`
+  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`
+  return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+}
