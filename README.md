@@ -23,6 +23,7 @@ Current central-integration security, database recovery and verification evidenc
 - [API reference](docs/API.md) — route inventory, access rules, and validation notes.
 - [Testing](docs/TESTING.md) — package commands, test organization, and safe database-test guidance.
 - [Marketplace polish acceptance](docs/MARKETPLACE-POLISH-ACCEPTANCE.md) — current browser evidence, preserved local data, paid-booking incident/guards, product images and proposed medicine-payment architecture.
+- [Central Health Hub integration](docs/CENTRAL-HEALTH-HUB-INTEGRATION.md) — local merge evidence, migration ordering, durable covers, non-login seed authors, 30-minute CDC refresh, actual acceptance and remaining limits.
 - [M7.1 review](docs/M7.1-REVIEW.md) — marketplace audit, unresolved security findings, fixture corrections and local verification commands; final acceptance is pending.
 - [Doctor verification](docs/doctor-verification.md) — verification workflow, Admin bootstrap, and its historical validation notes.
 

@@ -16,6 +16,8 @@
     "verify:consultation-schema": "node --env-file=.env scripts/verify-booking-schema.js",
     "report:clinical-counts": "node --env-file=.env scripts/report-clinical-counts.js",
     "seed:public-discovery": "node --env-file=.env scripts/seed-public-discovery.js",
+    "seed:health-hub-demo": "node --env-file=.env scripts/seed-health-hub-demo.js",
+    "refresh:health-hub-demo-covers": "node --env-file=.env scripts/refresh-health-hub-demo-covers.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -29,9 +31,12 @@
     "connect-pg-simple": "^10.0.0",
     "express": "^5.2.1",
     "express-session": "^1.19.0",
+    "fast-xml-parser": "5.12.1",
     "jose": "^6.2.12",
+    "multer": "2.5.0",
     "node-pg-migrate": "^9.0.0",
     "pg": "^8.23.0",
+    "sharp": "0.35.5",
     "zod": "^4.5.4"
   }
 }

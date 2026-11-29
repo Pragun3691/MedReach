@@ -2,6 +2,7 @@ import { authRepository } from '../data-access/auth.repository.js'
 import { AppError } from '../errors/app-error.js'
 import { parseBigintId } from '../lib/marketplace-ids.js'
 import { hashPassword, verifyPassword } from '../security/password.js'
+import { isNonLoginDemoAccount } from '../security/demo-accounts.js'
 
 const invalidCredentials = () => new AppError(
   401,
@@ -53,6 +54,7 @@ function translateRegistrationError(error) {
 export function createAuthService(repository = authRepository) {
   return {
     async registerPatient(input) {
+      if (isNonLoginDemoAccount(input.email)) throw invalidCredentials()
       const passwordHash = await hashPassword(input.password)
 
       try {
@@ -64,6 +66,7 @@ export function createAuthService(repository = authRepository) {
     },
 
     async registerDoctor(input) {
+      if (isNonLoginDemoAccount(input.email)) throw invalidCredentials()
       const passwordHash = await hashPassword(input.password)
 
       try {
@@ -87,7 +90,7 @@ export function createAuthService(repository = authRepository) {
         : await getDummyPasswordHash()
       const passwordMatches = await verifyPassword(usableHash, password)
 
-      if (!user || !passwordMatches) {
+      if (!user || !passwordMatches || isNonLoginDemoAccount(user.email)) {
         throw invalidCredentials()
       }
 
@@ -101,7 +104,7 @@ export function createAuthService(repository = authRepository) {
     async getSessionUser(userId) {
       const user = await repository.findSafeUserById(userId)
 
-      if (!user) return null
+      if (!user || isNonLoginDemoAccount(user.email)) return null
       return mapPublicUser(user)
     },
   }

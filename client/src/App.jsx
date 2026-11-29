@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute.jsx'
 import { AppointmentDetailPage } from './pages/AppointmentDetailPage.jsx'
@@ -33,6 +34,41 @@ import { AdminMedicineOrdersPage } from './pages/AdminMedicineOrdersPage.jsx'
 import { AdminMedicineOrderDetailPage } from './pages/AdminMedicineOrderDetailPage.jsx'
 import { PrescriptionAutoSync } from './components/PrescriptionAutoSync.jsx'
 
+const HealthHubPage = lazy(() =>
+  import('./pages/HealthHubPage.jsx').then(module => ({ default: module.HealthHubPage })),
+)
+const PublicArticleDetailPage = lazy(() =>
+  import('./pages/PublicArticleDetailPage.jsx').then(module => ({ default: module.PublicArticleDetailPage })),
+)
+const DoctorArticlesPage = lazy(() =>
+  import('./pages/DoctorArticlesPage.jsx').then(module => ({ default: module.DoctorArticlesPage })),
+)
+const DoctorArticleEditorPage = lazy(() =>
+  import('./pages/DoctorArticleEditorPage.jsx').then(module => ({ default: module.DoctorArticleEditorPage })),
+)
+const AdminArticlesPage = lazy(() =>
+  import('./pages/AdminArticlesPage.jsx').then(module => ({ default: module.AdminArticlesPage })),
+)
+
+function RouteLoadingFallback() {
+  return (
+    <main aria-live="polite" className="grid min-h-screen place-items-center bg-[#f8f6f1] px-5">
+      <div className="text-center" role="status">
+        <span className="mx-auto block size-10 animate-pulse rounded-full bg-[#2c7a68]/20" />
+        <p className="mt-4 text-sm font-medium text-slate-700">Loading workspace…</p>
+      </div>
+    </main>
+  )
+}
+
+function renderLazyProtectedRoute(allowedRoles, element) {
+  return (
+    <ProtectedRoute allowedRoles={allowedRoles}>
+      <Suspense fallback={<RouteLoadingFallback />}>{element}</Suspense>
+    </ProtectedRoute>
+  )
+}
+
 function NotFoundPage() {
   const { t } = useLanguage()
   return (
@@ -67,6 +103,8 @@ function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/doctors" element={<DoctorResultsPage />} />
       <Route path="/doctors/:doctorId" element={<DoctorProfilePage />} />
+      <Route path="/health-hub" element={<Suspense fallback={<RouteLoadingFallback />}><HealthHubPage /></Suspense>} />
+      <Route path="/health-hub/:id" element={<Suspense fallback={<RouteLoadingFallback />}><PublicArticleDetailPage /></Suspense>} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -82,6 +120,7 @@ function App() {
       />
       <Route path="/admin/doctor-verifications" element={<ProtectedRoute allowedRoles={['admin']}><AdminDoctorVerificationsPage /></ProtectedRoute>} />
       <Route path="/admin/refunds" element={<ProtectedRoute allowedRoles={['admin']}><AdminRefundsPage /></ProtectedRoute>} />
+      <Route path="/admin/articles" element={renderLazyProtectedRoute(['admin'], <AdminArticlesPage />)} />
       <Route path="/doctor/verification" element={<ProtectedRoute allowedRoles={['doctor']}><DoctorVerificationPage /></ProtectedRoute>} />
       <Route
         path="/appointments"
@@ -106,6 +145,18 @@ function App() {
       <Route
         path="/doctor/profile"
         element={<ProtectedRoute allowedRoles={['doctor']}><DoctorAccountProfilePage /></ProtectedRoute>}
+      />
+      <Route
+        path="/doctor/articles"
+        element={renderLazyProtectedRoute(['doctor'], <DoctorArticlesPage />)}
+      />
+      <Route
+        path="/doctor/articles/new"
+        element={renderLazyProtectedRoute(['doctor'], <DoctorArticleEditorPage />)}
+      />
+      <Route
+        path="/doctor/articles/:id"
+        element={renderLazyProtectedRoute(['doctor'], <DoctorArticleEditorPage />)}
       />
       <Route
         path="/notifications"

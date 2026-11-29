@@ -1,3 +1,4 @@
+import { isNonLoginDemoAccount } from '../security/demo-accounts.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { createGoogleAuthRepository, googleAuthRepository } from '../data-access/google-auth.repository.js'
 import { AppError } from '../errors/app-error.js'
@@ -69,6 +70,7 @@ export function createGoogleAuthService({
         throw new AppError(403, 'GOOGLE_ROLE_NOT_ALLOWED', 'Google sign-in is only available for Patient and Doctor accounts')
       }
       const identity = await verifier.verifyIdToken(credential, { expectedNonce, requireNonce: true })
+      if (isNonLoginDemoAccount(identity.email)) throw new AppError(403, 'ACCOUNT_DISABLED', 'This account is not available for sign-in')
       const finder = typeof repository.findOrCreateUserByGoogleIdentity === 'function'
         ? repository.findOrCreateUserByGoogleIdentity({ ...identity, role })
         : repository.findOrCreatePatientByGoogleIdentity(identity)

@@ -46,8 +46,11 @@ describe('production frontend serving', () => {
   it.each([
     '/', '/doctors', '/doctors/1?date=2026-10-08', '/login', '/register',
     '/forgot-password', '/reset-password', '/verify-email', '/google/onboarding',
+    '/health-hub', '/health-hub/', '/health-hub?category=heart-health&page=2', '/health-hub/42', '/health-hub/42/',
     '/appointments', '/appointments/1', '/doctor/appointments', '/doctor/availability',
+    '/doctor/articles', '/doctor/articles/', '/doctor/articles/new', '/doctor/articles/42', '/doctor/articles/42/',
     '/notifications', '/doctors/', '/doctor/verification', '/admin/doctor-verifications',
+    '/admin/articles', '/admin/articles/',
     '/doctor/verification/', '/admin/doctor-verifications/',
     '/doctor/verification?returnTo=availability', '/admin/doctor-verifications?status=pending',
     '/medicines', '/medicines/', '/medicines/9007199254740993', '/medicines/12?language=hi',

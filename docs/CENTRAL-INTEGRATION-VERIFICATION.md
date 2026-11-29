@@ -1,5 +1,9 @@
 # Central integration verification — 29 November 2026
 
+## Health Hub integration — 30 November 2026
+
+The later authorized local integration of `origin/feat/health-articles-news` at `c3ab4bc` is recorded in [Central Health Hub integration](CENTRAL-HEALTH-HUB-INTEGRATION.md). It documents conflict resolutions, 22 ordered migrations, durable PostgreSQL covers, preserved records, ten seeded articles, news scheduling, browser evidence and actual test counts. It supersedes the earlier Health Hub branch-unavailable status below. Required appointment payment enforcement remains enabled. Narrow-width visual acceptance, moderate migration-tool advisories and production deployment/provider blockers remain open. No push or deployment is authorized or performed.
+
 ## Resumed Marketplace checkpoint — 30 November 2026
 
 See [Marketplace polish acceptance](MARKETPLACE-POLISH-ACCEPTANCE.md) for the newer source/runtime review, browser scenario matrix, database preservation evidence, image provenance and read-only Razorpay architecture proposal. It supersedes the older open status below for shared-tab authentication refresh, positive committed-order recovery and clinical modal keyboard containment. Absent-order recovery, the explicitly unexecuted browser cases and all deployment/provider blockers remain open.

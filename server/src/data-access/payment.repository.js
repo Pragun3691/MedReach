@@ -1,4 +1,5 @@
 import { getPool } from '../db/pool.js'
+import { isNonLoginDemoAccount } from '../security/demo-accounts.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
 
 const slotExceptionSql = activeAvailabilityExceptionExistsSql({
@@ -141,6 +142,7 @@ export function createPaymentRepository(databaseProvider = getPool) {
              ab.effective_fee,
              dp.default_fee,
              doctor_user.full_name AS doctor_name,
+             doctor_user.email AS doctor_email,
              doctor_user.is_enabled AS doctor_is_enabled,
              verification.status AS verification_status,
              EXISTS (
@@ -170,6 +172,7 @@ export function createPaymentRepository(databaseProvider = getPool) {
           || !slot.is_active
           || !slot.is_future
           || !slot.doctor_is_enabled
+          || isNonLoginDemoAccount(slot.doctor_email)
           || slot.verification_status !== 'approved'
           || slot.is_booked
           || slot.is_reserved
@@ -291,6 +294,7 @@ export function createPaymentRepository(databaseProvider = getPool) {
              s.is_active,
              s.start_at > current_timestamp AS is_future,
              doctor_user.is_enabled AS doctor_is_enabled,
+             doctor_user.email AS doctor_email,
              verification.status AS verification_status,
              EXISTS (
                SELECT 1 FROM appointments existing
@@ -312,6 +316,7 @@ export function createPaymentRepository(databaseProvider = getPool) {
           && slot.is_active
           && slot.is_future
           && slot.doctor_is_enabled
+          && !isNonLoginDemoAccount(slot.doctor_email)
           && slot.verification_status === 'approved'
           && !slot.is_booked
           && !slot.is_exception_blocked,

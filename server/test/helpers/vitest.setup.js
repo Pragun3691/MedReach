@@ -4,6 +4,7 @@ import {
 } from '../../src/config/test-database.js'
 
 stripRealProviderCredentialsFromEnv(process.env)
+process.env.MEDICAL_NEWS_SYNC_ENABLED = 'false'
 
 if (process.env.TEST_DATABASE_URL) {
   assertSafeTestDatabaseUrl(process.env.TEST_DATABASE_URL, process.env)

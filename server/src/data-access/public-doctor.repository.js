@@ -25,6 +25,7 @@ const slotListingExceptionSql = activeAvailabilityExceptionExistsSql({
 const publicDoctorRule = `
   u.role = 'doctor'
   AND u.is_enabled = TRUE
+  AND u.email <> 'demo.healthhub.doctor@medreach.example.test'
   AND dv.status = 'approved'
 `
 

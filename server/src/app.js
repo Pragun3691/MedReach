@@ -1,4 +1,5 @@
 import express from 'express'
+import { articleParserErrorHandler } from './middleware/article-parser-error.js'
 import { createAuthenticationMiddleware } from './middleware/authenticate.js'
 import { errorHandler } from './middleware/error-handler.js'
 import { createFrontendRouter } from './middleware/frontend.js'
@@ -39,8 +40,17 @@ import { createCheckoutRouter } from './routes/checkout.routes.js'
 import { medicineOrderService } from './services/medicine-order.service.js'
 import { orderManagementService } from './services/order-management.service.js'
 import { createOrderManagementRouter } from './routes/order-management.routes.js'
+import {
+  createAdminArticleRouter,
+  createDoctorArticleRouter,
+  createPublicArticleRouter,
+} from './routes/article.routes.js'
+import { articleService } from './services/article.service.js'
+import { createMedicalNewsRouter } from './routes/medical-news.routes.js'
+import { medicalNewsService } from './services/medical-news.service.js'
 
 export function createApp({
+  articles = articleService,
   auth = authService,
   accountVerification = accountVerificationService,
   doctorCredentials = doctorCredentialService,
@@ -49,6 +59,7 @@ export function createApp({
   appointments = appointmentService,
   documents = documentService,
   doctors = publicDoctorService,
+  medicalNews = medicalNewsService,
   notifications = notificationService,
   payments = paymentService,
   profiles = profileService,
@@ -61,6 +72,8 @@ export function createApp({
   sessionMiddleware,
   frontendDirectory,
   authRateLimits,
+  maxConcurrentCoverUploads,
+  newsRateLimitMax,
 } = {}) {
   const app = express()
 
@@ -74,6 +87,7 @@ export function createApp({
   app.use('/api/doctors/me/verification/documents', createDoctorCredentialRouter(doctorCredentials, authenticate))
   app.use('/api/payments/webhooks', createPaymentWebhookRouter(payments))
   app.use(express.json({ limit: '1mb' }))
+  app.use(articleParserErrorHandler)
 
   app.use('/api/health', healthRouter)
   app.use('/api/auth', createAuthRouter(auth, authenticate, accountVerification, { rateLimits: authRateLimits, googleAuth }))
@@ -91,6 +105,10 @@ export function createApp({
   app.use('/api/admin/doctor-verifications', createAdminCredentialRouter(doctorCredentials, authenticate))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))
   app.use('/api/admin/payments', createAdminPaymentRouter(payments, authenticate))
+  app.use('/api/news', createMedicalNewsRouter(medicalNews, { rateLimitMax: newsRateLimitMax }))
+  app.use('/api/articles', createPublicArticleRouter(articles))
+  app.use('/api/admin/articles', createAdminArticleRouter(articles, authenticate))
+  app.use('/api/doctors/me/articles', createDoctorArticleRouter(articles, authenticate, { maxConcurrentCoverUploads }))
   app.use('/api/doctors/me/verification', createDoctorVerificationRouter(verifications, authenticate))
   app.use('/api/doctors', createDoctorProfileRouter(profiles, authenticate))
   app.use('/api/doctors', createDoctorAppointmentRouter(appointments, authenticate))

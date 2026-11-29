@@ -1,6 +1,6 @@
 import { isMarketplaceId } from './marketplace-cart.js'
 
-async function requestJson(path, { signal, ...options } = {}) {
+export async function requestJson(path, { signal, ...options } = {}) {
   let response
   try {
     response = await fetch(path, {
@@ -8,7 +8,7 @@ async function requestJson(path, { signal, ...options } = {}) {
       signal,
       credentials: 'include',
       headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
       },
     })
