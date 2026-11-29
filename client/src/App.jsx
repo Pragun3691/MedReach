@@ -23,6 +23,7 @@ import { MedicineOrderDetailPage } from './pages/MedicineOrderDetailPage.jsx'
 import { AdminMedicinesPage } from './pages/AdminMedicinesPage.jsx'
 import { AdminMedicineOrdersPage } from './pages/AdminMedicineOrdersPage.jsx'
 import { AdminMedicineOrderDetailPage } from './pages/AdminMedicineOrderDetailPage.jsx'
+import { PrescriptionAutoSync } from './components/PrescriptionAutoSync.jsx'
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -45,7 +46,7 @@ function NotFoundPage() {
 
 function App() {
   return (
-    <MarketplaceCartProvider><Routes>
+    <MarketplaceCartProvider><PrescriptionAutoSync/><Routes>
       <Route path="/admin/medicines" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicinesPage /></ProtectedRoute>} />
       <Route path="/admin/medicine-orders" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicineOrdersPage /></ProtectedRoute>} />
       <Route path="/admin/medicine-orders/:orderId" element={<ProtectedRoute allowedRoles={['admin']}><AdminMedicineOrderDetailPage /></ProtectedRoute>} />

@@ -175,6 +175,15 @@ describe('Doctor catalog prescription editor', () => {
 })
 
 describe('Patient prescription shopping', () => {
+  it.each(['1900-01-01T00:00:00Z','2100-01-01T00:00:00Z'])('uses the eligibility server clock instead of skewed browser time %s',async date=>{
+    Date.now.mockReturnValue(Date.parse(date));await shopping();await click('Add all eligible medicines')
+    expect(cart.count).toBe(8)
+  })
+  it('preserves the cart when eligibility has no valid server evaluation time',async()=>{
+    api.getMedicineEligibility.mockResolvedValue({items:[eligibility()],evaluatedAt:'invalid'})
+    await shopping();expect(button('Add to cart')).toBeUndefined();expect(cart.count).toBe(0)
+    expect(host.textContent).toContain('Eligibility could not be checked')
+  })
   it('loads scoped and aggregate eligibility and current product details for the completed record', async () => {
     await shopping()
     expect(api.getMedicineEligibility.mock.calls.map(call => call[1].appointmentId)).toEqual(['7', undefined])
@@ -194,7 +203,7 @@ describe('Patient prescription shopping', () => {
   })
   it('groups duplicate medicines and caps bulk additions by stock and existing cart quantities', async () => {
     const rows = [entitlement(), entitlement('12', '4')]
-    api.getMedicineEligibility.mockResolvedValue({ items: [{ ...eligibility(rows, '12'), stockQuantity: 9 }] })
+    api.getMedicineEligibility.mockResolvedValue({ evaluatedAt:'2030-01-02T00:00:00Z', items: [{ ...eligibility(rows, '12'), stockQuantity: 9 }] })
     localStorage.setItem('medreach.marketplace.cart.1', JSON.stringify([{ medicineId: product.id, quantity: 2 }]))
     await shopping({ ...completed, prescriptionItems: [prescribed, { ...prescribed, id: '12', authorizedQuantity: 4 }] })
     expect(host.querySelectorAll('input[type=number]')).toHaveLength(1)
@@ -205,7 +214,7 @@ describe('Patient prescription shopping', () => {
     expect(host.textContent).toContain('already contains')
   })
   it('does not double-count repeated entitlement rows or the aggregate response', async () => {
-    api.getMedicineEligibility.mockResolvedValue({ items: [eligibility([entitlement(), entitlement()], '16')] })
+    api.getMedicineEligibility.mockResolvedValue({ evaluatedAt:'2030-01-02T00:00:00Z', items: [eligibility([entitlement(), entitlement()], '16')] })
     await shopping({ ...completed, prescriptionItems: [prescribed, { ...prescribed, id: '12' }] })
     await click('Add all eligible medicines')
     expect(cart.count).toBe(8)
@@ -213,7 +222,7 @@ describe('Patient prescription shopping', () => {
   it('reports each skipped product while adding the remaining eligible products', async () => {
     const other = { ...product, id: '2', name: 'Fictional Bela', prescriptionClassification: 'otc' }
     api.getMedicine.mockImplementation(id => id === '2' ? Promise.resolve({ medicine: other }) : Promise.reject({ status: 404 }))
-    api.getMedicineEligibility.mockResolvedValue({ items: [{ ...eligibility(), available: false }, { medicineId: '2', available: true, stockQuantity: 4, requiresPrescription: false, remainingQuantity: null, prescriptions: [] }] })
+    api.getMedicineEligibility.mockResolvedValue({ evaluatedAt:'2030-01-02T00:00:00Z', items: [{ ...eligibility(), available: false }, { medicineId: '2', available: true, stockQuantity: 4, requiresPrescription: false, remainingQuantity: null, prescriptions: [] }] })
     await shopping({ ...completed, prescriptionItems: [prescribed, { ...prescribed, id: '12', medicineId: '2', authorizedQuantity: 3 }] })
     await click('Add all eligible medicines')
     expect(cart.items).toEqual([{ medicineId: '2', quantity: 3 }])
@@ -221,7 +230,7 @@ describe('Patient prescription shopping', () => {
     expect(host.textContent).toContain('Added 3 units')
   })
   it('does not authorize expired prescription-only entries even if a stale response contains rows', async () => {
-    api.getMedicineEligibility.mockResolvedValue({ items: [eligibility([entitlement('11', '8', '2000-01-01T00:00:00Z')])] })
+    api.getMedicineEligibility.mockResolvedValue({ evaluatedAt:'2030-01-02T00:00:00Z', items: [eligibility([entitlement('11', '8', '2000-01-01T00:00:00Z')])] })
     await shopping({ ...completed, finishedAt: '2000-01-01T00:00:00Z' })
     expect(host.textContent).toContain('This prescription has expired')
     expect(button('Add to cart').disabled).toBe(true)
@@ -229,7 +238,7 @@ describe('Patient prescription shopping', () => {
   })
   it('allows OTC shopping without prescription entitlement', async () => {
     api.getMedicine.mockResolvedValue({ medicine: { ...product, prescriptionClassification: 'otc' } })
-    api.getMedicineEligibility.mockResolvedValue({ items: [{ ...eligibility([], null), requiresPrescription: false }] })
+    api.getMedicineEligibility.mockResolvedValue({ evaluatedAt:'2030-01-02T00:00:00Z', items: [{ ...eligibility([], null), requiresPrescription: false }] })
     await shopping(); await click('Add all eligible medicines'); expect(cart.count).toBe(8)
   })
   it('never searches or authorizes manual entries by matching their names', async () => {
@@ -251,7 +260,7 @@ describe('Patient prescription shopping', () => {
   it('handles loading and API failure safely, then retries', async () => {
     const pending = deferred(); api.getMedicineEligibility.mockReturnValueOnce(pending.promise)
     await shopping(); expect(host.textContent).toContain('Checking prescription eligibility')
-    await act(async () => pending.resolve({ items: [eligibility()] }))
+    await act(async () => pending.resolve({ evaluatedAt:'2030-01-02T00:00:00Z', items: [eligibility()] }))
     expect(button('Add to cart').disabled).toBe(false)
     api.getMedicineEligibility.mockRejectedValueOnce(new Error('private clinical detail'))
     await render(view, 'patient', '2')
@@ -286,7 +295,7 @@ describe('Patient prescription shopping', () => {
     expect(button('Add to cart').disabled).toBe(true); expect(cart.count).toBe(0)
   })
   it('limits addition by aggregate consumption when the scoped snapshot has more units', async () => {
-    api.getMedicineEligibility.mockImplementation((_ids, options) => Promise.resolve({ items: [options.appointmentId ? eligibility() : eligibility([entitlement('11', '2')], '2')] }))
+    api.getMedicineEligibility.mockImplementation((_ids, options) => Promise.resolve({ evaluatedAt:'2030-01-02T00:00:00Z', items: [options.appointmentId ? eligibility() : eligibility([entitlement('11', '2')], '2')] }))
     await shopping(); await click('Add all eligible medicines'); expect(cart.count).toBe(2)
   })
   it('does not publish a previous Patient’s late eligibility response after account change', async () => {
@@ -294,7 +303,7 @@ describe('Patient prescription shopping', () => {
     api.getMedicineEligibility.mockReturnValueOnce(old.promise)
     await shopping(); await render(view, 'patient', '2')
     await click('Add to cart'); expect(cart.count).toBe(1)
-    await act(async () => old.resolve({ items: [eligibility([], '0')] }))
+    await act(async () => old.resolve({ evaluatedAt:'2030-01-02T00:00:00Z', items: [eligibility([], '0')] }))
     expect(button('Add to cart').disabled).toBe(false)
     expect(localStorage.getItem('medreach.marketplace.cart.1')).toBeNull()
   })
@@ -305,9 +314,10 @@ describe('Patient prescription shopping', () => {
     expect(host.textContent).toContain('Out of stock')
   })
   it('rechecks expiry at click time even before the displayed eligibility refreshes', async () => {
+    const elapsed=vi.spyOn(performance,'now').mockReturnValue(0)
     await shopping()
     expect(button('Add to cart').disabled).toBe(false)
-    Date.now.mockReturnValue(Date.parse('2030-01-31T00:00:00Z'))
+    elapsed.mockReturnValue(29*86400000)
     await click('Add to cart')
     expect(cart.count).toBe(0)
     expect(host.textContent).toContain('No additional eligible units')

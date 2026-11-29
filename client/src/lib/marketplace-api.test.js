@@ -4,6 +4,13 @@ import { previewMedicineCheckout, placeMedicineOrder, listMedicineOrders, getMed
 import { saveAppointmentConsultation } from './api.js'
 afterEach(()=>vi.unstubAllGlobals())
 describe('marketplace API helpers',()=>{
+  it.each(['preview','place'])('binds %s to the original Patient independently of shared cookies',async action=>{
+    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({csrfToken:'new-session-token'}),{status:200})).mockResolvedValueOnce(new Response('{}',{status:200}))
+    vi.stubGlobal('fetch',fetch)
+    await (action==='preview'?previewMedicineCheckout([],undefined,'9007199254740993'):placeMedicineOrder({},undefined,'9007199254740993'))
+    expect(fetch.mock.calls[1][1].headers['X-Marketplace-Patient']).toBe('9007199254740993')
+    expect(fetch.mock.calls[1][1].headers['X-CSRF-Token']).toBe('new-session-token')
+  })
   it('saves mixed manual and linked clinical items with exact IDs and a fresh session CSRF token', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'clinical-session-token' }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({ consultation: {} }), { status: 200 }))
     vi.stubGlobal('fetch', fetch)

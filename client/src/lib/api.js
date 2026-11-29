@@ -28,6 +28,12 @@ async function requestJson(path, { signal, ...options } = {}) {
 export function listSpecializations(signal) {
   return requestJson('/api/specializations', { signal })
 }
+export function listPrescriptionSync({ after, signal, patientId } = {}) {
+  if (after !== undefined && !isMarketplaceId(after)) return Promise.reject(new Error('Invalid prescription cursor'))
+  const query = new URLSearchParams({ limit: '50' })
+  if (after !== undefined) query.set('after',after)
+  return requestJson(`/api/marketplace/prescription-sync?${query}`, { signal, headers:marketplacePatientHeaders(patientId) })
+}
 
 export function listMedicines(filters = {}, signal) {
   const query = new URLSearchParams()
@@ -69,11 +75,16 @@ export function getMedicineEligibility(ids, { appointmentId, signal } = {}) {
   return requestJson(`/api/marketplace/eligibility?${query}`, { signal })
 }
 
-export function previewMedicineCheckout(items, signal) {
-  return clinicalMutation('/api/marketplace/checkout/preview', 'POST', { items }, signal)
+export function previewMedicineCheckout(items, signal, patientId) {
+  return clinicalMutation('/api/marketplace/checkout/preview', 'POST', { items }, signal, marketplacePatientHeaders(patientId))
 }
-export function placeMedicineOrder(payload, signal) {
-  return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal)
+export function placeMedicineOrder(payload, signal, patientId) {
+  return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal, marketplacePatientHeaders(patientId))
+}
+function marketplacePatientHeaders(id){
+  if(id===undefined)return {}
+  if(!isMarketplaceId(id))throw Object.assign(new Error('Invalid Patient identity'),{code:'MARKETPLACE_ACCOUNT_CHANGED',status:409})
+  return {'X-Marketplace-Patient':id}
 }
 export function listMedicineOrders({ status, offset = 0, limit = 10 } = {}, signal) {
   const query = new URLSearchParams({ offset: String(offset), limit: String(limit) })
@@ -284,10 +295,10 @@ export function finishAppointmentConsultation(appointmentId) {
   return clinicalMutation(`/api/appointments/${appointmentId}/consultation/finish`, 'POST')
 }
 
-async function clinicalMutation(path, method, body, signal) {
+async function clinicalMutation(path, method, body, signal, headers={}) {
   const { csrfToken } = await requestJson('/api/auth/csrf', { signal })
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-  return requestJson(path, { method, headers: { 'X-CSRF-Token': csrfToken },
+  return requestJson(path, { method, headers: { 'X-CSRF-Token': csrfToken, ...headers },
     signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 }

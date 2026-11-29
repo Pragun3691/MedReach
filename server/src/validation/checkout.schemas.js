@@ -3,6 +3,10 @@ import { medicineIdSchema } from './marketplace.schemas.js'
 import { formatPaiseToMoney, parseMoneyToPaise } from '../lib/marketplace-money.js'
 
 const uniqueIds = values => new Set(values).size === values.length
+export const prescriptionSyncQuerySchema = z.object({
+  after: medicineIdSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+}).strict()
 export const eligibilityQuerySchema = z.object({
   medicineIds: z.string().transform(value => value.split(',')).pipe(z.array(medicineIdSchema).min(1).max(50).refine(uniqueIds, 'Medicine IDs must be unique')),
   appointmentId: medicineIdSchema.optional(),

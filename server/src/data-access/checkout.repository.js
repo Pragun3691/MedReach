@@ -2,6 +2,21 @@ import { getPool } from '../db/pool.js'
 
 export function createCheckoutRepository(databaseProvider = getPool) {
   return {
+    async syncCandidates(patientId, { after, limit }, now) {
+      const result = await databaseProvider().query(`SELECT p.id::text AS prescription_item_id,
+        c.id::text AS consultation_id, a.id::text AS appointment_id, p.medicine_id::text AS medicine_id,
+        p.authorized_quantity,
+        to_char(c.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
+        to_char((c.finished_at + interval '720 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at
+        FROM consultation_prescription_items p JOIN consultations c ON c.id=p.consultation_id
+        JOIN appointments a ON a.id=c.appointment_id
+        WHERE a.patient_id=$1 AND a.status='completed' AND c.finished_at IS NOT NULL
+          AND c.finished_at <= $2::timestamptz AND c.finished_at + interval '720 hours' > $2::timestamptz
+          AND p.medicine_id IS NOT NULL AND p.authorized_quantity > 0
+          AND ($3::bigint IS NULL OR p.id > $3::bigint)
+        ORDER BY p.id ASC LIMIT $4`, [patientId, now, after ?? null, limit+1])
+      return result.rows
+    },
     async snapshot(patientId, medicineIds, appointmentId, now) {
       const client = await databaseProvider().connect()
       try {

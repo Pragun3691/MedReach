@@ -2,17 +2,21 @@ export function isMarketplaceId(value) {
   return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
 }
 export const cartStorageKey = patientId => `medreach.marketplace.cart.${patientId}`
+export function validCartItems(items) {
+  if (!Array.isArray(items) || items.length > 50) return false
+  const seen = new Set()
+  for (const item of items) {
+    if (!item || Object.keys(item).some(key => !['medicineId','quantity'].includes(key)) || !isMarketplaceId(item.medicineId)
+      || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000 || seen.has(item.medicineId)) return false
+    seen.add(item.medicineId)
+  }
+  return true
+}
 export function parseStoredCart(raw) {
   try {
-    const items = JSON.parse(raw ?? '[]')
-    if (!Array.isArray(items) || items.length > 50) return []
-    const seen = new Set()
-    for (const item of items) {
-      if (!item || Object.keys(item).some(key => !['medicineId','quantity'].includes(key)) || !isMarketplaceId(item.medicineId)
-        || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000 || seen.has(item.medicineId)) return []
-      seen.add(item.medicineId)
-    }
-    return items
+    const value = JSON.parse(raw ?? '[]')
+    const items = value?.version === 2 ? value.items : value
+    return validCartItems(items) ? items : []
   } catch { return [] }
 }
 export function changeCart(items, operation, medicineId, quantity) {

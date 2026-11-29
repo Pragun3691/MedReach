@@ -11,7 +11,7 @@ import { beginCheckout, finishCheckout, pendingCheckout, cartFingerprint, newChe
 import { isMarketplaceId } from '../lib/marketplace-cart.js'
 import { MarketplaceFrame, MarketplaceMessage } from '../components/MarketplaceUI.jsx'
 
-const checkoutErrors=['CHECKOUT_PRICE_CHANGED','INSUFFICIENT_STOCK','PRESCRIPTION_ELIGIBILITY_INSUFFICIENT','MEDICINE_UNAVAILABLE','MONETARY_OVERFLOW','CSRF_INVALID','IDEMPOTENCY_KEY_CONFLICT','uncertain','reviewHistory','retryStorageError']
+const checkoutErrors=['CHECKOUT_PRICE_CHANGED','INSUFFICIENT_STOCK','PRESCRIPTION_ELIGIBILITY_INSUFFICIENT','MEDICINE_UNAVAILABLE','MONETARY_OVERFLOW','CSRF_INVALID','IDEMPOTENCY_KEY_CONFLICT','MARKETPLACE_ACCOUNT_CHANGED','uncertain','reviewHistory','retryStorageError']
 
 export function CheckoutPage() {
   const {currentUser}=useAuth();const owner=String(currentUser.id)
@@ -21,18 +21,19 @@ export function CheckoutPage() {
   const loader=useCallback(async signal=>{
     const items=JSON.parse(fingerprint)
     if(!items.length)return null
-    const [result,products]=await Promise.all([previewMedicineCheckout(items,signal),Promise.all(items.map(item=>getMedicine(item.medicineId,signal).then(data=>data.medicine).catch(()=>null)))])
+    const [result,products]=await Promise.all([previewMedicineCheckout(items,signal,owner),Promise.all(items.map(item=>getMedicine(item.medicineId,signal).then(data=>data.medicine).catch(()=>null)))])
     return {...result,items:result.items.map(item=>{const product=products.find(value=>value?.id===item.medicineId);return {...item,name:product?.name,nameHi:product?.nameHi}})}
-  },[fingerprint])
+  },[fingerprint,owner])
   const preview=useMarketplaceResource(loader)
   const [error,setError]=useState(''),[pending,setPending]=useState(false),[uncertain,setUncertain]=useState(false),[invalidated,setInvalidated]=useState(false)
   const [attemptView,setAttemptView]=useState(null)
-  const attempt=useRef(null),busy=useRef(false),active=useRef(true),controller=useRef(null)
+  const attempt=useRef(null),unresolved=useRef(false),busy=useRef(false),active=useRef(true),controller=useRef(null)
   useEffect(()=>{active.current=true;return()=>{active.current=false;controller.current?.abort()}},[])
   async function submit() {
     if(busy.current)return
     busy.current=true;setPending(true);setError('')
     try {
+      await cart.flush()
       await withCheckoutLock(owner,async()=>{
         if(!active.current)return
         if(!attempt.current){
@@ -43,19 +44,21 @@ export function CheckoutPage() {
           beginCheckout(owner,key);attempt.current=payload;setAttemptView({...payload,items:payload.items.map(item=>({...item,name:preview.data.items.find(line=>line.medicineId===item.medicineId)?.name,nameHi:preview.data.items.find(line=>line.medicineId===item.medicineId)?.nameHi}))})
         } else if(pendingCheckout(owner).marker!==attempt.current.idempotencyKey){throw Object.assign(new Error('Review orders'),{code:'reviewHistory'})}
         controller.current=new AbortController()
-        const result=await placeMedicineOrder(attempt.current,controller.current.signal)
+        const result=await placeMedicineOrder(attempt.current,controller.current.signal,owner)
         if(!isMarketplaceId(result?.order?.id))throw new Error('Uncertain response')
         if(!active.current)return
-        const consumed=cart.consume(attempt.current.items)
+        const consumed=await cart.consume(attempt.current.items)
         if(consumed.ok&&consumed.storageAvailable)finishCheckout(owner,attempt.current.idempotencyKey)
         attempt.current=null
+        unresolved.current=false
         setAttemptView(null)
         navigate(`/orders/${result.order.id}`,{replace:true})
       })
     } catch(failure) {
       if(!active.current)return
-      const ambiguous=attempt.current&&(!failure.status||failure.status>=500||failure.code==='IDEMPOTENCY_KEY_CONFLICT')
-      if(ambiguous){setUncertain(true);setError(failure.code==='IDEMPOTENCY_KEY_CONFLICT'?'IDEMPOTENCY_KEY_CONFLICT':'uncertain')}
+      // A rejected retry says nothing about an earlier request that may have committed.
+      const ambiguous=attempt.current&&(unresolved.current||!failure.status||failure.status>=500||failure.code==='IDEMPOTENCY_KEY_CONFLICT')
+      if(ambiguous){unresolved.current=true;setUncertain(true);setError(failure.code==='IDEMPOTENCY_KEY_CONFLICT'?'IDEMPOTENCY_KEY_CONFLICT':'uncertain')}
       else {
         if(attempt.current)finishCheckout(owner,attempt.current.idempotencyKey)
         attempt.current=null;setAttemptView(null);setUncertain(false)
@@ -65,17 +68,17 @@ export function CheckoutPage() {
   }
   const lostAttempt=Boolean(marker.marker&&!attemptView)
   const data=attemptView?{items:attemptView.items.map(item=>({...item,unitPrice:item.expectedUnitPrice,lineTotal:formatPaise(decimalPaise(item.expectedUnitPrice)*BigInt(item.quantity)),issues:[]})),total:attemptView.expectedTotalAmount}:(!invalidated?preview.data:null)
-  return <MarketplaceFrame><h1 className="text-3xl font-semibold">{m('checkout')}</h1><Link className="my-4 inline-block underline" to="/cart">{m('cart')}</Link>
-    {lostAttempt||!marker.available?<div role="alert"><p>{m(marker.available?'reviewHistory':'retryStorageError')}</p><Link className="underline" to="/orders">{m('history')}</Link></div>:<>
+  return <MarketplaceFrame><div className="checkout-heading"><p className="marketplace-eyebrow">{m('checkoutIntro')}</p><h1 className="text-3xl font-semibold">{m('checkout')}</h1><p>{m('checkoutHint')}</p></div><Link className="my-4 inline-block underline" to="/cart">{m('cart')}</Link><section className="marketplace-checkout-review">
+    {lostAttempt||!marker.available?<div role="alert"><p>{m(marker.available?'recoveryBlocked':'retryStorageError')}</p><Link className="underline" to="/orders">{m('history')}</Link></div>:<>
       {!cart.items.length&&!attemptView?<p>{m('emptyCart')}</p>:<>
         {!attemptView&&<MarketplaceMessage state={preview}/>}
         {attemptView&&<h2 className="my-3 font-semibold">{m('originalAttempt')}</h2>}
         {data&&<><ul className="space-y-3">{data.items.map(item=><li key={item.medicineId} className="rounded-xl border bg-white p-4"><h2 className="font-semibold">{item.name?medicineName(item):m('cartItem',{id:item.medicineId})}</h2><p>{m('quantity')}: {item.quantity} · {m('unitPrice')}: ₹{item.unitPrice??'—'}</p>{item.lineTotal&&<p>{m('lineTotal')}: ₹{item.lineTotal}</p>}{item.issues?.map(code=><p role="alert" key={code}>{m(code)}</p>)}</li>)}</ul><p className="my-5 text-xl font-semibold">{m('total')}: {data.total===null?'—':`₹${data.total}`}</p>{data.issues?.map(code=><p key={code} role="alert">{m(code)}</p>)}</>}
         {error&&<p role="alert" className="my-3 text-red-800">{m(checkoutErrors.includes(error)?error:'error')}</p>}
-        {uncertain&&<Link className="my-3 block underline" to="/orders">{m('history')}</Link>}
+        {uncertain&&<><p>{m('recoveryRetryHint')}</p><Link className="my-3 block underline" to="/orders">{m('history')}</Link></>}
         <div className="my-4 flex flex-wrap gap-3">{!attemptView&&<button className="rounded border px-4 py-3" disabled={pending} onClick={()=>{setInvalidated(false);setError('');preview.retry()}}>{m('previewRefresh')}</button>}
           <button className="rounded bg-[#174E43] px-5 py-3 text-white disabled:opacity-40" disabled={pending||(!attemptView&&(invalidated||preview.loading||!preview.data?.canPlaceOrder))||error==='IDEMPOTENCY_KEY_CONFLICT'} onClick={submit}>{m(pending?'submitting':uncertain?'retryOriginal':'confirmOrder')}</button></div>
       </>}
     </>}
-  </MarketplaceFrame>
+  </section></MarketplaceFrame>
 }

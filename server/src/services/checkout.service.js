@@ -20,6 +20,28 @@ function eligibilityItems(ids, snapshot) {
 
 export function createCheckoutService(repository = checkoutRepository, clock = () => new Date()) {
   return {
+    async prescriptionSync(patientId, query) {
+      const now = clock().toISOString()
+      const rows = await repository.syncCandidates(patientId, query, now)
+      const page = rows.slice(0, query.limit)
+      const ids = [...new Set(page.map(row => parseBigintId(row.medicine_id)))]
+      const eligible = ids.length ? eligibilityItems(ids, await repository.snapshot(patientId, ids, undefined, now)) : []
+      return { patientId: parseBigintId(patientId), evaluatedAt: now, advisory: true, hasMore: rows.length > query.limit,
+        nextAfter: rows.length > query.limit ? parseBigintId(page.at(-1).prescription_item_id) : null,
+        items: page.map(row => {
+          const medicineId = parseBigintId(row.medicine_id)
+          const item = eligible.find(value => value.medicineId === medicineId)
+          // Exact immutable item ID scopes this entitlement to its owned completed consultation.
+          const scoped = item?.prescriptions.find(value => value.prescriptionItemId === parseBigintId(row.prescription_item_id))
+          return { consultationId: parseBigintId(row.consultation_id), appointmentId: parseBigintId(row.appointment_id),
+            prescriptionItemId: parseBigintId(row.prescription_item_id), medicineId,
+            authorizedQuantity: row.authorized_quantity, completedAt: row.completed_at, expiresAt: row.expires_at,
+            available: Boolean(item?.available), stockQuantity: item?.stockQuantity ?? 0,
+            requiresPrescription: item?.requiresPrescription ?? null,
+            remainingQuantity: item?.requiresPrescription ? scoped?.remainingQuantity ?? '0' : String(row.authorized_quantity),
+            aggregateRemainingQuantity: item?.requiresPrescription ? item.remainingQuantity : null }
+        }) }
+    },
     async eligibility(patientId, { medicineIds, appointmentId }) {
       const now = clock().toISOString()
       const snapshot = await repository.snapshot(patientId, medicineIds, appointmentId, now)

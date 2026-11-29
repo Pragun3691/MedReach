@@ -7,6 +7,7 @@ import { useMarketplaceResource } from '../hooks/useMarketplaceResource.js'
 import { getMedicine, getMedicineEligibility } from '../lib/api.js'
 import { groupPrescriptionMedicines, prescriptionCartAllowance } from '../lib/prescription-cart.js'
 import { isMarketplaceId } from '../lib/marketplace-cart.js'
+import { serverEvaluationClock } from '../lib/server-time.js'
 
 function Shopping({ consultation, appointmentId }) {
   const { m, medicineName, locale } = useMarketplace()
@@ -21,19 +22,22 @@ function Shopping({ consultation, appointmentId }) {
       getMedicineEligibility(ids, { signal }),
       Promise.all(ids.map(id => getMedicine(id, signal).then(value => value.medicine).catch(error => { if (error.status === 404) return null; throw error }))),
     ])
-    return { scoped, aggregate, products }
+    const clocks=[serverEvaluationClock(scoped.evaluatedAt),serverEvaluationClock(aggregate.evaluatedAt)]
+    if(clocks.some(clock=>!clock))throw new Error('Invalid eligibility evaluation time')
+    return { scoped, aggregate, products, now:()=>Math.max(...clocks.map(clock=>clock())) }
   }, [serialized, appointmentId])
   const state = useMarketplaceResource(loader)
   const [quantities, setQuantities] = useState({})
   const [feedback, setFeedback] = useState(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [, setTick] = useState(0)
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30000)
+    const timer = window.setInterval(() => setTick(value=>value+1), 30000)
     return () => window.clearInterval(timer)
   }, [])
   if (!groups.length) return <p>{m('manualPrescription')}</p>
   const expiresAt = new Date(Date.parse(consultation.finishedAt) + 720 * 60 * 60 * 1000)
-  const expired = !(expiresAt.getTime() > now)
+  const now=state.data?.now()
+  const expired = now!==undefined && !(expiresAt.getTime() > now)
   const expiry = Number.isFinite(expiresAt.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(expiresAt) : '—'
   function details(group, items = cart.items, evaluatedAt = now) {
     const product = state.data?.products.find(value => value?.id === group.medicineId)
@@ -41,19 +45,19 @@ function Shopping({ consultation, appointmentId }) {
     const aggregate = state.data?.aggregate.items.find(value => value.medicineId === group.medicineId)
     return { product, ...prescriptionCartAllowance(group, product, scoped, aggregate, items, evaluatedAt) }
   }
-  function add(selected, bulk = false) {
+  async function add(selected, bulk = false) {
     if (!state.data || state.loading || state.error) return
     let count = 0
     const skipped = []
     for (const group of selected) {
-      const allowance = details(group, cart.snapshot(), Date.now())
+      const allowance = details(group, cart.snapshot(), state.data.now())
       const name = allowance.product ? medicineName(allowance.product) : group.items[0].medicineName
       const quantity = bulk ? allowance.addable : Number(quantities[group.medicineId] ?? 1)
       if (!allowance.addable || !Number.isInteger(quantity) || quantity < 1 || quantity > allowance.addable) {
         skipped.push({ name, code: allowance.reason ?? 'invalidQuantity' })
         continue
       }
-      const result = cart.add(group.medicineId, quantity, allowance.maximum)
+      const result = await cart.add(group.medicineId, quantity, allowance.maximum)
       if (result.ok) count += quantity
       else skipped.push({ name, code: result.code })
     }
