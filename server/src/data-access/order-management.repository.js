@@ -113,6 +113,8 @@ export function createOrderManagementRepository(databaseProvider = getPool) {
           WHERE id=ANY($1::bigint[]) AND released_at IS NULL`, [allocations.map(row => row.id)])
         await client.query(`UPDATE medicine_orders SET status='cancelled',cancelled_by_user_id=$2,
           cancellation_reason=$3,cancelled_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1`, [id, actor.id, reason ?? null])
+        await client.query(`UPDATE medicine_payments SET refund_status='refund_required',updated_at=clock_timestamp()
+          WHERE order_id=$1 AND status='captured' AND refund_status='none'`,[id])
         await notify(client, order, 'cancelled')
         return find(client, actor, id)
       })

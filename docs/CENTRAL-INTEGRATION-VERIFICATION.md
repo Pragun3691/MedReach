@@ -1,5 +1,7 @@
 # Central integration verification — 29 November 2026
 
+Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.
+
 ## Health Hub integration — 30 November 2026
 
 The later authorized local integration of `origin/feat/health-articles-news` at `c3ab4bc` is recorded in [Central Health Hub integration](CENTRAL-HEALTH-HUB-INTEGRATION.md). It documents conflict resolutions, 22 ordered migrations, durable PostgreSQL covers, preserved records, ten seeded articles, news scheduling, browser evidence and actual test counts. It supersedes the earlier Health Hub branch-unavailable status below. Required appointment payment enforcement remains enabled. Narrow-width visual acceptance, moderate migration-tool advisories and production deployment/provider blockers remain open. No push or deployment is authorized or performed.

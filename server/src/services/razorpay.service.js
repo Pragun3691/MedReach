@@ -152,6 +152,10 @@ export function createRazorpayProvider(environment = env, fetchImpl = fetch) {
       }
     },
 
+    async fetchOrderPayments(orderId) {
+      const result=await callRazorpay(`/orders/${encodeURIComponent(orderId)}/payments`)
+      return (Array.isArray(result?.items)?result.items:[]).map(payment=>({id:payment.id,orderId:payment.order_id,amount:Number(payment.amount),currency:payment.currency,status:payment.status}))
+    },
     async fetchPayment(paymentId) {
       const payment = await callRazorpay(`/payments/${encodeURIComponent(paymentId)}`)
       return {

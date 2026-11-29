@@ -1,4 +1,6 @@
 import express from 'express'
+import { medicinePaymentService } from './services/medicine-payment.service.js'
+import { createMedicinePaymentRouter } from './routes/medicine-payment.routes.js'
 import { articleParserErrorHandler } from './middleware/article-parser-error.js'
 import { createAuthenticationMiddleware } from './middleware/authenticate.js'
 import { errorHandler } from './middleware/error-handler.js'
@@ -68,6 +70,7 @@ export function createApp({
   medicines = medicineService,
   checkout = checkoutService,
   medicineOrders = medicineOrderService,
+  medicinePayments = medicinePaymentService,
   orderManagement = orderManagementService,
   sessionMiddleware,
   frontendDirectory,
@@ -97,6 +100,8 @@ export function createApp({
   app.use('/api/notifications', createNotificationRouter(notifications, authenticate))
   app.use('/api/patients', createPatientProfileRouter(profiles, authenticate))
   app.use('/api/medicines', createMedicineRouter(medicines, authenticate))
+  app.use('/api/marketplace/payments', createMedicinePaymentRouter(medicinePayments, authenticate))
+  app.use('/api/admin/medicine-payments', createMedicinePaymentRouter(medicinePayments, authenticate, true))
   app.use('/api/marketplace', createCheckoutRouter(checkout, authenticate, medicineOrders))
   app.use('/api/marketplace/orders', createOrderManagementRouter(orderManagement, authenticate, 'patient'))
   app.use('/api/admin/medicine-orders', createOrderManagementRouter(orderManagement, authenticate, 'admin'))

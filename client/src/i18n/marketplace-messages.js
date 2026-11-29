@@ -1,3 +1,4 @@
+import { medicinePaymentMessages } from './medicine-payment-messages.js'
 import { purchasingMessages } from './purchasing-messages.js'
 import { prescriptionShoppingMessages } from './prescription-shopping-messages.js'
 import { adminMedicineMessages } from './admin-medicine-messages.js'
@@ -6,6 +7,7 @@ import { marketplacePolishMessages } from './marketplace-polish-messages.js'
 import { prescriptionSyncMessages } from './prescription-sync-messages.js'
 export const marketplaceMessages = {
   en: {
+    ...medicinePaymentMessages.en,
     recoverOrder: 'Recover confirmed order',
     recoverOrderHint: 'Check the original checkout key with the server. If an order exists, remove its purchased quantities from this cart once and open the order. This does not place another order.',
     recoveryNotFound: 'No committed order is visible yet. The original request may still be in progress. Your cart and checkout block are unchanged; try again later.',
@@ -19,7 +21,7 @@ export const marketplaceMessages = {
     ...prescriptionShoppingMessages.en,
     ...adminMedicineMessages.en,
     ...adminOrderMessages.en,
-    title: 'Demo medicine marketplace', medicines: 'Medicines', disclaimer: 'College project simulation. Fictional products only. No real dispensing, payment or delivery. Descriptions are not medical advice.',
+    title: 'Demo medicine marketplace', medicines: 'Medicines', disclaimer: 'College project simulation. Fictional products only. Razorpay Test Mode only. No real dispensing or delivery. Descriptions are not medical advice.',
     search: 'Search name or manufacturer', searchButton: 'Search', category: 'Category', classification: 'Prescription class', stock: 'Stock availability', all: 'All',
     otc: 'OTC · no prescription required', prescription_only: 'Prescription required', inStock: 'In stock', outOfStock: 'Out of stock',
     loading: 'Loading medicines…', error: 'We could not load this information. Please try again.', empty: 'No medicines match these filters.', retry: 'Try again',
@@ -38,6 +40,7 @@ export const marketplaceMessages = {
     bottle: 'Bottle', tube: 'Tube', vial: 'Vial', sachet: 'Sachet', dropper: 'Dropper', ampoule: 'Ampoule', unit: 'Unit',
   },
   hi: {
+    ...medicinePaymentMessages.hi,
     recoverOrder: 'पुष्टि किया गया ऑर्डर पुनः प्राप्त करें',
     recoverOrderHint: 'सर्वर पर मूल चेकआउट कुंजी जाँचें। ऑर्डर मिलने पर खरीदी गई मात्रा कार्ट से केवल एक बार हटेगी और ऑर्डर खुलेगा। इससे नया ऑर्डर नहीं बनेगा।',
     recoveryNotFound: 'अभी पूरा हुआ ऑर्डर नहीं मिला। मूल अनुरोध चल रहा हो सकता है। कार्ट और चेकआउट रोक सुरक्षित हैं; बाद में फिर जाँचें।',
@@ -51,7 +54,7 @@ export const marketplaceMessages = {
     ...prescriptionShoppingMessages.hi,
     ...adminMedicineMessages.hi,
     ...adminOrderMessages.hi,
-    title: 'डेमो दवा बाज़ार', medicines: 'दवाइयाँ', disclaimer: 'कॉलेज प्रोजेक्ट का सिमुलेशन। केवल काल्पनिक उत्पाद। असली दवा, भुगतान या डिलीवरी नहीं। विवरण चिकित्सा सलाह नहीं हैं।',
+    title: 'डेमो दवा बाज़ार', medicines: 'दवाइयाँ', disclaimer: 'कॉलेज प्रोजेक्ट का सिमुलेशन। केवल काल्पनिक उत्पाद। केवल Razorpay टेस्ट मोड। असली दवा या डिलीवरी नहीं। विवरण चिकित्सा सलाह नहीं हैं।',
     search: 'नाम या निर्माता खोजें', searchButton: 'खोजें', category: 'श्रेणी', classification: 'प्रिस्क्रिप्शन श्रेणी', stock: 'स्टॉक उपलब्धता', all: 'सभी',
     otc: 'ओटीसी · प्रिस्क्रिप्शन जरूरी नहीं', prescription_only: 'प्रिस्क्रिप्शन जरूरी', inStock: 'स्टॉक में', outOfStock: 'स्टॉक नहीं है',
     loading: 'दवाइयाँ लोड हो रही हैं…', error: 'जानकारी लोड नहीं हो पाई। फिर कोशिश करें।', empty: 'इन फ़िल्टर से कोई दवा नहीं मिली।', retry: 'फिर कोशिश करें',

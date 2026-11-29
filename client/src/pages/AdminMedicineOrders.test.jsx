@@ -8,7 +8,7 @@ import { AuthContext } from '../context/auth-context.js'
 import { LanguageProvider } from '../context/LanguageProvider.jsx'
 
 const api = vi.hoisted(() => ({ listAdminMedicineOrders: vi.fn(), getAdminMedicineOrder: vi.fn(), transitionAdminMedicineOrder: vi.fn(), cancelAdminMedicineOrder: vi.fn(), getMedicine: vi.fn(), getAppointmentConsultation: vi.fn() }))
-vi.mock('../lib/api.js', async original => ({ ...await original(), ...api }))
+vi.mock('../lib/api.js', async original => ({ ...await original(), listMedicinePayments:vi.fn().mockResolvedValue({payments:[]}), ...api }))
 vi.mock('../components/PublicHeader.jsx', () => ({ PublicHeader: () => null }))
 vi.mock('../components/PublicFooter.jsx', () => ({ PublicFooter: () => null }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

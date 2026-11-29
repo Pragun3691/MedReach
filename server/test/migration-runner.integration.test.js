@@ -25,7 +25,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('ordered migration runner on dis
         noLock: false, logger: quiet,
       }
       if (mode === 'upgrade') {
-        expect(await runner({ ...options, count: 19 })).toHaveLength(19)
+        expect(await runner({ ...options, count: 22 })).toHaveLength(22)
         await client.query(`INSERT INTO "${schema}".users (full_name,email,password_hash,role) VALUES ('Synthetic migration sentinel','migration@example.test','non-login-fixture','patient')`)
         const patient = (await client.query(`SELECT id FROM "${schema}".users WHERE email='migration@example.test'`)).rows[0].id
         await client.query(`INSERT INTO "${schema}".patient_profiles(user_id) VALUES($1)`, [patient])
@@ -40,14 +40,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('ordered migration runner on dis
         const legacy = new Map()
         for (const { tablename } of tables) legacy.set(tablename, await fingerprint(tablename))
         const before = (await client.query(`SELECT * FROM "${schema}".pgmigrations ORDER BY id`)).rows
-        expect(await runner(options)).toHaveLength(3)
-        expect((await client.query(`SELECT * FROM "${schema}".pgmigrations ORDER BY id LIMIT 19`)).rows).toEqual(before)
+        expect(await runner(options)).toHaveLength(1)
+        expect((await client.query(`SELECT * FROM "${schema}".pgmigrations ORDER BY id LIMIT 22`)).rows).toEqual(before)
         expect((await client.query(`SELECT full_name FROM "${schema}".users WHERE email='migration@example.test'`)).rows[0].full_name).toBe('Synthetic migration sentinel')
         for (const [table, expected] of legacy) expect(await fingerprint(table), table).toEqual(expected)
       } else {
-        expect(await runner(options)).toHaveLength(22)
+        expect(await runner(options)).toHaveLength(23)
       }
-      expect((await client.query(`SELECT count(*)::int AS count FROM "${schema}".pgmigrations`)).rows[0].count).toBe(22)
+      expect((await client.query(`SELECT count(*)::int AS count FROM "${schema}".pgmigrations`)).rows[0].count).toBe(23)
       expect((await client.query('SELECT to_regclass($1) AS table', [`${schema}.medicines`])).rows[0].table).toBeTruthy()
       expect((await client.query('SELECT to_regclass($1) AS table', [`${schema}.article_cover_objects`])).rows[0].table).toBeTruthy()
       expect(await runner(options)).toHaveLength(0)

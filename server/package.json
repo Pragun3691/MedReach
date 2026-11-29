@@ -19,7 +19,8 @@
     "seed:health-hub-demo": "node --env-file=.env scripts/seed-health-hub-demo.js",
     "refresh:health-hub-demo-covers": "node --env-file=.env scripts/refresh-health-hub-demo-covers.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:marketplace:browser": "node test/helpers/medicine-payment-browser.mjs"
   },
   "devDependencies": {
     "oxlint": "^1.80.0",

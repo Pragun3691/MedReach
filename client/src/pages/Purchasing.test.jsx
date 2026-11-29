@@ -14,8 +14,8 @@ import { MedicineOrdersPage } from './MedicineOrdersPage.jsx'
 import { MedicineOrderDetailPage } from './MedicineOrderDetailPage.jsx'
 import { pendingCheckoutKey } from '../lib/checkout-attempt.js'
 
-const api=vi.hoisted(()=>({getMedicine:vi.fn(),getMedicineEligibility:vi.fn(),previewMedicineCheckout:vi.fn(),placeMedicineOrder:vi.fn(),reconcileMedicineOrder:vi.fn(),getMedicineOrder:vi.fn(),listMedicineOrders:vi.fn(),cancelMedicineOrder:vi.fn()}))
-vi.mock('../lib/api.js',async original=>({...await original(),...api}))
+const api=vi.hoisted(()=>({getMedicine:vi.fn(),getMedicineEligibility:vi.fn(),previewMedicineCheckout:vi.fn(),resumeMedicinePayment:vi.fn(),cancelMedicinePayment:vi.fn(),placeMedicineOrder:vi.fn(),reconcileMedicineOrder:vi.fn(),getMedicineOrder:vi.fn(),listMedicineOrders:vi.fn(),cancelMedicineOrder:vi.fn()}))
+vi.mock('../lib/api.js',async original=>({...await original(),listMedicinePayments:vi.fn().mockResolvedValue({payments:[]}),...api}))
 vi.mock('../components/PublicHeader.jsx',()=>({PublicHeader:()=>null}))
 vi.mock('../components/PublicFooter.jsx',()=>({PublicFooter:()=>null}))
 globalThis.IS_REACT_ACT_ENVIRONMENT=true
@@ -54,6 +54,28 @@ beforeEach(()=>{
 afterEach(async()=>{if(root)await act(async()=>root.unmount());root=null;document.body.replaceChildren();vi.restoreAllMocks()})
 
 describe('Patient purchasing routes',()=>{
+  it('resumes a reserved payment after reload and consumes cart only after verified fulfillment',async()=>{
+    const key='synthetic-pending-payment-key';localStorage.setItem(pendingCheckoutKey('1'),key)
+    const response={resolved:true,payment:{id:'12',status:'checkout_started'},checkout:{orderId:'order_fixture'}}
+    api.reconcileMedicineOrder.mockResolvedValue(response);api.resumeMedicinePayment.mockResolvedValue({order})
+    await mount('/checkout');await click('Recover confirmed order')
+    expect(api.resumeMedicinePayment).toHaveBeenCalled();expect(host.textContent).toContain('Medicine order #77');expect(cart.items).toEqual([])
+  })
+  it('releases an expired checkout without consuming cart or placing an unpaid order',async()=>{
+    const key='synthetic-expired-payment-key';localStorage.setItem(pendingCheckoutKey('1'),key)
+    api.reconcileMedicineOrder.mockResolvedValue({resolved:true,payment:{id:'12',status:'checkout_started',expiresAt:'2000-01-01T00:00:00Z'}})
+    api.cancelMedicinePayment.mockResolvedValue({payment:{id:'12',status:'cancelled'},order:null})
+    await mount('/checkout');await click('Recover confirmed order')
+    expect(api.cancelMedicinePayment).toHaveBeenCalled();expect(cart.items[0].quantity).toBe(2);expect(api.placeMedicineOrder).not.toHaveBeenCalled();expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull()
+  })
+  it('handles capture racing expiration cleanup as a confirmed order',async()=>{
+    const key='synthetic-racing-payment-key';localStorage.setItem(pendingCheckoutKey('1'),key)
+    api.reconcileMedicineOrder.mockResolvedValue({resolved:true,payment:{id:'12',status:'checkout_started',expiresAt:'2000-01-01T00:00:00Z'}})
+    api.cancelMedicinePayment.mockResolvedValue({payment:{id:'12',status:'captured'},order})
+    await mount('/checkout');await click('Recover confirmed order')
+    expect(host.textContent).toContain('Medicine order #77');expect(cart.items).toEqual([])
+  })
+
   it('recovers a committed lost-response order once and opens its owned detail without placing another order',async()=>{
     const key='synthetic-lost-checkout-key'
     localStorage.setItem(pendingCheckoutKey('1'),key)
@@ -73,16 +95,16 @@ describe('Patient purchasing routes',()=>{
     await mount('/checkout');await click('Recover confirmed order')
     expect(cart.count).toBe(2);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key)
     expect(api.placeMedicineOrder).not.toHaveBeenCalled()
-    expect(button('Confirm simulated order')).toBeUndefined()
+    expect(button('Pay with Razorpay · Test Mode')).toBeUndefined()
   })
   it('retains one key through consecutive failed retries and sends the original Patient fence',async()=>{
     api.placeMedicineOrder.mockRejectedValueOnce({status:500}).mockRejectedValueOnce({status:401}).mockRejectedValueOnce({status:403,code:'CSRF_INVALID'}).mockRejectedValueOnce({status:409,code:'MARKETPLACE_ACCOUNT_CHANGED'}).mockResolvedValueOnce({order,idempotentReplay:true})
-    await mount('/checkout');await click('Confirm simulated order')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
     const original=api.placeMedicineOrder.mock.calls[0][0]
     for(let i=0;i<3;i++){
       await click('Retry original checkout')
       expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(original.idempotencyKey)
-      expect(button('Confirm simulated order')).toBeUndefined()
+      expect(button('Pay with Razorpay · Test Mode')).toBeUndefined()
     }
     await click('Retry original checkout')
     for(const call of api.placeMedicineOrder.mock.calls){expect(call[0]).toBe(original);expect(call[2]).toBe('1')}
@@ -90,25 +112,25 @@ describe('Patient purchasing routes',()=>{
   })
   it.each([{status:401},{status:403},{status:403,code:'CSRF_INVALID'}])('permits fresh review after a definitive initial rejection %j',async failure=>{
     api.placeMedicineOrder.mockRejectedValueOnce(failure)
-    await mount('/checkout');await click('Confirm simulated order')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
     expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull();expect(cart.count).toBe(2)
-    await click('Review a fresh preview');await click('Confirm simulated order')
+    await click('Review a fresh preview');await click('Pay with Razorpay · Test Mode')
     expect(api.placeMedicineOrder.mock.calls[0][0].idempotencyKey).not.toBe(api.placeMedicineOrder.mock.calls[1][0].idempotencyKey)
   })
   it('keeps an unresolved marker across navigation while an original request completes late',async()=>{
     const late=deferred();api.placeMedicineOrder.mockReturnValue(late.promise)
-    await mount('/checkout');await click('Confirm simulated order')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
     const key=api.placeMedicineOrder.mock.calls[0][0].idempotencyKey
     await act(async()=>host.querySelector('a[href="/orders"]').click())
     expect(button('I checked my orders; start a new checkout')).toBeUndefined()
     await act(async()=>late.resolve({order}))
     expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key);expect(cart.count).toBe(2)
     await act(async()=>host.querySelector('a[href="/checkout"]').click())
-    expect(button('Confirm simulated order')).toBeUndefined();expect(api.placeMedicineOrder).toHaveBeenCalledTimes(1)
+    expect(button('Pay with Razorpay · Test Mode')).toBeUndefined();expect(api.placeMedicineOrder).toHaveBeenCalledTimes(1)
   })
   it('never applies a recovered old-account replay to a newly selected account',async()=>{
     const late=deferred();api.placeMedicineOrder.mockRejectedValueOnce({status:500}).mockReturnValueOnce(late.promise)
-    await mount('/checkout');await click('Confirm simulated order');await click('Retry original checkout')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode');await click('Retry original checkout')
     const key=api.placeMedicineOrder.mock.calls[0][0].idempotencyKey
     await rerender('patient',2);await act(async()=>late.resolve({order,idempotentReplay:true}))
     expect(cart.items).toEqual([]);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key)
@@ -116,7 +138,7 @@ describe('Patient purchasing routes',()=>{
   })
   it.each([{status:401},{status:403},{status:403,code:'CSRF_INVALID'}])('retains an uncertain attempt after a later rejection %j and safely replays it',async failure=>{
     api.placeMedicineOrder.mockRejectedValueOnce(new TypeError('lost response')).mockRejectedValueOnce(failure).mockResolvedValueOnce({order,idempotentReplay:true})
-    await mount('/checkout');await click('Confirm simulated order')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
     const original=api.placeMedicineOrder.mock.calls[0][0],marker=localStorage.getItem(pendingCheckoutKey('1'))
     await click('Retry original checkout')
     expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(marker)
@@ -175,25 +197,25 @@ describe('Patient purchasing routes',()=>{
   it('handles catalog errors with retry',async()=>{api.getMedicine.mockRejectedValueOnce(new Error('offline'));await mount();expect(host.textContent).toContain('We could not load');await click('Try again');expect(host.textContent).toContain('Zora Fictional')})
   it('shows server preview issues and prevents confirmation',async()=>{
     api.previewMedicineCheckout.mockResolvedValue({...preview([{medicineId:'1',quantity:2}]),canPlaceOrder:false,items:[{medicineId:'1',quantity:2,unitPrice:'1.25',lineTotal:'2.50',issues:['INSUFFICIENT_STOCK','PRESCRIPTION_ELIGIBILITY_INSUFFICIENT']}]})
-    await mount('/checkout');expect(host.textContent).toContain('Insufficient stock');expect(button('Confirm simulated order').disabled).toBe(true)
+    await mount('/checkout');expect(host.textContent).toContain('Insufficient stock');expect(button('Pay with Razorpay · Test Mode').disabled).toBe(true)
   })
-  it('handles preview network errors',async()=>{api.previewMedicineCheckout.mockRejectedValue(new Error('offline'));await mount('/checkout');expect(host.textContent).toContain('We could not load');expect(button('Confirm simulated order').disabled).toBe(true)})
+  it('handles preview network errors',async()=>{api.previewMedicineCheckout.mockRejectedValue(new Error('offline'));await mount('/checkout');expect(host.textContent).toContain('We could not load');expect(button('Pay with Razorpay · Test Mode').disabled).toBe(true)})
   it('ignores out-of-order preview responses after cart changes',async()=>{
     const old=deferred(),newer=deferred();api.previewMedicineCheckout.mockReturnValueOnce(old.promise).mockReturnValueOnce(newer.promise)
-    await mount('/checkout');await act(async()=>cart.update('1',3));expect(button('Confirm simulated order').disabled).toBe(true)
+    await mount('/checkout');await act(async()=>cart.update('1',3));expect(button('Pay with Razorpay · Test Mode').disabled).toBe(true)
     await act(async()=>newer.resolve(preview([{medicineId:'1',quantity:3}])));expect(host.textContent).toContain('₹3.75')
     await act(async()=>old.resolve(preview([{medicineId:'1',quantity:2}])));expect(host.textContent).not.toContain('₹2.50')
-    await click('Confirm simulated order');expect(api.placeMedicineOrder.mock.calls[0][0].items[0].quantity).toBe(3)
+    await click('Pay with Razorpay · Test Mode');expect(api.placeMedicineOrder.mock.calls[0][0].items[0].quantity).toBe(3)
   })
   it('prevents duplicate clicks and navigates only after confirmed success',async()=>{
     const pending=deferred();api.placeMedicineOrder.mockReturnValue(pending.promise)
-    await mount('/checkout');const confirm=button('Confirm simulated order');await act(async()=>{confirm.click();confirm.click()})
+    await mount('/checkout');const confirm=button('Pay with Razorpay · Test Mode');await act(async()=>{confirm.click();confirm.click()})
     expect(api.placeMedicineOrder).toHaveBeenCalledTimes(1);expect(cart.count).toBe(2);expect(host.textContent).not.toContain('Medicine order #77')
     await act(async()=>pending.resolve({order,idempotentReplay:false}));expect(host.textContent).toContain('Medicine order #77');expect(cart.items).toEqual([])
   })
   it('reuses the exact frozen key and payload after an uncertain failure and preserves unrelated cart edits',async()=>{
     api.placeMedicineOrder.mockRejectedValueOnce(new TypeError('network')).mockResolvedValue({order,idempotentReplay:true})
-    await mount('/checkout');await click('Confirm simulated order');expect(cart.count).toBe(2);expect(host.textContent).toContain('outcome is uncertain')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode');expect(cart.count).toBe(2);expect(host.textContent).toContain('outcome is uncertain')
     const payload=api.placeMedicineOrder.mock.calls[0][0]
     await act(async()=>{cart.add('1',1);cart.add('2',1)})
     await click('Retry original checkout');expect(api.placeMedicineOrder.mock.calls[1][0]).toBe(payload)
@@ -202,40 +224,40 @@ describe('Patient purchasing routes',()=>{
   it('requires fresh price review and a new explicit confirmation after a price conflict',async()=>{
     api.placeMedicineOrder.mockRejectedValueOnce({status:409,code:'CHECKOUT_PRICE_CHANGED'}).mockResolvedValue({order})
     api.previewMedicineCheckout.mockResolvedValueOnce(preview([{medicineId:'1',quantity:2}])).mockResolvedValue(preview([{medicineId:'1',quantity:2}],'1.50'))
-    await mount('/checkout');await click('Confirm simulated order');expect(cart.count).toBe(2);expect(button('Confirm simulated order').disabled).toBe(true);expect(host.textContent).toContain('Prices changed')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode');expect(cart.count).toBe(2);expect(button('Pay with Razorpay · Test Mode').disabled).toBe(true);expect(host.textContent).toContain('Prices changed')
     await click('Review a fresh preview');expect(host.textContent).toContain('₹3.00');expect(api.placeMedicineOrder).toHaveBeenCalledTimes(1)
-    await click('Confirm simulated order');expect(api.placeMedicineOrder.mock.calls[1][0]).toMatchObject({expectedTotalAmount:'3.00',items:[{expectedUnitPrice:'1.50'}]})
+    await click('Pay with Razorpay · Test Mode');expect(api.placeMedicineOrder.mock.calls[1][0]).toMatchObject({expectedTotalAmount:'3.00',items:[{expectedUnitPrice:'1.50'}]})
     expect(api.placeMedicineOrder.mock.calls[1][0].idempotencyKey).not.toBe(api.placeMedicineOrder.mock.calls[0][0].idempotencyKey)
   })
-  it('preserves the cart after stock conflicts',async()=>{api.placeMedicineOrder.mockRejectedValue({status:409,code:'INSUFFICIENT_STOCK'});await mount('/checkout');await click('Confirm simulated order');expect(cart.count).toBe(2);expect(host.textContent).toContain('Insufficient stock');expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull()})
+  it('preserves the cart after stock conflicts',async()=>{api.placeMedicineOrder.mockRejectedValue({status:409,code:'INSUFFICIENT_STOCK'});await mount('/checkout');await click('Pay with Razorpay · Test Mode');expect(cart.count).toBe(2);expect(host.textContent).toContain('Insufficient stock');expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull()})
   it('keeps the same request after a server failure and blocks order submission if safe retry storage fails',async()=>{
-    api.placeMedicineOrder.mockRejectedValue({status:500});await mount('/checkout');await click('Confirm simulated order');await click('Retry original checkout')
+    api.placeMedicineOrder.mockRejectedValue({status:500});await mount('/checkout');await click('Pay with Razorpay · Test Mode');await click('Retry original checkout')
     expect(api.placeMedicineOrder.mock.calls[1][0]).toBe(api.placeMedicineOrder.mock.calls[0][0]);expect(cart.count).toBe(2)
   })
   it('does not submit when it cannot durably mark the attempt',async()=>{
     await mount('/checkout');vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('blocked')})
-    await click('Confirm simulated order');expect(api.placeMedicineOrder).not.toHaveBeenCalled();expect(host.textContent).toContain('Safe retry storage is unavailable')
+    await click('Pay with Razorpay · Test Mode');expect(api.placeMedicineOrder).not.toHaveBeenCalled();expect(host.textContent).toContain('Safe retry storage is unavailable')
   })
   it('keeps a review marker if confirmed success cannot persist cart cleanup',async()=>{
     const pending=deferred();api.placeMedicineOrder.mockReturnValue(pending.promise)
-    await mount('/checkout');await click('Confirm simulated order')
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
     vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('blocked')})
     await act(async()=>pending.resolve({order}));expect(host.textContent).toContain('Medicine order #77');expect(localStorage.getItem(pendingCheckoutKey('1'))).not.toBeNull()
   })
   it('blocks a new attempt after reload loses the retry payload and directs to order history',async()=>{
     localStorage.setItem(pendingCheckoutKey('1'),'earlier-uncertain-key')
-    await mount('/checkout');expect(host.textContent).toContain('checkout remains unresolved');expect(button('Confirm simulated order')).toBeUndefined();expect(api.placeMedicineOrder).not.toHaveBeenCalled()
+    await mount('/checkout');expect(host.textContent).toContain('checkout remains unresolved');expect(button('Pay with Razorpay · Test Mode')).toBeUndefined();expect(api.placeMedicineOrder).not.toHaveBeenCalled()
     await act(async()=>host.querySelector('a[href="/orders"]').click());expect(host.textContent).toContain('My Orders');expect(button('I checked my orders; start a new checkout')).toBeUndefined()
     expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe('earlier-uncertain-key')
   })
   it('checks fresh storage before confirming and invalidates stale cart state',async()=>{
     await mount('/checkout');localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'1',quantity:3}]))
-    await click('Confirm simulated order');expect(api.placeMedicineOrder).not.toHaveBeenCalled();expect(cart.count).toBe(3);expect(button('Confirm simulated order').disabled).toBe(true)
+    await click('Pay with Razorpay · Test Mode');expect(api.placeMedicineOrder).not.toHaveBeenCalled();expect(cart.count).toBe(3);expect(button('Pay with Razorpay · Test Mode').disabled).toBe(true)
   })
   it('isolates accounts during a pending submission and retains the old account review marker',async()=>{
     const pending=deferred();api.placeMedicineOrder.mockReturnValue(pending.promise)
     localStorage.setItem('medreach.marketplace.cart.2',JSON.stringify([{medicineId:'2',quantity:4}]))
-    await mount('/checkout');await click('Confirm simulated order');await rerender('patient',2)
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode');await rerender('patient',2)
     await act(async()=>pending.resolve({order,idempotentReplay:false}));expect(cart.items).toEqual([{medicineId:'2',quantity:4}]);expect(localStorage.getItem(pendingCheckoutKey('1'))).not.toBeNull();expect(host.textContent).not.toContain('Medicine order #77')
   })
   it('filters and paginates owned order history',async()=>{

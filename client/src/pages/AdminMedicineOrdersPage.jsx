@@ -1,3 +1,4 @@
+import { MedicinePaymentHistory } from '../components/MedicinePaymentUI.jsx'
 import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
@@ -25,7 +26,7 @@ function OrderList() {
   const state = useMarketplaceResource(loader)
   function page(nextOffset) { const next = new URLSearchParams(params); next.set('offset', String(nextOffset)); setParams(next) }
   const buttonClass = 'min-h-11 rounded-lg border px-4 py-2 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-emerald-700'
-  return <MarketplaceFrame><AdminMarketplaceNavigation />
+  return <MarketplaceFrame><MedicinePaymentHistory admin/><AdminMarketplaceNavigation />
     <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-semibold">{m('adminOrdersTitle')}</h1><button type="button" className={buttonClass} onClick={state.retry}>{m('orderRefresh')}</button></div>
     <label className="my-5 block">{m('orderFilter')}<select className="ml-3 min-h-11 rounded-lg border bg-white p-3 focus-visible:ring-2 focus-visible:ring-emerald-700" value={status} onChange={event => setParams(event.target.value ? { status: event.target.value } : {})}><option value="">{m('all')}</option>{medicineOrderStatuses.map(value => <option key={value} value={value}>{m(value)}</option>)}</select></label>
     <AdminOrderLoadState state={state} />

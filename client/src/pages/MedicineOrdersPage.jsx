@@ -1,3 +1,4 @@
+import { MedicinePaymentHistory } from '../components/MedicinePaymentUI.jsx'
 import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
@@ -17,7 +18,7 @@ export function MedicineOrdersPage() {
   const loader=useCallback(signal=>listMedicineOrders({status,offset,limit:10},signal),[status,offset])
   const state=useMarketplaceResource(loader);const marker=useCheckoutMarker(owner)
   function page(next){const query=new URLSearchParams(params);query.set('offset',String(next));setParams(query)}
-  return <MarketplaceFrame><h1 className="text-3xl font-semibold">{m('history')}</h1>
+  return <MarketplaceFrame><MedicinePaymentHistory/><h1 className="text-3xl font-semibold">{m('history')}</h1>
     <label className="my-5 block">{m('orderFilter')}<select className="ml-3 rounded border bg-white p-3" value={status} onChange={event=>setParams(event.target.value?{status:event.target.value}:{})}><option value="">{m('all')}</option>{medicineOrderStatuses.map(value=><option value={value} key={value}>{m(value)}</option>)}</select></label>
     <MarketplaceMessage state={state}/>
     {state.data&&!state.data.items.length&&<MarketplaceEmpty title="orderEmpty" hint="ordersHint"/>}

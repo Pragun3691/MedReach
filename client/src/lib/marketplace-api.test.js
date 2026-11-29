@@ -5,7 +5,7 @@ import { saveAppointmentConsultation } from './api.js'
 afterEach(()=>vi.unstubAllGlobals())
 describe('marketplace API helpers',()=>{
   it.each(['preview','place'])('binds %s to the original Patient independently of shared cookies',async action=>{
-    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({csrfToken:'new-session-token'}),{status:200})).mockResolvedValueOnce(new Response('{}',{status:200}))
+    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({csrfToken:'new-session-token'}),{status:200})).mockResolvedValueOnce(new Response(JSON.stringify({order:{id:'77'}}),{status:200}))
     vi.stubGlobal('fetch',fetch)
     await (action==='preview'?previewMedicineCheckout([],undefined,'9007199254740993'):placeMedicineOrder({},undefined,'9007199254740993'))
     expect(fetch.mock.calls[1][1].headers['X-Marketplace-Patient']).toBe('9007199254740993')
@@ -29,7 +29,7 @@ describe('marketplace API helpers',()=>{
     const payload={idempotencyKey:'checkout-demo-000001',expectedTotalAmount:'2.50',items:[{...items[0],expectedUnitPrice:'1.25'}]}
     await (action==='preview'?previewMedicineCheckout(items,controller.signal):action==='place'?placeMedicineOrder(payload,controller.signal):cancelMedicineOrder('9007199254740993',' Demo reason ',controller.signal))
     expect(fetch.mock.calls[0][0]).toBe('/api/auth/csrf')
-    expect(fetch.mock.calls[1][0]).toBe(action==='preview'?'/api/marketplace/checkout/preview':action==='place'?'/api/marketplace/orders':'/api/marketplace/orders/9007199254740993/cancel')
+    expect(fetch.mock.calls[1][0]).toBe(action==='preview'?'/api/marketplace/checkout/preview':action==='place'?'/api/marketplace/payments/orders':'/api/marketplace/orders/9007199254740993/cancel')
     expect(fetch.mock.calls[1][1]).toMatchObject({method:'POST',credentials:'include',signal:controller.signal,headers:{'X-CSRF-Token':'current-session-token','Content-Type':'application/json'}})
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(action==='preview'?{items}:action==='place'?payload:{reason:'Demo reason'})
   })

@@ -1,5 +1,7 @@
 # MedReach — Booking Payments Setup & Architecture Guide (Razorpay Test Mode)
 
+Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.
+
 ## 1. Architecture & Payment Lifecycle
 
 MedReach keeps payment state (`booking_payments`) separate from appointment clinical state (`appointments`), while coordinating them atomically in PostgreSQL:

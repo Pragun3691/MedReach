@@ -1,5 +1,7 @@
 # Marketplace polish acceptance — 30 November 2026
 
+Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.
+
 Starting checkpoint: `626233f`, branch `integrate/medreach-final`. This work resumes the interrupted working tree, preserving its changes and thirteen generated images. No image was regenerated. The central verification record remains the source for historical security and deployment findings; this report supersedes only the items explicitly verified below.
 
 ## Payment incident and local runtime

@@ -1,3 +1,4 @@
+import { MedicinePaymentStatus } from '../components/MedicinePaymentUI.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getMedicineOrder, cancelMedicineOrder } from '../lib/api.js'
@@ -27,7 +28,7 @@ function Detail({orderId}) {
   const order=state.data?.order
   return <MarketplaceFrame><Link className="my-4 inline-block underline" to="/orders">{m('history')}</Link>
     {state.error?.status===404?<p role="alert">{m('orderMissing')}</p>:<MarketplaceMessage state={state}/>}
-    {order&&<><h1 className="mb-3 text-3xl font-semibold">{m('orderTitle',{id:order.id})}</h1><MedicineOrderStatus status={order.status}/><MedicineOrderTimeline order={order}/><MedicineOrderSnapshot order={order}/>
+    {order&&<><h1 className="mb-3 text-3xl font-semibold">{m('orderTitle',{id:order.id})}</h1><MedicineOrderStatus status={order.status}/><MedicinePaymentStatus payment={order.payment}/><MedicineOrderTimeline order={order}/><MedicineOrderSnapshot order={order}/>
       {order.cancellationReason&&<p>{m('cancellationReason')}: {order.cancellationReason}</p>}
       {order.canCancel&&!showCancel&&<button className="rounded border border-red-300 px-4 py-3" onClick={()=>{setShowCancel(true);setConfirmed(false)}}>{m('cancelOrder')}</button>}
       {order.canCancel&&showCancel&&<form className="space-y-4 rounded-xl border border-red-200 bg-white p-5" onSubmit={cancel} aria-label={m('cancelOrder')}><p>{m('cancelWarning')}</p><label className="block">{m('reasonOptional')}<textarea className="mt-2 block w-full rounded border p-3" maxLength={1000} value={reason} onChange={event=>setReason(event.target.value)}/></label>

@@ -1,3 +1,4 @@
+import { medicinePaymentService } from './medicine-payment.service.js'
 import { createHash } from 'node:crypto'
 import { appointmentRepository } from '../data-access/appointment.repository.js'
 import { PaymentDataError, paymentRepository } from '../data-access/payment.repository.js'
@@ -66,6 +67,7 @@ function handleDataError(error) {
 
 export function createPaymentService({
   repository = paymentRepository,
+  medicinePayments = repository === paymentRepository ? medicinePaymentService : null,
   provider = defaultPaymentProvider,
   appointments = appointmentRepository,
   emailProvider = defaultDeliveryProviders.emailProvider,
@@ -356,6 +358,8 @@ export function createPaymentService({
       const eventId = (typeof eventIdHeader === 'string' && eventIdHeader.trim())
         || createHash('sha256').update(rawBodyBuffer).digest('hex')
 
+      const medicineResult = await medicinePayments?.routeWebhook(payload,eventId)
+      if(medicineResult)return medicineResult
       const isNew = await repository.recordWebhookEvent({
         eventId,
         eventType,

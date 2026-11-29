@@ -1,3 +1,4 @@
+import { MedicinePaymentStatus } from '../components/MedicinePaymentUI.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
@@ -66,7 +67,7 @@ function Detail({ orderId }) {
     {success && <p role="status" className="my-4 text-emerald-900">{success.type === 'cancel' ? m('adminOrderCancelled') : m('orderStatusSaved', { status: m(success.status) })}</p>}
     <AdminOrderLoadState state={state} details />
     {order && <><p>{m('adminOrderDetails')}</p><h1 ref={heading} tabIndex="-1" className="my-3 text-3xl font-semibold">{m('orderTitle', { id: order.id })}</h1>
-      <MedicineOrderStatus status={order.status} /><AdminOrderBuyer buyer={order.buyer} />
+      <MedicineOrderStatus status={order.status} /><MedicinePaymentStatus payment={order.payment} admin onRefresh={state.retry}/><AdminOrderBuyer buyer={order.buyer} />
       <MedicineOrderTimeline order={order} timeZone="Asia/Kolkata" /><MedicineOrderSnapshot order={order} />
       {order.cancelledAt && <p className="my-4">{m('cancellationReason')}: {order.cancellationReason ?? '—'}</p>}
       {!action && <div className="my-5 flex flex-wrap gap-3">{next && <button type="button" className={`${buttonClass} bg-[#174E43] text-white`} disabled={pending} onClick={() => open({ type: 'status', status: next })}>{m('nextOrderStatus', { status: m(next) })}</button>}

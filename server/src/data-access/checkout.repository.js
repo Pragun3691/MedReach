@@ -21,14 +21,18 @@ export function createCheckoutRepository(databaseProvider = getPool) {
       const client = await databaseProvider().connect()
       try {
         await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-        const medicines = await client.query(`SELECT id, name, is_active, stock_quantity, price, prescription_classification
+        const medicines = await client.query(`SELECT id, name, is_active, GREATEST(0,stock_quantity-COALESCE((SELECT sum(r.quantity) FROM medicine_inventory_reservations r
+          JOIN medicine_payments mp ON mp.id=r.payment_id WHERE r.medicine_id=medicines.id
+          AND mp.status IN ('creating','uncertain','checkout_started') AND mp.expires_at>clock_timestamp()),0))::int AS stock_quantity, price, prescription_classification
           FROM medicines WHERE id = ANY($1::bigint[]) ORDER BY id`, [medicineIds])
         const prescriptions = await client.query(`SELECT p.id::text AS prescription_item_id, p.medicine_id::text AS medicine_id,
           to_char(c.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
           to_char((c.finished_at + interval '720 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at,
           GREATEST(0, p.authorized_quantity::numeric - COALESCE((
             SELECT SUM(x.allocated_quantity) FROM medicine_prescription_allocations x
-            WHERE x.prescription_item_id = p.id AND x.released_at IS NULL), 0))::text AS remaining_quantity
+            WHERE x.prescription_item_id = p.id AND x.released_at IS NULL), 0)-COALESCE((SELECT sum(r.quantity) FROM medicine_entitlement_reservations r
+            JOIN medicine_payments mp ON mp.id=r.payment_id WHERE r.prescription_item_id=p.id
+            AND mp.status IN ('creating','uncertain','checkout_started') AND mp.expires_at>$3::timestamptz),0))::text AS remaining_quantity
           FROM consultation_prescription_items p
           JOIN consultations c ON c.id = p.consultation_id
           JOIN appointments a ON a.id = c.appointment_id

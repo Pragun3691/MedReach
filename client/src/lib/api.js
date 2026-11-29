@@ -1,3 +1,4 @@
+import { openMedicineCheckout } from './medicine-checkout.js'
 import { isMarketplaceId } from './marketplace-cart.js'
 
 export async function requestJson(path, { signal, ...options } = {}) {
@@ -92,11 +93,19 @@ export function previewMedicineCheckout(items, signal, patientId) {
   return clinicalMutation('/api/marketplace/checkout/preview', 'POST', { items }, signal, marketplacePatientHeaders(patientId))
 }
 export function placeMedicineOrder(payload, signal, patientId) {
-  return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal, marketplacePatientHeaders(patientId))
+  return clinicalMutation('/api/marketplace/payments/orders', 'POST', payload, signal, marketplacePatientHeaders(patientId))
+    .then(result=>resumeMedicinePayment(result,signal,patientId))
 }
-export function reconcileMedicineOrder(idempotencyKey, signal, patientId) {
-  return clinicalMutation('/api/marketplace/orders/reconcile', 'POST', { idempotencyKey }, signal, marketplacePatientHeaders(patientId))
+export async function reconcileMedicineOrder(idempotencyKey, signal, patientId) {
+  const result=await clinicalMutation('/api/marketplace/payments/reconcile','POST',{idempotencyKey},signal,marketplacePatientHeaders(patientId))
+  if(result.resolved)return result
+  return clinicalMutation('/api/marketplace/orders/reconcile','POST',{idempotencyKey},signal,marketplacePatientHeaders(patientId))
 }
+export function verifyMedicinePayment(payload,signal,patientId){return clinicalMutation('/api/marketplace/payments/verify','POST',payload,signal,marketplacePatientHeaders(patientId))}
+export function cancelMedicinePayment(id,signal,patientId){return clinicalMutation(`/api/marketplace/payments/${id}/cancel`,'POST',{},signal,marketplacePatientHeaders(patientId))}
+export function resumeMedicinePayment(result,signal,patientId){return openMedicineCheckout({verify:verifyMedicinePayment,cancel:cancelMedicinePayment},result,signal,patientId)}
+export function refundMedicinePayment(id,signal){return clinicalMutation(`/api/admin/medicine-payments/${id}/refund`,'POST',{},signal)}
+
 function marketplacePatientHeaders(id){
   if(id===undefined)return {}
   if(!isMarketplaceId(id))throw Object.assign(new Error('Invalid Patient identity'),{code:'MARKETPLACE_ACCOUNT_CHANGED',status:409})
@@ -577,3 +586,5 @@ export function listAdminVerificationDocuments(verificationId, signal) {
 export function downloadAdminVerificationDocument(verificationId, documentId, filename) {
   return downloadBinaryFromUrl(`/api/admin/doctor-verifications/${verificationId}/documents/${documentId}/download`, filename)
 }
+
+export function listMedicinePayments(admin,signal){return requestJson(admin?'/api/admin/medicine-payments/refunds':'/api/marketplace/payments/me',{signal})}
