@@ -19,7 +19,7 @@
 
 - Use commands declared in `package.json` files. Do not invent project scripts.
 - Add or update tests for relevant application-code changes. Run the focused tests and appropriate broader checks when authorized and safe; report tests that were not run.
-- Tests that use PostgreSQL must use a disposable, non-production database. Confirm the target before running database-dependent commands.
+- Tests that use PostgreSQL must use `TEST_DATABASE_URL` pointing to a dedicated disposable local test database (such as `medreach_test`), never `DATABASE_URL` or the local development database (`postgres`). Confirm the target before running database-dependent commands.
 - Do not claim a feature, test result, migration, deployment, or runtime behavior has been verified unless it was actually verified in the relevant environment. Passing automated tests does not prove production readiness.
 
 ## Database, migrations, and production safety

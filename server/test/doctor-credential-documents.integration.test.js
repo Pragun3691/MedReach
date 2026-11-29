@@ -3,9 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { down as migrationDown } from '../migrations/1790900000000_add-doctor-credential-documents.js'
 import { createApp } from '../src/app.js'
 import { getPool } from '../src/db/pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { hashPassword } from '../src/security/password.js'
 
-const hasDatabase = Boolean(process.env.DATABASE_URL)
+const hasDatabase = Boolean(process.env.TEST_DATABASE_URL)
 
 const syntheticPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
 const syntheticPng = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D])
@@ -29,10 +30,12 @@ describe.skipIf(!hasDatabase)('Doctor credential documents integration', () => {
 
   beforeAll(async () => {
     pool = getPool()
+    await assertConnectedTestDatabase(pool)
     app = createApp()
   })
 
   beforeEach(async () => {
+    await assertConnectedTestDatabase(pool)
     await pool.query(
       'TRUNCATE doctor_credential_audit_events, doctor_credential_documents, doctor_verification_reviews, doctor_verifications, doctor_specializations, doctor_profiles, specializations, user_sessions, users RESTART IDENTITY CASCADE',
     )

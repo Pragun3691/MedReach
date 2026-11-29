@@ -6,11 +6,12 @@ import { down as durableNonceMigrationDown } from '../migrations/1791100000000_a
 import { createApp } from '../src/app.js'
 import { createGoogleAuthRepository } from '../src/data-access/google-auth.repository.js'
 import { getPool } from '../src/db/pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { createGoogleIdTokenVerifier } from '../src/security/google-oidc.js'
 import { hashPassword } from '../src/security/password.js'
 import { createGoogleAuthService } from '../src/services/google-auth.service.js'
 
-const hasDatabase = Boolean(process.env.DATABASE_URL)
+const hasDatabase = Boolean(process.env.TEST_DATABASE_URL)
 const testClientId = 'medreach-test-client.apps.googleusercontent.com'
 
 describe('Google OIDC verifier and migration', () => {
@@ -109,6 +110,7 @@ describe.skipIf(!hasDatabase)('Google Patient sign-in, linking, and onboarding i
 
   beforeAll(async () => {
     pool = getPool()
+    await assertConnectedTestDatabase(pool)
     const pair = await generateKeyPair('RS256')
     privateKey = pair.privateKey
     const publicJwk = await exportJWK(pair.publicKey)

@@ -12,7 +12,9 @@ import { createAuthService } from '../src/services/auth.service.js'
 import { createProfileService } from '../src/services/profile.service.js'
 import { hashPassword } from '../src/security/password.js'
 
-const databaseUrl = process.env.DATABASE_URL
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
 const withDatabase = databaseUrl ? describe : describe.skip
 
 function migrationSql(migration) {
@@ -50,6 +52,7 @@ withDatabase('patient and doctor profile PostgreSQL and HTTP integration', () =>
     }
 
     basePool = new pg.Pool({ connectionString: databaseUrl, ssl: false })
+    await assertConnectedTestDatabase(basePool)
     schema = `profiles_${randomUUID().replaceAll('-', '')}`
     await basePool.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({

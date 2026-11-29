@@ -28,12 +28,20 @@ Some database-backed tests are skipped when `DATABASE_URL` is absent. When it is
 
 Before running database-backed tests:
 
-1. Use a disposable local PostgreSQL instance/database containing no production or personal data.
-2. Set `DATABASE_URL` in the test process to that disposable database. Do not rely on `server/.env` being loaded by Vitest; the package test scripts invoke Vitest directly.
+1. Use a disposable local PostgreSQL instance/database containing no production or personal data (for example a dedicated `medreach_test` database with a restricted `medreach_tester` role — **never** point `TEST_DATABASE_URL` or `DATABASE_URL` at your active development `postgres` database, because integration tests run `TRUNCATE ... RESTART IDENTITY CASCADE`).
+2. Set `TEST_DATABASE_URL` in the test process to that disposable local `medreach_test` database (`server/vitest.config.js` and `server/test/helpers/vitest.setup.js` reject missing `TEST_DATABASE_URL`, prohibit silent `DATABASE_URL` fallback, validate `SELECT current_database()` via `assertConnectedTestDatabase`, strip real provider credentials, and enforce `maxWorkers: 1` sequential execution). Do not rely on `server/.env` being loaded by Vitest.
 3. Check the tests being run for their setup and teardown behavior. Some create and drop schemas. Do not run tests against production, shared staging, or a database whose contents must be preserved.
 4. Keep test connection details and passwords out of logs, command history, documentation, and commits.
 
 No database-provisioning command is supplied here because the repository does not define one. Use an approved local development setup. Test database cleanup behavior is test-specific; inspect it before execution.
+
+### Shared PostgreSQL test concurrency limitation
+
+Multiple `server/test/*.integration.test.js` files share the same `DATABASE_URL` and run `TRUNCATE ... CASCADE` during setup/teardown. Running Vitest across files in parallel (`npm --prefix server test`) can trigger PostgreSQL `40P01` (`deadlock detected`) errors. Run database-backed server tests sequentially per worker file from `server/` instead:
+
+```bash
+npm test -- --maxWorkers=1
+```
 
 ## Manual browser and external-service checks
 

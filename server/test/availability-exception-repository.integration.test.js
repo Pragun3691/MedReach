@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createDatabaseConfig } from '../src/config/database.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { MigrationBuilder } from 'node-pg-migrate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { up as upPublicDiscovery } from '../migrations/1788175200000_create-public-discovery-schema.js'
@@ -91,7 +92,7 @@ describe('active availability exception predicate', () => {
   })
 })
 
-const describeWithPostgres = process.env.DATABASE_URL ? describe : describe.skip
+const describeWithPostgres = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeWithPostgres('availability exception repository PostgreSQL integration', () => {
   let pool
@@ -224,9 +225,10 @@ describeWithPostgres('availability exception repository PostgreSQL integration',
 
   beforeAll(async () => {
     pool = new Pool({
-      ...createDatabaseConfig(process.env),
+      ...createDatabaseConfig({ ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }),
       statement_timeout: 5000,
     })
+    await assertConnectedTestDatabase(pool)
     schema = `availability_exception_repository_${randomUUID().replaceAll('-', '')}`
     const client = await pool.connect()
     try {

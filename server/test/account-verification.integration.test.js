@@ -3,11 +3,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { down as migrationDown } from '../migrations/1790700000000_add-account-verification-and-recovery.js'
 import { getPool } from '../src/db/pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { normalizeIndianMobileNumber } from '../src/security/contact.js'
 import { createAccountVerificationService } from '../src/services/account-verification.service.js'
 import { createAccountVerificationRepository } from '../src/data-access/account-verification.repository.js'
 
-const hasDatabase = Boolean(process.env.DATABASE_URL)
+const hasDatabase = Boolean(process.env.TEST_DATABASE_URL)
 
 function createMockProviders() {
   const sentEmails = []
@@ -62,11 +63,13 @@ describe.skipIf(!hasDatabase)('Account verification, OTP, and password recovery 
   let providers
   let app
 
-  beforeAll(() => {
+  beforeAll(async () => {
     pool = getPool()
+    await assertConnectedTestDatabase(pool)
   })
 
   beforeEach(async () => {
+    await assertConnectedTestDatabase(pool)
     await pool.query('TRUNCATE user_sessions, password_reset_tokens, account_verification_challenges, users RESTART IDENTITY CASCADE')
     providers = createMockProviders()
     const repo = createAccountVerificationRepository(() => pool)

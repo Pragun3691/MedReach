@@ -6,12 +6,13 @@ import { down as refundMigrationDown } from '../migrations/1792100000100_add-pay
 import { createApp } from '../src/app.js'
 import { appointmentRepository } from '../src/data-access/appointment.repository.js'
 import { getPool } from '../src/db/pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { hashPassword } from '../src/security/password.js'
 import { createAppointmentService } from '../src/services/appointment.service.js'
 import { createPaymentService } from '../src/services/payment.service.js'
 import { createRazorpayProvider } from '../src/services/razorpay.service.js'
 
-const hasDatabase = Boolean(process.env.DATABASE_URL)
+const hasDatabase = Boolean(process.env.TEST_DATABASE_URL)
 
 function signCheckout(orderId, paymentId, secret) {
   return createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex')
@@ -83,9 +84,11 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
 
   beforeAll(async () => {
     pool = getPool()
+    await assertConnectedTestDatabase(pool)
   })
 
   beforeEach(async () => {
+    await assertConnectedTestDatabase(pool)
     await pool.query(
       'TRUNCATE payment_webhook_events, booking_payments, notifications, appointments, slots, availability_blocks, doctor_verifications, doctor_specializations, doctor_profiles, patient_profiles, specializations, user_sessions, users RESTART IDENTITY CASCADE',
     )

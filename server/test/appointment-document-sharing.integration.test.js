@@ -14,7 +14,9 @@ import { createAuthService } from '../src/services/auth.service.js'
 import { createDocumentService } from '../src/services/document.service.js'
 import { hashPassword } from '../src/security/password.js'
 
-const databaseUrl = process.env.DATABASE_URL
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
 const withDatabase = databaseUrl ? describe : describe.skip
 
 function migrationSql(migration) {
@@ -101,6 +103,7 @@ withDatabase('appointment document sharing & doctor authorization integration', 
     }
 
     basePool = new pg.Pool({ connectionString: databaseUrl, ssl: false })
+    await assertConnectedTestDatabase(basePool)
     schema = `doc_share_${randomUUID().replaceAll('-', '')}`
     await basePool.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({

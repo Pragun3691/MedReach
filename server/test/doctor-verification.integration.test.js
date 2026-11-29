@@ -37,7 +37,9 @@ describe('doctor verification migration SQL', () => {
   })
 })
 
-const databaseUrl = process.env.DATABASE_URL
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
 const withDatabase = databaseUrl ? describe : describe.skip
 const password = 'Local integration password 2026'
 const credentials = { registrationNumber: 'TEST/REG-123', issuingAuthority: 'Test Medical Council' }
@@ -90,6 +92,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
       throw new Error('Verification integration tests require a disposable localhost database')
     }
     basePool = new pg.Pool({ connectionString: databaseUrl, ssl: false })
+    await assertConnectedTestDatabase(basePool)
     schema = `verification_${randomUUID().replaceAll('-', '')}`
     await basePool.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({ connectionString: databaseUrl, ssl: false, options: `-c search_path=${schema}`, max: 8, statement_timeout: 5000 })

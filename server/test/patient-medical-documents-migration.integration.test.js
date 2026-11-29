@@ -37,7 +37,9 @@ describe('patient medical documents migration SQL', () => {
   })
 })
 
-const databaseUrl = process.env.DATABASE_URL
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
 const withDatabase = databaseUrl ? describe : describe.skip
 
 withDatabase('patient medical documents PostgreSQL schema integration', () => {
@@ -56,6 +58,7 @@ withDatabase('patient medical documents PostgreSQL schema integration', () => {
     }
 
     basePool = new pg.Pool({ connectionString: databaseUrl, ssl: false })
+    await assertConnectedTestDatabase(basePool)
     schema = `medical_docs_${randomUUID().replaceAll('-', '')}`
     await basePool.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({
