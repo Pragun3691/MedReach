@@ -1,3 +1,4 @@
+import { pdfBytes, jpegBytes, pngBytes } from './helpers/document-fixtures.js'
 import { gzipSync } from 'node:zlib'
 import session from 'express-session'
 import request from 'supertest'
@@ -6,9 +7,6 @@ import { createApp } from '../src/app.js'
 import { DocumentDataError } from '../src/data-access/document.repository.js'
 import { createDocumentService, sanitizeDocumentFilename } from '../src/services/document.service.js'
 
-const pdfBytes = Buffer.from('%PDF-1.4\n%synthetic-test\n')
-const jpegBytes = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
-const pngBytes = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
 
 function createAuthedTestApp({
   user = { id: 101, fullName: 'Patient Test', email: 'patient@example.test', role: 'patient', isEnabled: true },
@@ -417,6 +415,9 @@ describe('patient documents API', () => {
     expect(downloadRes.headers['cache-control']).toBe('no-store')
     expect(downloadRes.headers['x-content-type-options']).toBe('nosniff')
     expect(downloadRes.headers['content-disposition']).toBe('attachment; filename="visit.pdf"; filename*=UTF-8\'\'visit.pdf')
+    expect(downloadRes.headers['content-security-policy']).toContain('sandbox')
+    expect(downloadRes.headers['cross-origin-resource-policy']).toBe('same-origin')
+    expect(downloadRes.headers['x-frame-options']).toBe('DENY')
     expect(downloadRes.headers['content-type']).toContain('application/pdf')
     expect(Buffer.compare(downloadRes.body, pdfBytes)).toBe(0)
 

@@ -1,0 +1,278 @@
+{
+  "source_commit": "dcf6a318707dcf3d37d4e7671db63354643a3da5",
+  "extractor_commit": "0ef753e81d98bf209f71b03cd331dfc190b5b54d",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "physical_cores": 6,
+  "logical_cores": 12,
+  "system_ram_gib": 7.419628143310547,
+  "native_threads": "OMP/BLAS/MKL=1",
+  "network": "external requests blocked",
+  "real_documents_used": false,
+  "inference_http_service_started": false,
+  "parity": {
+    "minimal": true,
+    "scoring": true
+  },
+  "artifacts": {
+    "models\\best_model.joblib": {
+      "bytes": 416384,
+      "sha256": "7c2ed4a34eaf54aeb562936683e29dd767643038a04f23ce2adf3012b429c2ea"
+    },
+    "models\\calibrator.joblib": {
+      "bytes": 1047,
+      "sha256": "d1f0e4b9d2b5e306f3420fa5ac5c256f53a10be46c7932651b7f50fcafb769de"
+    },
+    "models\\thresholds.json": {
+      "bytes": 652,
+      "sha256": "53ae1b916b93f99d673ae2570d9d51d6345e334cfddaf360915a35685cbf4a57"
+    },
+    "data\\processed\\feature_names.json": {
+      "bytes": 15869,
+      "sha256": "167fbe031c20e2d72ec938f632e79f971dbbc31e256d2cc7f588ab27f8c58ba7"
+    },
+    "ember-reference\\src\\thrember\\features.py": {
+      "bytes": 44246,
+      "sha256": "aa9b29e2267a037ebec0b234234edfc2f8d2316e579ab1a0fba6878e70288eca"
+    }
+  },
+  "benchmarks": {
+    "full": {
+      "mode": "full",
+      "python": "3.13.2",
+      "platform": "win32",
+      "startup_ms": 5496.850600000471,
+      "loaded_rss_mib": 240.16015625,
+      "peak_rss_mib": 282.8125,
+      "shap_imported": true,
+      "warm_samples_per_fixture": 3,
+      "versions": {
+        "numpy": "2.5.5",
+        "pandas": "3.1.1",
+        "xgboost": "3.4.1",
+        "scikit-learn": "1.9.1",
+        "shap": "0.54.1",
+        "fastapi": "0.165.0",
+        "psutil": "7.2.2"
+      },
+      "results": [
+        {
+          "synthetic_name": "synthetic_a_minimal_blank.pdf",
+          "bytes": 335,
+          "feature_sha256": "cd3ec1146dd5982fb183bc18c12a990e8a30523949e1b510d55f08efe99b1148",
+          "probability": 0.4082,
+          "verdict": "needs_review",
+          "ood": true,
+          "median_ms": 111.38460002257489,
+          "p95_ms": 210.91300001717173
+        },
+        {
+          "synthetic_name": "synthetic_b_one_page_text.pdf",
+          "bytes": 832,
+          "feature_sha256": "552ec03cfe83ccc86f59c324e41c3f50659dd27d1fc9f4e554df457b3bde798e",
+          "probability": 0.9808,
+          "verdict": "malicious",
+          "ood": false,
+          "median_ms": 110.21700000856072,
+          "p95_ms": 112.24340001353994
+        },
+        {
+          "synthetic_name": "synthetic_c_20_page_report.pdf",
+          "bytes": 3684,
+          "feature_sha256": "43e61ce140b2d067fcfd80999a97711db851b65f2bde23a6deb18b968acf5d41",
+          "probability": 0.7826,
+          "verdict": "malicious",
+          "ood": false,
+          "median_ms": 118.68519999552518,
+          "p95_ms": 121.14719999954104
+        },
+        {
+          "synthetic_name": "synthetic_d_25_uris.pdf",
+          "bytes": 7147,
+          "feature_sha256": "54eb28da2c78be38e1dad8143d8523feca9d27963b495efe2f76d6e1cd6e75af",
+          "probability": 0.9877,
+          "verdict": "malicious",
+          "ood": false,
+          "median_ms": 132.66030000522733,
+          "p95_ms": 226.2297999986913
+        },
+        {
+          "synthetic_name": "synthetic_e_embedded_js.pdf",
+          "bytes": 839,
+          "feature_sha256": "99678444c52a329373d10d167eb24ca7e885dd52cac3211383fad7e76d321ae1",
+          "probability": 0.9953,
+          "verdict": "malicious",
+          "ood": false,
+          "median_ms": 120.6223999906797,
+          "p95_ms": 132.3428000032436
+        },
+        {
+          "synthetic_name": "synthetic_2mib_padding.pdf",
+          "bytes": 2097152,
+          "feature_sha256": "3f4fed66248ed912c2e2d2e4737801cba3bf69b1317f3c8657ab57d4a79342b1",
+          "probability": 0.9953,
+          "verdict": "malicious",
+          "ood": false,
+          "median_ms": 1909.5098999969196,
+          "p95_ms": 1920.7399000006262
+        }
+      ]
+    },
+    "minimal": {
+      "mode": "minimal",
+      "python": "3.13.2",
+      "platform": "win32",
+      "startup_ms": 2955.3369999921415,
+      "loaded_rss_mib": 158.11328125,
+      "peak_rss_mib": 201.046875,
+      "shap_imported": false,
+      "warm_samples_per_fixture": 3,
+      "versions": {
+        "numpy": "2.5.5",
+        "pandas": "3.1.1",
+        "xgboost": "3.4.1",
+        "scikit-learn": "1.9.1",
+        "shap": "0.54.1",
+        "fastapi": "0.165.0",
+        "psutil": "7.2.2"
+      },
+      "results": [
+        {
+          "synthetic_name": "synthetic_a_minimal_blank.pdf",
+          "bytes": 335,
+          "feature_sha256": "cd3ec1146dd5982fb183bc18c12a990e8a30523949e1b510d55f08efe99b1148",
+          "probability": 0.40816327929496765,
+          "verdict": "needs_review",
+          "median_ms": 72.64190001296811,
+          "p95_ms": 87.38750001066364
+        },
+        {
+          "synthetic_name": "synthetic_b_one_page_text.pdf",
+          "bytes": 832,
+          "feature_sha256": "552ec03cfe83ccc86f59c324e41c3f50659dd27d1fc9f4e554df457b3bde798e",
+          "probability": 0.9807692170143127,
+          "verdict": "malicious",
+          "median_ms": 68.56250000419095,
+          "p95_ms": 69.71890002023429
+        },
+        {
+          "synthetic_name": "synthetic_c_20_page_report.pdf",
+          "bytes": 3684,
+          "feature_sha256": "43e61ce140b2d067fcfd80999a97711db851b65f2bde23a6deb18b968acf5d41",
+          "probability": 0.782608687877655,
+          "verdict": "malicious",
+          "median_ms": 77.83029999700375,
+          "p95_ms": 137.43189998785965
+        },
+        {
+          "synthetic_name": "synthetic_d_25_uris.pdf",
+          "bytes": 7147,
+          "feature_sha256": "54eb28da2c78be38e1dad8143d8523feca9d27963b495efe2f76d6e1cd6e75af",
+          "probability": 0.9876542687416077,
+          "verdict": "malicious",
+          "median_ms": 90.59200002229773,
+          "p95_ms": 104.72299999673851
+        },
+        {
+          "synthetic_name": "synthetic_e_embedded_js.pdf",
+          "bytes": 839,
+          "feature_sha256": "99678444c52a329373d10d167eb24ca7e885dd52cac3211383fad7e76d321ae1",
+          "probability": 0.9953488111495972,
+          "verdict": "malicious",
+          "median_ms": 72.67220001085661,
+          "p95_ms": 78.6863999965135
+        },
+        {
+          "synthetic_name": "synthetic_2mib_padding.pdf",
+          "bytes": 2097152,
+          "feature_sha256": "3f4fed66248ed912c2e2d2e4737801cba3bf69b1317f3c8657ab57d4a79342b1",
+          "probability": 0.9953487515449524,
+          "verdict": "malicious",
+          "median_ms": 1916.062200005399,
+          "p95_ms": 2067.038399982266
+        }
+      ]
+    },
+    "scoring": {
+      "mode": "scoring",
+      "python": "3.13.2",
+      "platform": "win32",
+      "startup_ms": 3742.1966000110842,
+      "loaded_rss_mib": 141.8203125,
+      "peak_rss_mib": 145.83203125,
+      "shap_imported": false,
+      "warm_samples_per_fixture": 3,
+      "versions": {
+        "numpy": "2.5.5",
+        "pandas": "3.1.1",
+        "xgboost": "3.4.1",
+        "scikit-learn": "1.9.1",
+        "shap": "0.54.1",
+        "fastapi": "0.165.0",
+        "psutil": "7.2.2"
+      },
+      "results": [
+        {
+          "synthetic_name": "synthetic_a_minimal_blank.pdf",
+          "bytes": 335,
+          "feature_sha256": "cd3ec1146dd5982fb183bc18c12a990e8a30523949e1b510d55f08efe99b1148",
+          "probability": 0.40816327929496765,
+          "verdict": "needs_review",
+          "median_ms": 2.104599989252165,
+          "p95_ms": 2.857099985703826
+        },
+        {
+          "synthetic_name": "synthetic_b_one_page_text.pdf",
+          "bytes": 832,
+          "feature_sha256": "552ec03cfe83ccc86f59c324e41c3f50659dd27d1fc9f4e554df457b3bde798e",
+          "probability": 0.9807692170143127,
+          "verdict": "malicious",
+          "median_ms": 1.7290000105276704,
+          "p95_ms": 1.7491000180598348
+        },
+        {
+          "synthetic_name": "synthetic_c_20_page_report.pdf",
+          "bytes": 3684,
+          "feature_sha256": "43e61ce140b2d067fcfd80999a97711db851b65f2bde23a6deb18b968acf5d41",
+          "probability": 0.782608687877655,
+          "verdict": "malicious",
+          "median_ms": 1.650100020924583,
+          "p95_ms": 1.9404999911785126
+        },
+        {
+          "synthetic_name": "synthetic_d_25_uris.pdf",
+          "bytes": 7147,
+          "feature_sha256": "54eb28da2c78be38e1dad8143d8523feca9d27963b495efe2f76d6e1cd6e75af",
+          "probability": 0.9876542687416077,
+          "verdict": "malicious",
+          "median_ms": 1.6816999996080995,
+          "p95_ms": 1.6852999979164451
+        },
+        {
+          "synthetic_name": "synthetic_e_embedded_js.pdf",
+          "bytes": 839,
+          "feature_sha256": "99678444c52a329373d10d167eb24ca7e885dd52cac3211383fad7e76d321ae1",
+          "probability": 0.9953488111495972,
+          "verdict": "malicious",
+          "median_ms": 1.6143000102601945,
+          "p95_ms": 1.693999976851046
+        },
+        {
+          "synthetic_name": "synthetic_2mib_padding.pdf",
+          "bytes": 2097152,
+          "feature_sha256": "3f4fed66248ed912c2e2d2e4737801cba3bf69b1317f3c8657ab57d4a79342b1",
+          "probability": 0.9953487515449524,
+          "verdict": "malicious",
+          "median_ms": 1.6864000062923878,
+          "p95_ms": 1.8467000045347959
+        }
+      ]
+    }
+  },
+  "bounded_resource_probe": {
+    "phase": "timed_out",
+    "bytes": 2095534,
+    "deadline_seconds": 5,
+    "observed_seconds": 5.0216548000171315,
+    "peak_observed_rss_mib": 219.18359375
+  }
+}

@@ -165,7 +165,21 @@ function assertBoundedDimensions(width, height) {
   }
 }
 
-export async function validateAndNormalizeCoverImage(inputBuffer) {
+// Shared across cover and private document paths. Do not release on HTTP disconnect:
+// the slot belongs to the native decode and remains held until its promise settles.
+let activeImageDecodes = 0
+const MAX_CONCURRENT_IMAGE_DECODES = 2
+
+export async function validateAndNormalizeCoverImage(inputBuffer, options = {}) {
+  if (activeImageDecodes >= MAX_CONCURRENT_IMAGE_DECODES) {
+    throw new AppError(503, 'COVER_IMAGE_BUSY', 'Image validation is busy. Retry shortly.')
+  }
+  activeImageDecodes += 1
+  try { return await normalizeImage(inputBuffer, options) }
+  finally { activeImageDecodes -= 1 }
+}
+
+async function normalizeImage(inputBuffer, { jpegQuality = 85 } = {}) {
   if (!Buffer.isBuffer(inputBuffer) || inputBuffer.length === 0) {
     throw new AppError(400, 'COVER_IMAGE_EMPTY', 'Cover image file cannot be empty.')
   }
@@ -230,10 +244,10 @@ export async function validateAndNormalizeCoverImage(inputBuffer) {
     let pipeline = sharp(inputBuffer, {
       limitInputPixels: MAX_COVER_IMAGE_PIXELS,
       failOn: 'warning',
-    }).rotate()
+    }).rotate().timeout({ seconds: 5 })
 
     if (detectedFormat === 'jpeg') {
-      pipeline = pipeline.jpeg({ quality: 85 })
+      pipeline = pipeline.jpeg({ quality: jpegQuality })
     } else if (detectedFormat === 'png') {
       pipeline = pipeline.png({ compressionLevel: 9 })
     } else {

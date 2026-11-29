@@ -1,5 +1,7 @@
 # API reference
 
+Current upload protections, actual regression/preservation evidence and remaining limits: [Upload security review](UPLOAD-SECURITY-REVIEW.md). DocSentry remains disabled; see [measured feasibility](docsentry-feasibility.md).
+
 This route inventory is derived from `server/src/app.js`, `server/src/routes/`, controllers, and validation schemas. Table paths are relative to `/api` unless they explicitly begin with `/api`; examples show full paths. JSON parsing is limited to 1 MB. The route files and schemas are authoritative if behavior changes.
 
 ## Access conventions

@@ -1,3 +1,4 @@
+import { pdfBytes, jpegBytes, pngBytes } from './helpers/document-fixtures.js'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import pg from 'pg'
@@ -26,9 +27,6 @@ function migrationSql(migration) {
   return pgm.getSql()
 }
 
-const pdfBytes = Buffer.from('%PDF-1.4\n%synthetic-patient-doc\n')
-const jpegBytes = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
-const pngBytes = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01])
 const password = 'Local test password 2026'
 
 withDatabase('patient medical documents PostgreSQL and HTTP integration', () => {
@@ -220,8 +218,8 @@ withDatabase('patient medical documents PostgreSQL and HTTP integration', () => 
     const customLimits = {
       ...documentLimits,
       maxFilesPerPatient: 20,
-      maxBytesPerPatient: 16,
-      maxGlobalBytes: 24,
+      maxBytesPerPatient: pngBytes.length,
+      maxGlobalBytes: 2 * pngBytes.length,
     }
     const concurrentUploads = await Promise.allSettled([
       repository.createForPatient({ patientId: patientOneId, filename: 'a.png', mimeType: 'image/png', byteSize: pngBytes.length, content: pngBytes, limits: customLimits }),

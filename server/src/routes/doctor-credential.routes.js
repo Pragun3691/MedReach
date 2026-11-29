@@ -1,9 +1,11 @@
+import { createDocumentUploadConcurrencyGuard } from '../middleware/document-upload-concurrency.js'
 import express, { Router } from 'express'
 import { z } from 'zod'
 import { AppError } from '../errors/app-error.js'
 import { authorizeRoles } from '../middleware/authorize-roles.js'
 import { requireCsrf } from '../middleware/csrf.js'
-import { formatAttachmentDisposition, maxBinaryDocumentBytes } from '../security/document-validation.js'
+import { createRateLimiter } from '../middleware/rate-limit.js'
+import { formatAttachmentDisposition, maxBinaryDocumentBytes, untrustedDocumentHeaders } from '../security/document-validation.js'
 import { verificationIdSchema } from '../validation/verification.schemas.js'
 
 const positiveIntIdSchema = z.coerce.number().int().positive()
@@ -22,7 +24,7 @@ function privateResponses(_request, response, next) {
 
 function sendBinaryAttachment(response, doc) {
   response.set({
-    'Cache-Control': 'no-store',
+    ...untrustedDocumentHeaders,
     'Content-Type': doc.mime_type,
     'Content-Length': String(doc.byte_size),
     'Content-Disposition': formatAttachmentDisposition(doc.filename),
@@ -44,39 +46,12 @@ function requireSupportedUploadContentType(request, _response, next) {
   next()
 }
 
-function createUploadConcurrencyGuard(maxConcurrentUploads = 4) {
-  let activeUploads = 0
-
-  return function guard(handler) {
-    return async function guarded(request, response, next) {
-      if (activeUploads >= maxConcurrentUploads) {
-        response.set('Retry-After', '1')
-        next(new AppError(429, 'TOO_MANY_CONCURRENT_UPLOADS', 'Too many uploads in progress. Please try again shortly.'))
-        return
-      }
-      activeUploads += 1
-      let released = false
-      const release = () => {
-        if (!released) {
-          released = true
-          activeUploads -= 1
-        }
-      }
-      response.once('finish', release)
-      response.once('close', release)
-      try {
-        await handler(request, response, next)
-      } catch (error) {
-        release()
-        next(error)
-      }
-    }
-  }
-}
 
 export function createDoctorCredentialRouter(service, authenticate, { maxConcurrentUploads = 4 } = {}) {
   const router = Router()
-  const guardUpload = createUploadConcurrencyGuard(maxConcurrentUploads)
+  const guardUpload = createDocumentUploadConcurrencyGuard(maxConcurrentUploads)
+  const uploadLimiter = createRateLimiter({ windowMs: 60_000, max: 30,
+    keyGenerator: request => `doctor-credential:${request.authUser.id}`, message: 'Too many credential uploads. Retry shortly.' })
   const parseRawUpload = express.raw({
     type: () => true,
     limit: maxBinaryDocumentBytes,
@@ -93,6 +68,7 @@ export function createDoctorCredentialRouter(service, authenticate, { maxConcurr
   router.post(
     '/',
     requireCsrf,
+    uploadLimiter,
     requireSupportedUploadContentType,
     guardUpload(async (request, response) => {
       await new Promise((resolve, reject) => {

@@ -1,5 +1,7 @@
 # Doctor verification implementation and local validation
 
+Current upload protections, actual regression/preservation evidence and remaining limits: [Upload security review](UPLOAD-SECURITY-REVIEW.md). DocSentry remains disabled; see [measured feasibility](docsentry-feasibility.md).
+
 This change is based on reviewed commit `4317579050e228b4f499938242e8aaf1f4b21c4c`, on branch `feat/admin-doctor-verification`. It preserves the registration validation UX. The note that a registration review patch was untracked records the worktree state at the time this document was written; it is historical, not an ongoing project instruction. Check the current worktree to determine that patch's present status.
 
 ## Architecture and state transitions

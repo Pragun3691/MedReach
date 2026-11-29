@@ -1,3 +1,4 @@
+import { pdfBytes, pngBytes } from './helpers/document-fixtures.js'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import pg from 'pg'
@@ -28,8 +29,6 @@ function migrationSql(migration) {
   return pgm.getSql()
 }
 
-const pdfBytes = Buffer.from('%PDF-1.4\n%synthetic-shared-doc\n')
-const pngBytes = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x02])
 const password = 'Local share password 2026'
 
 withDatabase('appointment document sharing & doctor authorization integration', () => {

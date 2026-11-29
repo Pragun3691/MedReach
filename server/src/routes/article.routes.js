@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { createRateLimiter } from '../middleware/rate-limit.js'
 import { createArticleController } from '../controllers/article.controller.js'
 import {
   createArticleCoverUploadMiddleware,
@@ -30,6 +31,8 @@ export function createDoctorArticleRouter(service, authenticate, { maxConcurrent
   const controller = createArticleController(service)
   const uploadLimiter = createInFlightUploadLimiter({ maxConcurrent: maxConcurrentCoverUploads })
   const coverUploadMiddleware = createArticleCoverUploadMiddleware()
+  const coverRateLimiter = createRateLimiter({ windowMs: 60_000, max: 30,
+    keyGenerator: request => `article-cover:${request.authUser.id}`, message: 'Too many cover uploads. Retry shortly.' })
 
   router.use(noStore, authenticate, authorizeRoles('doctor'))
   router.get('/', controller.listForDoctor)
@@ -39,6 +42,7 @@ export function createDoctorArticleRouter(service, authenticate, { maxConcurrent
     '/:id/cover',
     requireCsrf,
     controller.preliminaryCoverUploadCheck,
+    coverRateLimiter,
     uploadLimiter,
     coverUploadMiddleware,
     controller.uploadCover,

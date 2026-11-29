@@ -1,5 +1,7 @@
 # MedReach Health Hub — Article Cover Images
 
+Current upload protections, actual regression/preservation evidence and remaining limits: [Upload security review](UPLOAD-SECURITY-REVIEW.md). DocSentry remains disabled; see [measured feasibility](docsentry-feasibility.md).
+
 > Central integration update (30 November 2026): see [CENTRAL-HEALTH-HUB-INTEGRATION.md](CENTRAL-HEALTH-HUB-INTEGRATION.md). The integrated branch appends article/news migrations after the original 19, uses bounded PostgreSQL cover storage by default, explicitly blocks the reserved seed identities from sign-in and the author from discovery/booking, and preserves the central test-database safeguards. Earlier filesystem-only storage, discovery-blocker and test-count statements below describe the incoming branch before integration.
 
 

@@ -1,3 +1,4 @@
+import { pdfBytes as syntheticPdf, pngBytes as syntheticPng } from './helpers/document-fixtures.js'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { down as migrationDown } from '../migrations/1790900000000_add-doctor-credential-documents.js'
@@ -8,8 +9,6 @@ import { hashPassword } from '../src/security/password.js'
 
 const hasDatabase = Boolean(process.env.TEST_DATABASE_URL)
 
-const syntheticPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
-const syntheticPng = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D])
 
 async function getCsrf(agent) {
   const res = await agent.get('/api/auth/csrf').expect(200)
@@ -141,6 +140,8 @@ describe.skipIf(!hasDatabase)('Doctor credential documents integration', () => {
     const adminDl = await adminAgent.get(`/api/admin/doctor-verifications/${verA.id}/documents/${docId}/download`).expect(200)
     expect(adminDl.headers['cache-control']).toBe('no-store')
     expect(adminDl.headers['x-content-type-options']).toBe('nosniff')
+    expect(adminDl.headers['content-security-policy']).toContain('sandbox')
+    expect(adminDl.headers['cross-origin-resource-policy']).toBe('same-origin')
     expect(adminDl.headers['content-disposition']).toContain('attachment;')
     expect(Buffer.compare(Buffer.from(adminDl.body), syntheticPdf)).toBe(0)
 

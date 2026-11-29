@@ -1,30 +1,15 @@
 import { appointmentIdSchema } from '../validation/appointment.schemas.js'
 import { documentIdSchema } from '../validation/document.schemas.js'
 
-function safeAsciiFallback(filename) {
-  const ascii = filename
-    .replaceAll(/[^\x20-\x7E]/g, '_')
-    .replaceAll(/["\\/;]/g, '_')
-    .trim()
-  return ascii || 'document'
-}
-
-function encodeRfc5987(filename) {
-  return encodeURIComponent(filename).replaceAll(
-    /['()*!]/g,
-    character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  )
-}
+import { formatAttachmentDisposition, untrustedDocumentHeaders } from '../security/document-validation.js'
 
 function sendDocumentDownload(response, document) {
-  const fallback = safeAsciiFallback(document.filename)
-  const encoded = encodeRfc5987(document.filename)
 
   response.status(200)
   response.set('Content-Type', document.mimeType)
   response.set('Content-Length', String(document.byteSize))
-  response.set('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`)
-  response.set('X-Content-Type-Options', 'nosniff')
+  response.set('Content-Disposition', formatAttachmentDisposition(document.filename))
+  response.set(untrustedDocumentHeaders)
   response.send(document.content)
 }
 

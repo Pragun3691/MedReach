@@ -1,8 +1,10 @@
+import { createDocumentUploadConcurrencyGuard } from '../middleware/document-upload-concurrency.js'
 import express, { Router } from 'express'
 import { createDocumentController } from '../controllers/document.controller.js'
 import { AppError } from '../errors/app-error.js'
 import { authorizeRoles } from '../middleware/authorize-roles.js'
 import { requireCsrf } from '../middleware/csrf.js'
+import { createRateLimiter } from '../middleware/rate-limit.js'
 
 const maxDocumentBytes = 2 * 1024 * 1024
 const defaultMaxConcurrentUploads = 4
@@ -45,56 +47,13 @@ function handleRawUploadError(error, _request, _response, next) {
   next(error)
 }
 
-function createUploadConcurrencyGuard(maxConcurrentUploads = defaultMaxConcurrentUploads) {
-  let activeUploads = 0
-
-  return function guardConcurrentUploads(handler) {
-    return async function guardedUploadPipeline(request, response, next) {
-      if (activeUploads >= maxConcurrentUploads) {
-        response.set('Retry-After', '1')
-        next(new AppError(429, 'TOO_MANY_CONCURRENT_UPLOADS', 'Too many uploads in progress. Please try again shortly.'))
-        return
-      }
-
-      activeUploads += 1
-      let released = false
-      let processing = false
-      let closed = false
-
-      const release = () => {
-        if (!released) {
-          released = true
-          activeUploads -= 1
-        }
-      }
-
-      response.once('finish', release)
-      response.once('close', () => {
-        closed = true
-        if (!processing) {
-          release()
-        }
-      })
-
-      try {
-        processing = true
-        await handler(request, response, next)
-      } catch (error) {
-        next(error)
-      } finally {
-        processing = false
-        if (closed || response.writableEnded) {
-          release()
-        }
-      }
-    }
-  }
-}
 
 export function createDocumentRouter(service, authenticate, { maxConcurrentUploads = defaultMaxConcurrentUploads } = {}) {
   const router = Router()
   const controller = createDocumentController(service)
-  const guardUpload = createUploadConcurrencyGuard(maxConcurrentUploads)
+  const guardUpload = createDocumentUploadConcurrencyGuard(maxConcurrentUploads)
+  const uploadLimiter = createRateLimiter({ windowMs: 60_000, max: 30,
+    keyGenerator: request => `patient-document:${request.authUser.id}`, message: 'Too many document uploads. Retry shortly.' })
   const parseRawUpload = express.raw({
     type: () => true,
     limit: maxDocumentBytes,
@@ -106,6 +65,7 @@ export function createDocumentRouter(service, authenticate, { maxConcurrentUploa
   router.post(
     '/',
     requireCsrf,
+    uploadLimiter,
     requireSupportedUploadContentType,
     guardUpload(async (request, response, next) => {
       await new Promise((resolve, reject) => {

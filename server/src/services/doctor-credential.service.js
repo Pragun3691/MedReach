@@ -24,7 +24,7 @@ export function createDoctorCredentialService(repository = doctorCredentialRepos
         throw new AppError(400, 'CREDENTIAL_TYPE_INVALID', 'Unsupported credential document type')
       }
 
-      const validated = validateBinaryDocumentUpload({ rawFilename, contentType, payload })
+      const validated = await validateBinaryDocumentUpload({ rawFilename, contentType, payload })
       return repository.upload({
         doctorId,
         documentType,
