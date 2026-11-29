@@ -379,4 +379,45 @@ describe('PublicArticleDetailPage', () => {
     })
     await act(async () => root.unmount())
   })
+
+  it('renders synthetic demo author as plain text without a doctor profile link while preserving genuine doctor links', async () => {
+    articleApiMock.getPublicArticle.mockResolvedValueOnce({
+      article: makePublicDetailArticle({
+        id: 91,
+        author: {
+          id: 99,
+          fullName: 'MedReach Demo Health Educator (Synthetic)',
+          qualification: 'Synthetic Demo Author Account',
+          isDemoAuthor: true,
+          specializations: [],
+        },
+      }),
+    })
+
+    const { host, root } = await renderDetail('/health-hub/91')
+
+    expect(host.textContent).toContain('MedReach Demo Health Educator (Synthetic)')
+    expect(host.textContent).toContain('Demo guide')
+    expect(host.querySelector('a[href="/doctors/99"]')).toBeNull()
+    await act(async () => root.unmount())
+
+    articleApiMock.getPublicArticle.mockResolvedValueOnce({
+      article: makePublicDetailArticle({
+        id: 92,
+        author: {
+          id: 7,
+          fullName: 'Dr. Priya Nair',
+          qualification: 'MBBS, MD',
+          isDemoAuthor: false,
+          specializations: [{ id: 2, name: 'Cardiology' }],
+        },
+      }),
+    })
+
+    const genuineRender = await renderDetail('/health-hub/92')
+    const profileLink = genuineRender.host.querySelector('a[href="/doctors/7"]')
+    expect(profileLink).not.toBeNull()
+    expect(profileLink.textContent).toContain('Dr. Priya Nair')
+    await act(async () => genuineRender.root.unmount())
+  })
 })

@@ -73,6 +73,7 @@ function mapPublicArticle(row, { includeBody = false } = {}) {
       id: Number(row.author_doctor_id),
       fullName: row.author_full_name,
       qualification: row.author_qualification,
+      isDemoAuthor: Boolean(row.author_is_demo_author),
       specializations: (row.author_specializations ?? []).map(item => ({
         id: Number(item.id),
         name: item.name,

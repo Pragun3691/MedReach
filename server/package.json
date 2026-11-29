@@ -16,6 +16,7 @@
     "verify:consultation-schema": "node --env-file=.env scripts/verify-booking-schema.js",
     "report:clinical-counts": "node --env-file=.env scripts/report-clinical-counts.js",
     "seed:public-discovery": "node --env-file=.env scripts/seed-public-discovery.js",
+    "seed:health-hub-demo": "node --env-file=.env scripts/seed-health-hub-demo.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

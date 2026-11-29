@@ -38,7 +38,8 @@ export const messages = {
     healthHub: {
       eyebrow: 'MedReach Health Hub',
       title: 'Health Education Articles',
-      copy: 'Clear, plain-language health articles authored by verified MedReach doctors.',
+      copy: 'Explore plain-language health education articles from verified MedReach doctors and clearly labelled demonstration guides.',
+      demoGuideBadge: 'Demo guide',
       disclaimerLabel: 'Educational notice:',
       disclaimerCopy: 'Articles on Health Hub are for general educational purposes only and are not a substitute for professional medical advice, diagnosis, or treatment.',
       filtersLabel: 'Search and filter health articles',
@@ -117,7 +118,8 @@ export const messages = {
     healthHub: {
       eyebrow: 'MedReach हेल्थ हब',
       title: 'स्वास्थ्य शिक्षा लेख',
-      copy: 'वेरिफाइड MedReach डॉक्टरों द्वारा लिखे गए सरल और उपयोगी स्वास्थ्य लेख।',
+      copy: 'वेरिफाइड MedReach डॉक्टरों के सरल स्वास्थ्य शिक्षा लेख और स्पष्ट रूप से चिह्नित प्रदर्शन मार्गदर्शिकाएँ पढ़ें।',
+      demoGuideBadge: 'डेमो गाइड',
       disclaimerLabel: 'शैक्षिक सूचना:',
       disclaimerCopy: 'हेल्थ हब के लेख केवल सामान्य स्वास्थ्य जानकारी के लिए हैं और ये डॉक्टर की पेशेवर सलाह, जाँच या इलाज का विकल्प नहीं हैं।',
       filtersLabel: 'स्वास्थ्य लेख खोजें और फ़िल्टर करें',

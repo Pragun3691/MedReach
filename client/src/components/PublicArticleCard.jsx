@@ -60,6 +60,11 @@ export function PublicArticleCard({ article, headingLevel = 2, interfaceLanguage
           <span className="rounded-full bg-[#f8f6f1] px-2.5 py-0.5 font-medium text-slate-700 ring-1 ring-inset ring-[#d9d1c5]">
             {articleLanguageLabel}
           </span>
+          {article.author?.isDemoAuthor && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-950 ring-1 ring-inset ring-amber-300">
+              {t('healthHub.demoGuideBadge')}
+            </span>
+          )}
         </div>
 
         <HeadingTag className="mt-3 break-words text-lg font-semibold leading-snug tracking-tight text-[#0f2747]" lang={contentLang}>

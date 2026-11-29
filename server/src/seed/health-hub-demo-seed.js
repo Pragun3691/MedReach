@@ -1,0 +1,433 @@
+import sharp from 'sharp'
+import { buildDemoCoverSvg, healthHubDemoArticles } from './health-hub-demo-data.js'
+
+export const EXPECTED_DEV_DATABASE = 'medreach_dev'
+export const EXPECTED_DEV_PORT = '5432'
+export const ALLOWED_LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
+export const ALLOWED_POSTGRES_PROTOCOLS = new Set(['postgres:', 'postgresql:'])
+export const DEMO_DOCTOR_EMAIL = 'demo.healthhub.doctor@medreach.example.test'
+export const DEMO_ADMIN_EMAIL = 'demo.healthhub.admin@medreach.example.test'
+export const DEMO_DOCTOR_FULL_NAME = 'MedReach Demo Health Educator (Synthetic)'
+export const DEMO_ADMIN_FULL_NAME = 'MedReach Demo Content Moderator (Synthetic)'
+export const DEMO_DOCTOR_QUALIFICATION = 'Synthetic Demo Author Account'
+export const DEMO_DOCTOR_REGISTRATION = 'DEMO-SYNTHETIC-001'
+export const NON_LOGIN_SEED_HASH = '$argon2id$v=19$m=65536,t=3,p=1$ZGV2ZWxvcG1lbnQtc2VlZA$bm90LXVzZWQtZm9yLWxvZ2lu'
+const SEED_ADVISORY_LOCK_KEY = 72910421
+
+export function assertLocalDevDatabaseConfig(envInput = process.env) {
+  if (envInput.NODE_ENV !== 'development') {
+    throw new Error('Development demo article seed requires NODE_ENV=development.')
+  }
+
+  if (envInput.DATABASE_SSL !== 'false') {
+    throw new Error('Development demo article seed requires DATABASE_SSL=false.')
+  }
+
+  const rawDatabaseUrl = envInput.DATABASE_URL
+  if (typeof rawDatabaseUrl !== 'string' || rawDatabaseUrl.trim() === '') {
+    throw new Error('DATABASE_URL must be configured for local development seeding.')
+  }
+
+  let parsedUrl
+  try {
+    parsedUrl = new URL(rawDatabaseUrl)
+  } catch {
+    throw new Error('Invalid DATABASE_URL format for local development seeding.')
+  }
+
+  if (
+    !ALLOWED_POSTGRES_PROTOCOLS.has(parsedUrl.protocol)
+    || !ALLOWED_LOCAL_HOSTS.has(parsedUrl.hostname)
+    || parsedUrl.port !== EXPECTED_DEV_PORT
+    || parsedUrl.pathname !== `/${EXPECTED_DEV_DATABASE}`
+    || parsedUrl.search !== ''
+    || parsedUrl.hash !== ''
+  ) {
+    throw new Error(
+      `Refusing to seed: DATABASE_URL must target local ${EXPECTED_DEV_DATABASE} on port ${EXPECTED_DEV_PORT} without query parameters or fragments.`,
+    )
+  }
+}
+
+export async function assertLiveLocalDevDatabase(pool) {
+  let dbCheck
+  try {
+    dbCheck = await pool.query('SELECT current_database() AS db_name')
+  } catch {
+    throw new Error(`Unable to verify target database ${EXPECTED_DEV_DATABASE}.`)
+  }
+
+  if (dbCheck.rows[0]?.db_name !== EXPECTED_DEV_DATABASE) {
+    throw new Error(
+      `Refusing to seed: connected database is ${dbCheck.rows[0]?.db_name ?? 'unknown'}, expected ${EXPECTED_DEV_DATABASE}.`,
+    )
+  }
+}
+
+export async function ensureSyntheticAccounts(pool) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+
+    const adminResult = await client.query(
+      `SELECT id, full_name, password_hash, role, is_enabled
+       FROM users
+       WHERE email = $1
+       FOR UPDATE`,
+      [DEMO_ADMIN_EMAIL],
+    )
+
+    let adminId
+    if (adminResult.rowCount > 0) {
+      const admin = adminResult.rows[0]
+      if (
+        admin.role !== 'admin'
+        || admin.full_name !== DEMO_ADMIN_FULL_NAME
+        || admin.password_hash !== NON_LOGIN_SEED_HASH
+        || admin.is_enabled !== true
+      ) {
+        throw new Error('Unexpected account occupies reserved synthetic admin email.')
+      }
+      adminId = Number(admin.id)
+    } else {
+      const insertedAdmin = await client.query(
+        `INSERT INTO users (full_name, email, password_hash, role, is_enabled)
+         VALUES ($1, $2, $3, 'admin', true)
+         RETURNING id`,
+        [DEMO_ADMIN_FULL_NAME, DEMO_ADMIN_EMAIL, NON_LOGIN_SEED_HASH],
+      )
+      adminId = Number(insertedAdmin.rows[0].id)
+    }
+
+    const doctorResult = await client.query(
+      `SELECT
+         u.id,
+         u.full_name,
+         u.password_hash,
+         u.role,
+         u.is_enabled,
+         dp.qualification,
+         dv.status AS verification_status,
+         dv.registration_number
+       FROM users u
+       LEFT JOIN doctor_profiles dp ON dp.user_id = u.id
+       LEFT JOIN doctor_verifications dv ON dv.doctor_id = u.id
+       WHERE u.email = $1
+       FOR UPDATE OF u`,
+      [DEMO_DOCTOR_EMAIL],
+    )
+
+    let doctorId
+    if (doctorResult.rowCount > 0) {
+      const doctor = doctorResult.rows[0]
+      if (
+        doctor.role !== 'doctor'
+        || doctor.full_name !== DEMO_DOCTOR_FULL_NAME
+        || doctor.password_hash !== NON_LOGIN_SEED_HASH
+        || doctor.is_enabled !== true
+        || doctor.qualification !== DEMO_DOCTOR_QUALIFICATION
+        || doctor.verification_status !== 'approved'
+        || doctor.registration_number !== DEMO_DOCTOR_REGISTRATION
+      ) {
+        throw new Error('Unexpected account occupies reserved synthetic doctor email.')
+      }
+      doctorId = Number(doctor.id)
+    } else {
+      const insertedDoctor = await client.query(
+        `INSERT INTO users (full_name, email, password_hash, role, is_enabled)
+         VALUES ($1, $2, $3, 'doctor', true)
+         RETURNING id`,
+        [DEMO_DOCTOR_FULL_NAME, DEMO_DOCTOR_EMAIL, NON_LOGIN_SEED_HASH],
+      )
+      doctorId = Number(insertedDoctor.rows[0].id)
+
+      await client.query(
+        `INSERT INTO doctor_profiles (
+           user_id, qualification, experience_years, bio, clinic_name,
+           clinic_city, clinic_district, default_fee
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          doctorId,
+          DEMO_DOCTOR_QUALIFICATION,
+          1,
+          'Synthetic demonstration author account used solely to populate sample Health Hub articles in local development.',
+          'MedReach Local Demo Hub',
+          'Bengaluru',
+          'Bengaluru Urban',
+          0,
+        ],
+      )
+
+      await client.query(
+        `INSERT INTO doctor_verifications (
+           doctor_id, registration_number, issuing_authority, status,
+           reviewed_by_user_id, reviewed_at
+         )
+         VALUES ($1, $2, $3, 'approved', $4, current_timestamp)`,
+        [
+          doctorId,
+          DEMO_DOCTOR_REGISTRATION,
+          'MedReach Local Demo Seed (Not Real Registration)',
+          adminId,
+        ],
+      )
+    }
+
+    await client.query('COMMIT')
+    return { doctorId, adminId }
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+function matchesDemoArticleContent(row, item, categoryId) {
+  return (
+    Number(row.category_id) === Number(categoryId)
+    && row.summary === item.summary
+    && row.body_markdown === item.bodyMarkdown
+  )
+}
+
+async function generateSyntheticCoverPng(palette) {
+  const svg = buildDemoCoverSvg(palette)
+  return sharp(Buffer.from(svg, 'utf8')).png({ compressionLevel: 9 }).toBuffer()
+}
+
+export async function seedHealthHubDemo({
+  pool,
+  articleService,
+  envInput = process.env,
+  articles = healthHubDemoArticles,
+  coverGenerator = generateSyntheticCoverPng,
+  assertTargetDatabase = async () => {
+    assertLocalDevDatabaseConfig(envInput)
+    await assertLiveLocalDevDatabase(pool)
+  },
+} = {}) {
+  await assertTargetDatabase()
+
+  const lockClient = await pool.connect()
+  try {
+    await lockClient.query('SELECT pg_advisory_lock($1)', [SEED_ADVISORY_LOCK_KEY])
+
+    const { doctorId, adminId } = await ensureSyntheticAccounts(pool)
+
+    const categoryRows = await pool.query('SELECT id, slug FROM article_categories')
+    const categoryIdBySlug = new Map(categoryRows.rows.map(row => [row.slug, Number(row.id)]))
+
+    const existingResult = await pool.query(
+      `SELECT id, category_id, language, title, summary, body_markdown, cover_image_key, status, version
+       FROM health_articles
+       WHERE author_doctor_id = $1
+       ORDER BY id ASC`,
+      [doctorId],
+    )
+
+    const existingByKey = new Map()
+    for (const row of existingResult.rows) {
+      const key = `${row.language}::${row.title}`
+      if (!existingByKey.has(key)) existingByKey.set(key, [])
+      existingByKey.get(key).push(row)
+    }
+
+    const matchedIds = new Set()
+    const created = []
+    const recovered = []
+    const skipped = []
+    const preservedModified = []
+    const preservedTerminal = []
+    const unexpected = []
+
+    for (const item of articles) {
+      const categoryId = categoryIdBySlug.get(item.categorySlug)
+      if (!categoryId) {
+        throw new Error(`Missing category slug in database: ${item.categorySlug}`)
+      }
+
+      const key = `${item.language}::${item.title}`
+      const matches = existingByKey.get(key) ?? []
+
+      if (matches.length > 1) {
+        for (const row of matches) matchedIds.add(Number(row.id))
+        unexpected.push({
+          title: item.title,
+          language: item.language,
+          reason: 'duplicate_rows_detected',
+          count: matches.length,
+        })
+        continue
+      }
+
+      let existing = matches[0] ?? null
+      if (!existing && item.sourceUrl) {
+        // Guard against title or language edits on an existing synthetic demo article
+        const unmatchedCandidate = row => (
+          !matchedIds.has(Number(row.id))
+          && !articles.some(candidate => candidate.language === row.language && candidate.title === row.title)
+          && row.body_markdown.includes(item.sourceUrl)
+        )
+        existing = existingResult.rows.find(row => unmatchedCandidate(row) && row.language === item.language)
+          ?? existingResult.rows.find(unmatchedCandidate)
+          ?? null
+
+        if (existing) {
+          matchedIds.add(Number(existing.id))
+          preservedModified.push({
+            id: Number(existing.id),
+            title: existing.title,
+            language: existing.language,
+            status: existing.status,
+          })
+          continue
+        }
+      }
+
+      if (!existing) {
+        const { article: draft } = await articleService.createDraft(doctorId, {
+          categoryId,
+          language: item.language,
+          title: item.title,
+          summary: item.summary,
+          bodyMarkdown: item.bodyMarkdown,
+        })
+
+        let current = draft
+        const coverBuffer = await coverGenerator(item.coverPalette)
+        const { article: withCover } = await articleService.uploadCover(doctorId, current.id, {
+          file: { buffer: coverBuffer },
+          version: current.version,
+          coverImageAlt: item.coverImageAlt,
+        })
+        current = withCover
+
+        const { article: submitted } = await articleService.submit(doctorId, current.id, {
+          version: current.version,
+        })
+        current = submitted
+
+        const { article: published } = await articleService.approve(adminId, current.id, {
+          version: current.version,
+        })
+
+        created.push({
+          id: published.id,
+          title: published.title,
+          category: published.category?.nameEn ?? item.categorySlug,
+          language: published.language,
+          status: published.status,
+          hasCoverImage: published.hasCoverImage,
+        })
+        continue
+      }
+
+      matchedIds.add(Number(existing.id))
+      if (!matchesDemoArticleContent(existing, item, categoryId)) {
+        preservedModified.push({
+          id: Number(existing.id),
+          title: existing.title,
+          language: existing.language,
+          status: existing.status,
+        })
+        continue
+      }
+
+      if (existing.status === 'published') {
+        skipped.push(item.title)
+        continue
+      }
+
+      if (existing.status === 'rejected' || existing.status === 'archived') {
+        preservedTerminal.push({
+          id: Number(existing.id),
+          title: existing.title,
+          language: existing.language,
+          status: existing.status,
+        })
+        continue
+      }
+
+      if (existing.status === 'draft') {
+        let currentVersion = Number(existing.version)
+        const articleId = Number(existing.id)
+
+        if (!existing.cover_image_key) {
+          const coverBuffer = await coverGenerator(item.coverPalette)
+          const { article: withCover } = await articleService.uploadCover(doctorId, articleId, {
+            file: { buffer: coverBuffer },
+            version: currentVersion,
+            coverImageAlt: item.coverImageAlt,
+          })
+          currentVersion = Number(withCover.version)
+        }
+
+        const { article: submitted } = await articleService.submit(doctorId, articleId, {
+          version: currentVersion,
+        })
+        currentVersion = Number(submitted.version)
+
+        const { article: published } = await articleService.approve(adminId, articleId, {
+          version: currentVersion,
+        })
+
+        recovered.push({
+          id: published.id,
+          title: published.title,
+          fromStatus: 'draft',
+          status: published.status,
+          hasCoverImage: published.hasCoverImage,
+        })
+        continue
+      }
+
+      if (existing.status === 'pending_review') {
+        const { article: published } = await articleService.approve(adminId, Number(existing.id), {
+          version: Number(existing.version),
+        })
+
+        recovered.push({
+          id: published.id,
+          title: published.title,
+          fromStatus: 'pending_review',
+          status: published.status,
+          hasCoverImage: published.hasCoverImage,
+        })
+        continue
+      }
+
+      unexpected.push({
+        id: Number(existing.id),
+        title: existing.title,
+        language: existing.language,
+        status: existing.status,
+        reason: 'unexpected_status',
+      })
+    }
+
+    return {
+      database: EXPECTED_DEV_DATABASE,
+      createdCount: created.length,
+      recoveredCount: recovered.length,
+      skippedCount: skipped.length,
+      preservedModifiedCount: preservedModified.length,
+      preservedTerminalCount: preservedTerminal.length,
+      unexpectedCount: unexpected.length,
+      created,
+      recovered,
+      skipped,
+      preservedModified,
+      preservedTerminal,
+      unexpected,
+    }
+  } finally {
+    try {
+      await lockClient.query('SELECT pg_advisory_unlock($1)', [SEED_ADVISORY_LOCK_KEY])
+    } catch {
+      // Ignore unlock failure if connection already closed
+    }
+    lockClient.release()
+  }
+}

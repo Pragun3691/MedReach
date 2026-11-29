@@ -193,6 +193,11 @@ export function PublicArticleDetailPage() {
                 <span className="rounded-full bg-[#f8f6f1] px-3 py-1 font-medium text-slate-700 ring-1 ring-inset ring-[#d9d1c5]">
                   {articleLanguageLabel}
                 </span>
+                {article.author?.isDemoAuthor && (
+                  <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-950 ring-1 ring-inset ring-amber-300">
+                    {t('healthHub.demoGuideBadge')}
+                  </span>
+                )}
               </div>
 
               <h1
@@ -214,7 +219,7 @@ export function PublicArticleDetailPage() {
                     {t('healthHub.writtenBy')}
                   </p>
                   <p className="mt-0.5 break-words font-semibold text-[#0f2747]">
-                    {article.author?.id ? (
+                    {article.author?.id && !article.author?.isDemoAuthor ? (
                       <Link
                         className="underline decoration-[#2c7a68]/50 underline-offset-4 hover:text-[#2c7a68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68]"
                         to={`/doctors/${article.author.id}`}

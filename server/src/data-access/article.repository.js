@@ -17,6 +17,8 @@ export class ArticleTransactionOutcomeError extends Error {
   }
 }
 
+const DEMO_AUTHOR_EMAIL = 'demo.healthhub.doctor@medreach.example.test'
+
 const publicAuthorRule = `
   u.role = 'doctor'
   AND u.is_enabled = TRUE
@@ -41,6 +43,7 @@ const publicArticleSelect = `
     c.name_en AS category_name_en,
     c.name_hi AS category_name_hi,
     u.full_name AS author_full_name,
+    (u.email = '${DEMO_AUTHOR_EMAIL}') AS author_is_demo_author,
     dp.qualification AS author_qualification,
     COALESCE((
       SELECT jsonb_agg(
