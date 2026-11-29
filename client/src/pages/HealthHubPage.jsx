@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { MedicalNewsSection } from '../components/MedicalNewsSection.jsx'
 import { PublicArticleCard } from '../components/PublicArticleCard.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
@@ -54,6 +55,7 @@ export function HealthHubPage() {
   const { language: interfaceLanguage, t } = useLanguage()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = searchParams.get('tab') === 'news' ? 'news' : 'articles'
 
   const activeQuery = useMemo(() => sanitizeSearchQuery(searchParams.get('q') ?? ''), [searchParams])
   const activeCategory = useMemo(() => sanitizeCategorySlug(searchParams.get('category') ?? ''), [searchParams])
@@ -93,7 +95,7 @@ export function HealthHubPage() {
   // Debounce search input updates to URL search params, resetting to page 1.
   useEffect(() => {
     window.clearTimeout(debounceTimerRef.current)
-    if (draftQuery === null) return undefined
+    if (activeTab !== 'articles' || draftQuery === null) return undefined
     const normalizedInput = sanitizeSearchQuery(draftQuery)
     if (normalizedInput === activeQuery) return undefined
 
@@ -114,10 +116,11 @@ export function HealthHubPage() {
       window.clearTimeout(timer)
       if (debounceTimerRef.current === timer) debounceTimerRef.current = null
     }
-  }, [activeArticleLanguage, activeCategory, activeQuery, draftQuery, setSearchParams])
+  }, [activeArticleLanguage, activeCategory, activeQuery, activeTab, draftQuery, setSearchParams])
 
   // Load predefined article categories.
   useEffect(() => {
+    if (activeTab !== 'articles') return undefined
     const controller = new AbortController()
     const targetToken = categoriesReloadToken
 
@@ -132,10 +135,11 @@ export function HealthHubPage() {
       })
 
     return () => controller.abort()
-  }, [categoriesReloadToken])
+  }, [activeTab, categoriesReloadToken])
 
   // Load public articles matching validated URL parameters.
   useEffect(() => {
+    if (activeTab !== 'articles') return undefined
     const controller = new AbortController()
     const requestId = activeRequestIdRef.current + 1
     activeRequestIdRef.current = requestId
@@ -169,7 +173,7 @@ export function HealthHubPage() {
       })
 
     return () => controller.abort()
-  }, [activeArticleLanguage, activeCategory, activeQuery, offset, reloadToken, requestKey])
+  }, [activeArticleLanguage, activeCategory, activeQuery, activeTab, offset, reloadToken, requestKey])
 
   const categories = categoriesState.items
   const categoriesLoading = categoriesState.token !== categoriesReloadToken
@@ -278,6 +282,40 @@ export function HealthHubPage() {
     )
   }, [activeArticleLanguage, activeCategory, activeQuery, setSearchParams])
 
+  const handleTabChange = useCallback(nextTab => {
+    if (nextTab === activeTab) return
+    window.clearTimeout(debounceTimerRef.current)
+    setDraftQuery(null)
+    if (nextTab === 'news') {
+      const next = new URLSearchParams()
+      next.set('tab', 'news')
+      setSearchParams(next)
+    } else {
+      setSearchParams(new URLSearchParams())
+    }
+  }, [activeTab, setSearchParams])
+
+  const articlesTabRef = useRef(null)
+  const newsTabRef = useRef(null)
+
+  const handleTabKeyDown = useCallback((event, currentTab) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault()
+      const nextTab = currentTab === 'articles' ? 'news' : 'articles'
+      handleTabChange(nextTab)
+      const targetRef = nextTab === 'news' ? newsTabRef : articlesTabRef
+      targetRef.current?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      handleTabChange('articles')
+      articlesTabRef.current?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      handleTabChange('news')
+      newsTabRef.current?.focus()
+    }
+  }, [handleTabChange])
+
   const hasActiveFilters = Boolean(activeQuery || activeCategory || activeArticleLanguage)
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT))
   const resultCountText = total === 1
@@ -299,8 +337,59 @@ export function HealthHubPage() {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
             {t('healthHub.copy')}
           </p>
+
+          <div
+            aria-label={t('healthHub.tabsLabel')}
+            className="mt-5 flex flex-wrap gap-2 border-b border-[#d9d1c5]"
+            role="tablist"
+          >
+            <button
+              aria-controls="health-hub-articles-panel"
+              aria-selected={activeTab === 'articles'}
+              className={`min-h-11 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] ${
+                activeTab === 'articles'
+                  ? 'border-[#0f2747] text-[#0f2747]'
+                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[#0f2747]'
+              }`}
+              id="health-hub-tab-articles"
+              onClick={() => handleTabChange('articles')}
+              onKeyDown={event => handleTabKeyDown(event, 'articles')}
+              ref={articlesTabRef}
+              role="tab"
+              tabIndex={activeTab === 'articles' ? 0 : -1}
+              type="button"
+            >
+              {t('healthHub.tabArticles')}
+            </button>
+            <button
+              aria-controls="health-hub-news-panel"
+              aria-selected={activeTab === 'news'}
+              className={`min-h-11 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2c7a68] ${
+                activeTab === 'news'
+                  ? 'border-[#0f2747] text-[#0f2747]'
+                  : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-[#0f2747]'
+              }`}
+              id="health-hub-tab-news"
+              onClick={() => handleTabChange('news')}
+              onKeyDown={event => handleTabKeyDown(event, 'news')}
+              ref={newsTabRef}
+              role="tab"
+              tabIndex={activeTab === 'news' ? 0 : -1}
+              type="button"
+            >
+              {t('healthHub.tabNews')}
+            </button>
+          </div>
         </div>
 
+        {activeTab === 'news' ? (
+          <MedicalNewsSection interfaceLanguage={interfaceLanguage} t={t} />
+        ) : (
+          <div
+            aria-labelledby="health-hub-tab-articles"
+            id="health-hub-articles-panel"
+            role="tabpanel"
+          >
         <div
           className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"
           role="note"
@@ -497,6 +586,8 @@ export function HealthHubPage() {
                 )}
               </>
             )}
+          </div>
+        )}
           </div>
         )}
       </main>
