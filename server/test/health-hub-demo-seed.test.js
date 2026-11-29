@@ -107,6 +107,57 @@ describe('health hub demo seed database destination guards', () => {
       assertLiveLocalDevDatabase({ query: async () => ({ rows: [{ db_name: 'medreach_dev' }] }) }),
     ).resolves.toBeUndefined()
   })
+
+  it('destroys dedicated lock connection if pg_advisory_unlock fails or returns false, and returns it when released', async () => {
+    const createMockPool = unlockImpl => {
+      const releases = []
+      let connectCount = 0
+      const lockClient = {
+        query: async sql => {
+          if (sql.includes('pg_advisory_lock')) return { rows: [] }
+          if (sql.includes('pg_advisory_unlock')) return unlockImpl()
+          throw new Error(`Unexpected lockClient query: ${sql}`)
+        },
+        release: destroy => {
+          releases.push(destroy)
+        },
+      }
+      const accountClient = {
+        query: async sql => {
+          if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [] }
+          throw new Error('Simulated seed failure after lock acquisition')
+        },
+        release: () => {},
+      }
+      const mockPool = {
+        connect: async () => {
+          connectCount += 1
+          return connectCount === 1 ? lockClient : accountClient
+        },
+      }
+      return { mockPool, releases }
+    }
+
+    const falseUnlock = createMockPool(async () => ({ rows: [{ released: false }] }))
+    await expect(
+      seedHealthHubDemo({ pool: falseUnlock.mockPool, articleService: {}, assertTargetDatabase: async () => {} }),
+    ).rejects.toThrow('Simulated seed failure')
+    expect(falseUnlock.releases).toEqual([true])
+
+    const throwingUnlock = createMockPool(async () => {
+      throw new Error('Unlock failed')
+    })
+    await expect(
+      seedHealthHubDemo({ pool: throwingUnlock.mockPool, articleService: {}, assertTargetDatabase: async () => {} }),
+    ).rejects.toThrow('Simulated seed failure')
+    expect(throwingUnlock.releases).toEqual([true])
+
+    const cleanUnlock = createMockPool(async () => ({ rows: [{ released: true }] }))
+    await expect(
+      seedHealthHubDemo({ pool: cleanUnlock.mockPool, articleService: {}, assertTargetDatabase: async () => {} }),
+    ).rejects.toThrow('Simulated seed failure')
+    expect(cleanUnlock.releases).toEqual([false])
+  })
 })
 
 const databaseUrl = process.env.DATABASE_URL
@@ -427,10 +478,16 @@ withDatabase('health hub demo seed PostgreSQL integration', () => {
       assertTargetDatabase: async () => {},
     })
     expect(afterEditRun.createdCount).toBe(0)
-    expect(afterEditRun.preservedModifiedCount).toBe(1)
+    expect(afterEditRun.preservedUnmatchedCount).toBeGreaterThanOrEqual(1)
+    expect(afterEditRun.preservedUnmatched.some(item => item.title === 'Edited Diabetes Guide Title')).toBe(true)
+    expect(afterEditRun.unexpectedCount).toBe(1)
+    expect(afterEditRun.unexpected[0].reason).toBe('unmatched_existing_records_present')
 
     const afterCount = await pool.query('SELECT COUNT(*)::int AS count FROM health_articles WHERE author_doctor_id = $1', [doctorId])
     expect(afterCount.rows[0].count).toBe(beforeCount.rows[0].count)
+
+    // Clear test-only articles in the ephemeral medreach_test schema before concurrent seed check
+    await pool.query('TRUNCATE TABLE article_moderation_events, article_revisions, health_articles')
 
     // Concurrent seed execution on a fresh set of custom articles creates each article exactly once
     const concurrentArticles = [
@@ -480,5 +537,80 @@ withDatabase('health hub demo seed PostgreSQL integration', () => {
       [doctorId],
     )
     expect(concurrentRows.rows[0].count).toBe(2)
+  })
+
+  it('does not auto-publish previously withdrawn or user-modified drafts even if text matches seed content', async () => {
+    const { doctorId } = await ensureSyntheticAccounts(pool)
+
+    const withdrawalArticles = [
+      {
+        categorySlug: 'general-health',
+        language: 'en',
+        title: 'Withdrawn Demo Draft',
+        summary: 'Demo educational summary: Withdrawn draft test.',
+        coverImageAlt: 'Withdrawn alt',
+        coverPalette: { bgStart: '#000', bgEnd: '#111', accent: '#fff', motif: 'water' },
+        bodyMarkdown: 'Educational body text that is comfortably over fifty non-whitespace characters.',
+      },
+      {
+        categorySlug: 'general-health',
+        language: 'en',
+        title: 'User Edited And Reverted Draft',
+        summary: 'Demo educational summary: Reverted draft test.',
+        coverImageAlt: 'Reverted alt',
+        coverPalette: { bgStart: '#000', bgEnd: '#111', accent: '#fff', motif: 'water' },
+        bodyMarkdown: 'Educational body text that is comfortably over fifty non-whitespace characters.',
+      },
+    ]
+
+    // 1. Submitted then withdrawn back to draft (text still matches original seed content)
+    const { article: w1 } = await service.createDraft(doctorId, {
+      categoryId: 1,
+      language: 'en',
+      title: withdrawalArticles[0].title,
+      summary: withdrawalArticles[0].summary,
+      bodyMarkdown: withdrawalArticles[0].bodyMarkdown,
+    })
+    const { article: s1 } = await service.submit(doctorId, w1.id, { version: w1.version })
+    await service.withdraw(doctorId, s1.id, { version: s1.version })
+
+    // 2. Draft modified via update() then reverted back to exact original text (version > 1)
+    const { article: m1 } = await service.createDraft(doctorId, {
+      categoryId: 1,
+      language: 'en',
+      title: withdrawalArticles[1].title,
+      summary: withdrawalArticles[1].summary,
+      bodyMarkdown: withdrawalArticles[1].bodyMarkdown,
+    })
+    const { article: m2 } = await service.update(doctorId, m1.id, {
+      version: m1.version,
+      summary: 'Temporary user edit',
+    })
+    await service.update(doctorId, m2.id, {
+      version: m2.version,
+      summary: withdrawalArticles[1].summary,
+    })
+
+    const result = await seedHealthHubDemo({
+      pool,
+      articleService: service,
+      articles: withdrawalArticles,
+      coverGenerator: async () => tinyPngBuffer,
+      assertTargetDatabase: async () => {},
+    })
+
+    expect(result.createdCount).toBe(0)
+    expect(result.recoveredCount).toBe(0)
+    expect(result.preservedWithdrawnCount).toBe(1)
+    expect(result.preservedModifiedCount).toBe(1)
+
+    const statuses = await pool.query(
+      `SELECT title, status FROM health_articles WHERE author_doctor_id = $1 AND title = ANY($2::text[]) ORDER BY title`,
+      [doctorId, [withdrawalArticles[0].title, withdrawalArticles[1].title]],
+    )
+    expect(statuses.rows).toEqual([
+      { title: withdrawalArticles[1].title, status: 'draft' },
+      { title: withdrawalArticles[0].title, status: 'draft' },
+    ])
   })
 })

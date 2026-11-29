@@ -185,10 +185,12 @@ export async function ensureSyntheticAccounts(pool) {
 }
 
 function matchesDemoArticleContent(row, item, categoryId) {
+  const expectedAlt = row.cover_image_key ? item.coverImageAlt : null
   return (
     Number(row.category_id) === Number(categoryId)
     && row.summary === item.summary
     && row.body_markdown === item.bodyMarkdown
+    && (row.cover_image_alt ?? null) === expectedAlt
   )
 }
 
@@ -211,8 +213,12 @@ export async function seedHealthHubDemo({
   await assertTargetDatabase()
 
   const lockClient = await pool.connect()
+  let lockAcquired = false
+  let destroyLockConnection = false
+
   try {
     await lockClient.query('SELECT pg_advisory_lock($1)', [SEED_ADVISORY_LOCK_KEY])
+    lockAcquired = true
 
     const { doctorId, adminId } = await ensureSyntheticAccounts(pool)
 
@@ -220,26 +226,54 @@ export async function seedHealthHubDemo({
     const categoryIdBySlug = new Map(categoryRows.rows.map(row => [row.slug, Number(row.id)]))
 
     const existingResult = await pool.query(
-      `SELECT id, category_id, language, title, summary, body_markdown, cover_image_key, status, version
-       FROM health_articles
-       WHERE author_doctor_id = $1
-       ORDER BY id ASC`,
+      `SELECT
+         a.id,
+         a.category_id,
+         a.language,
+         a.title,
+         a.summary,
+         a.body_markdown,
+         a.cover_image_key,
+         a.cover_image_alt,
+         a.status,
+         a.version,
+         EXISTS (
+           SELECT 1
+           FROM article_moderation_events ame
+           WHERE ame.article_id = a.id
+             AND ame.action = 'withdrawn'
+         ) AS has_been_withdrawn
+       FROM health_articles a
+       WHERE a.author_doctor_id = $1
+       ORDER BY a.id ASC`,
       [doctorId],
     )
 
+    const expectedKeys = new Set(articles.map(item => `${item.language}::${item.title}`))
     const existingByKey = new Map()
+    const preservedUnmatched = []
+
     for (const row of existingResult.rows) {
       const key = `${row.language}::${row.title}`
+      if (!expectedKeys.has(key)) {
+        preservedUnmatched.push({
+          id: Number(row.id),
+          title: row.title,
+          language: row.language,
+          status: row.status,
+        })
+        continue
+      }
       if (!existingByKey.has(key)) existingByKey.set(key, [])
       existingByKey.get(key).push(row)
     }
 
-    const matchedIds = new Set()
     const created = []
     const recovered = []
     const skipped = []
     const preservedModified = []
     const preservedTerminal = []
+    const preservedWithdrawn = []
     const unexpected = []
 
     for (const item of articles) {
@@ -252,7 +286,6 @@ export async function seedHealthHubDemo({
       const matches = existingByKey.get(key) ?? []
 
       if (matches.length > 1) {
-        for (const row of matches) matchedIds.add(Number(row.id))
         unexpected.push({
           title: item.title,
           language: item.language,
@@ -262,31 +295,16 @@ export async function seedHealthHubDemo({
         continue
       }
 
-      let existing = matches[0] ?? null
-      if (!existing && item.sourceUrl) {
-        // Guard against title or language edits on an existing synthetic demo article
-        const unmatchedCandidate = row => (
-          !matchedIds.has(Number(row.id))
-          && !articles.some(candidate => candidate.language === row.language && candidate.title === row.title)
-          && row.body_markdown.includes(item.sourceUrl)
-        )
-        existing = existingResult.rows.find(row => unmatchedCandidate(row) && row.language === item.language)
-          ?? existingResult.rows.find(unmatchedCandidate)
-          ?? null
-
-        if (existing) {
-          matchedIds.add(Number(existing.id))
-          preservedModified.push({
-            id: Number(existing.id),
-            title: existing.title,
-            language: existing.language,
-            status: existing.status,
+      if (matches.length === 0) {
+        if (preservedUnmatched.length > 0) {
+          unexpected.push({
+            title: item.title,
+            language: item.language,
+            reason: 'unmatched_existing_records_present',
           })
           continue
         }
-      }
 
-      if (!existing) {
         const { article: draft } = await articleService.createDraft(doctorId, {
           categoryId,
           language: item.language,
@@ -324,7 +342,7 @@ export async function seedHealthHubDemo({
         continue
       }
 
-      matchedIds.add(Number(existing.id))
+      const existing = matches[0]
       if (!matchesDemoArticleContent(existing, item, categoryId)) {
         preservedModified.push({
           id: Number(existing.id),
@@ -351,6 +369,27 @@ export async function seedHealthHubDemo({
       }
 
       if (existing.status === 'draft') {
+        if (existing.has_been_withdrawn) {
+          preservedWithdrawn.push({
+            id: Number(existing.id),
+            title: existing.title,
+            language: existing.language,
+            status: existing.status,
+          })
+          continue
+        }
+
+        const maxInitialSeedDraftVersion = existing.cover_image_key ? 2 : 1
+        if (Number(existing.version) > maxInitialSeedDraftVersion) {
+          preservedModified.push({
+            id: Number(existing.id),
+            title: existing.title,
+            language: existing.language,
+            status: existing.status,
+          })
+          continue
+        }
+
         let currentVersion = Number(existing.version)
         const articleId = Number(existing.id)
 
@@ -414,20 +453,32 @@ export async function seedHealthHubDemo({
       skippedCount: skipped.length,
       preservedModifiedCount: preservedModified.length,
       preservedTerminalCount: preservedTerminal.length,
+      preservedWithdrawnCount: preservedWithdrawn.length,
+      preservedUnmatchedCount: preservedUnmatched.length,
       unexpectedCount: unexpected.length,
       created,
       recovered,
       skipped,
       preservedModified,
       preservedTerminal,
+      preservedWithdrawn,
+      preservedUnmatched,
       unexpected,
     }
   } finally {
-    try {
-      await lockClient.query('SELECT pg_advisory_unlock($1)', [SEED_ADVISORY_LOCK_KEY])
-    } catch {
-      // Ignore unlock failure if connection already closed
+    if (lockAcquired) {
+      try {
+        const unlockResult = await lockClient.query(
+          'SELECT pg_advisory_unlock($1) AS released',
+          [SEED_ADVISORY_LOCK_KEY],
+        )
+        if (unlockResult.rows[0]?.released !== true) {
+          destroyLockConnection = true
+        }
+      } catch {
+        destroyLockConnection = true
+      }
     }
-    lockClient.release()
+    lockClient.release(destroyLockConnection)
   }
 }
