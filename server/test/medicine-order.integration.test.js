@@ -85,6 +85,19 @@ describe.skipIf(!testDatabaseUrl)('transactional medicine orders PostgreSQL inte
     return catalog.create({ name: 'Bela Fictional', nameHi: 'बेला', manufacturer: 'Demo Labs', strength: 'demo', dosageForm: 'tablet', category: 'other', prescriptionClassification: 'otc', sellingUnit: 'tablet', price: '0.10', stockQuantity: 10, isActive: true })
   }
   async function stock(id = medicine.id) { return (await pool.query('SELECT stock_quantity FROM medicines WHERE id=$1', [id])).rows[0].stock_quantity }
+  it('recovers only the owning committed order without additional stock/allocation writes, and never treats absence as cancelled', async()=>{
+    await rx();await complete()
+    const payload=checkout()
+    expect(await orders.reconcile(patientId,{idempotencyKey:payload.idempotencyKey})).toEqual({resolved:false})
+    const placed=await place(payload)
+    const state=await databaseState()
+    const recovered=await orders.reconcile(patientId,{idempotencyKey:payload.idempotencyKey})
+    expect(recovered.resolved).toBe(true);expect(recovered.order).toEqual(placed.order)
+    expect(await databaseState()).toEqual(state)
+    expect(await orders.reconcile(await otherPatient(),{idempotencyKey:payload.idempotencyKey})).toEqual({resolved:false})
+    expect((await orders.reconcile(patientId,{idempotencyKey:payload.idempotencyKey})).order.id).toBe(placed.order.id)
+    expect(await stock()).toBe(8)
+  })
   async function otherPatient() {
     const id = (await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES ('Other Demo Patient',$1,'synthetic','patient') RETURNING id", [randomUUID()+'@example.test'])).rows[0].id
     await pool.query('INSERT INTO patient_profiles(user_id) VALUES ($1)', [id])

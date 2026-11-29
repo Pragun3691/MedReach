@@ -73,7 +73,7 @@ describe('PublicHeader role-aware navigation', () => {
   it('groups Patient purchasing navigation behind a single Medicines entry in each responsive header', async()=>{
     localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'12',quantity:3}]))
     const {host,root}=await renderHeader({id:1,fullName:'Demo Patient',role:'patient'},'/medicines')
-    expect(host.querySelectorAll('a[href="/medicines"]')).toHaveLength(2)
+    expect(host.querySelectorAll('a[href="/medicines"]')).toHaveLength(1)
     expect(host.querySelector('a[href="/cart"],a[href="/orders"]')).toBeNull()
     expect(host.querySelector('[aria-label="Cart: 3 units"]')).toBeNull()
     await act(async()=>root.unmount())
@@ -104,8 +104,11 @@ describe('PublicHeader role-aware navigation', () => {
   it('preserves Find Doctors navigation for a patient', async () => {
     const { host, root } = await renderHeader({ id: 1, fullName: 'Ananya Rao', role: 'patient' })
     expect(host.querySelector('a.brand-slot')?.getAttribute('href')).toBe('/')
-    expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(2)
-    expect(host.querySelectorAll('a[href="/appointments"]')).toHaveLength(2)
+    expect(host.querySelectorAll('a[href="/doctors"]')).toHaveLength(1)
+    expect(host.querySelectorAll('a[href="/appointments"]')).toHaveLength(1)
+    const nav=host.querySelector('nav[aria-label="Primary navigation"]')
+    expect([...nav.querySelectorAll('a')].map(a=>a.getAttribute('href'))).toEqual(['/doctors','/appointments','/medicines','/notifications','/profile'])
+    expect([...nav.children].findIndex(el=>el.getAttribute('role')==='group')).toBeGreaterThan([...nav.children].findIndex(el=>el.getAttribute('href')==='/notifications'))
     await act(async () => root.unmount())
   })
 

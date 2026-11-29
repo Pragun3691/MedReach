@@ -13,6 +13,9 @@ export function canonicalCheckout(input) {
 }
 export function createMedicineOrderService(repository = medicineOrderRepository) {
   return {
+    async reconcile(patientId, { idempotencyKey }) {
+      return repository.reconcile(patientId, idempotencyKey)
+    },
     async place(patientId, input) {
       const payload = canonicalCheckout(input)
       const hash = createHash('sha256').update(JSON.stringify(payload)).digest('hex')

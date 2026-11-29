@@ -18,6 +18,17 @@ beforeEach(() => { window.localStorage.clear(); cart = null })
 afterEach(async () => { if (root) await act(async () => root.unmount()); root = null; document.body.replaceChildren(); vi.restoreAllMocks() })
 
 describe('marketplace cart storage', () => {
+  it('records checkout cleanup atomically and does not consume newly added quantities on a repeated recovery',async()=>{
+    await render();await act(async()=>cart.add('1',5))
+    await act(async()=>cart.consume([{medicineId:'1',quantity:2}],'synthetic-checkout-key-1'))
+    expect(cart.count).toBe(3)
+    await act(async()=>cart.add('1',4))
+    await act(async()=>cart.consume([{medicineId:'1',quantity:2}],'synthetic-checkout-key-1'))
+    expect(cart.count).toBe(7)
+    await act(async()=>root.unmount());root=null;await render()
+    await act(async()=>cart.consume([{medicineId:'1',quantity:2}],'synthetic-checkout-key-1'))
+    expect(cart.count).toBe(7)
+  })
   it.each(['bad json','null','{}','[{"medicineId":"01","quantity":1}]','[{"medicineId":"1","quantity":0}]','[{"medicineId":"1","quantity":1001}]','[{"medicineId":"1","quantity":1,"price":"1.00"}]','[{"medicineId":"1","quantity":1},{"medicineId":"1","quantity":2}]'])('rejects corrupted storage %s', raw => {
     expect(parseStoredCart(raw)).toEqual([])
   })

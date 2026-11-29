@@ -33,22 +33,25 @@ function AccountCart({ patientId, children }) {
     pending.current=result
     return result
   }
-  function mutate(operation, id, quantity, maximum = 1000) {
+  function mutate(operation, id, quantity, maximum = 1000, checkoutKey) {
     if (!key || !active.current) return { ok: false, code: 'patientOnly' }
-    return cartLock(()=>writeMutation(operation,id,quantity,maximum))
+    return cartLock(()=>writeMutation(operation,id,quantity,maximum,checkoutKey))
   }
-  function writeMutation(operation, id, quantity, maximum) {
+  function writeMutation(operation, id, quantity, maximum, checkoutKey) {
     if (!key || !active.current) return { ok: false, code: 'patientOnly' }
     // Re-read before edits to incorporate changes made in another tab where possible.
     const fresh = read(key)
     const base = fresh.storageAvailable && current.current.storageAvailable ? fresh : current.current
+    if (checkoutKey && base.settledCheckouts?.includes(checkoutKey)) return {ok:true,storageAvailable:fresh.storageAvailable}
+    if (checkoutKey && (typeof checkoutKey !== 'string' || checkoutKey.length < 16 || checkoutKey.length > 100 || (base.settledCheckouts?.length ?? 0) >= 1000)) return {ok:false,code:'retryStorageError'}
     const items = base.items
     const purchased = operation === 'consume' ? new Map(id.map(item => [item.medicineId, item.quantity])) : null
     const result = purchased ? { ok: true, items: items.map(item => ({ ...item, quantity: Math.max(0, item.quantity - (purchased.get(item.medicineId) ?? 0)) })).filter(item => item.quantity > 0) } : changeCart(items, operation, id, quantity)
     if (!result.ok) return result
     if (operation === 'add' && result.items.find(item => item.medicineId === id)?.quantity > maximum) return { ok: false, code: 'invalidQuantity' }
     let storageAvailable = fresh.storageAvailable
-    const next={...base,items:result.items,automatic:sourceAfterMutation(base,result.items,operation)}
+    const next={...base,items:result.items,automatic:sourceAfterMutation(base,result.items,operation),
+      ...(checkoutKey ? {version:2,settledCheckouts:[...(base.settledCheckouts??[]),checkoutKey]} : {})}
     try { window.localStorage.setItem(key, serializeCartEnvelope(next)) } catch { storageAvailable = false }
     publish({ ...next, storageAvailable })
     return { ok: true, storageAvailable }
@@ -78,7 +81,7 @@ function AccountCart({ patientId, children }) {
   const value = { ...state, count: state.items.reduce((count, item) => count + item.quantity, 0),
     synchronize, syncFeedback, setSyncFeedback, dismissSyncFeedback:()=>setSyncFeedback(null), flush:()=>pending.current,
     add: (id, quantity, maximum) => mutate('add', id, quantity, maximum), update: (id, quantity) => mutate('update', id, quantity),
-    remove: id => mutate('remove', id), clear: () => mutate('clear'), consume: items => mutate('consume', items),
+    remove: id => mutate('remove', id), clear: () => mutate('clear'), consume: (items, checkoutKey) => mutate('consume', items, undefined, undefined, checkoutKey),
     sync: () => { if (key && active.current) { const fresh = read(key); if (fresh.storageAvailable) publish(fresh) } },
     snapshot: () => { const fresh = read(key); return fresh.storageAvailable && current.current.storageAvailable ? fresh.items : current.current.items } }
   return <MarketplaceCartContext.Provider value={value}>{children}</MarketplaceCartContext.Provider>

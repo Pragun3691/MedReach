@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PrescriptionMedicineEditor } from './PrescriptionMedicineEditor.jsx'
 import { useMarketplace } from '../hooks/useMarketplace.js'
 import { isMarketplaceId } from '../lib/marketplace-cart.js'
@@ -41,6 +41,27 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
   const initial = useMemo(() => editableDraft(consultation), [consultation])
   const [draft, setDraft] = useState(initial)
   const [finishOpen, setFinishOpen] = useState(false)
+  const dialogRef = useRef(null)
+  const pendingRef = useRef(pending)
+  useEffect(() => { pendingRef.current = pending }, [pending])
+  useEffect(() => {
+    if (!finishOpen) return
+    const previous = document.activeElement
+    const dialog = dialogRef.current
+    const focusable = () => [...dialog.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]')]
+    ;(focusable()[0] ?? dialog).focus()
+    function keydown(event) {
+      if (event.key === 'Escape' && !pendingRef.current) { event.preventDefault(); setFinishOpen(false) }
+      if (event.key !== 'Tab') return
+      const elements = focusable()
+      if (!elements.length) { event.preventDefault(); dialog.focus(); return }
+      const first = elements[0], last = elements.at(-1)
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', keydown)
+    return () => { document.removeEventListener('keydown', keydown); if(previous?.isConnected)previous.focus() }
+  }, [finishOpen])
   const [localError, setLocalError] = useState('')
   const dirty = JSON.stringify(savePayload(draft)) !== JSON.stringify(savePayload(initial))
   const editable = consultation.editable
@@ -106,6 +127,6 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
     {editable && <footer className="clinical-workspace__actions"><span aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span><div><button className="consultation-secondary-button" disabled={pending || !dirty} onClick={save} type="button">{pending === 'save' ? 'Saving…' : 'Save changes'}</button><button className="consultation-primary-button" disabled={Boolean(pending)} onClick={() => setFinishOpen(true)} type="button">Finish consultation</button></div></footer>}
     {(localError || error) && <p className="consultation-action-error" role="alert">{localError || error}</p>}
 
-    {finishOpen && <div className="consultation-dialog-backdrop" role="presentation"><section aria-labelledby="finish-heading" aria-modal="true" className="consultation-dialog" role="dialog"><p className="consultation-dialog__eyebrow">Complete appointment</p><h2 id="finish-heading">Finish consultation?</h2><p className="consultation-dialog__intro">Finishing will complete this appointment and lock the consultation notes, prescription and follow-up details from further editing.</p><div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={Boolean(pending)} onClick={() => setFinishOpen(false)} type="button">Cancel</button><button className="consultation-primary-button" disabled={Boolean(pending)} onClick={finish} type="button">{pending ? 'Please wait…' : 'Finish consultation'}</button></div></section></div>}
+    {finishOpen && <div className="consultation-dialog-backdrop" role="presentation"><section ref={dialogRef} tabIndex={-1} aria-labelledby="finish-heading" aria-modal="true" className="consultation-dialog" role="dialog"><p className="consultation-dialog__eyebrow">{m('completeAppointment')}</p><h2 id="finish-heading">{m('finishConsultationQuestion')}</h2><p className="consultation-dialog__intro">{m('finishConsultationWarning')}</p><div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={Boolean(pending)} onClick={() => setFinishOpen(false)} type="button">{m('cancelAction')}</button><button className="consultation-primary-button" disabled={Boolean(pending)} onClick={finish} type="button">{m(pending?'pleaseWait':'finishConsultationAction')}</button></div></section></div>}
   </section>
 }

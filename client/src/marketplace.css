@@ -1,5 +1,5 @@
 .marketplace-frame { --mp-navy:#15334f; --mp-mint:#e7f1ec; --mp-green:#246756; --mp-line:#dce3df; color:var(--mp-navy); }
-.prescription-sync-banner { margin:1rem auto; max-width:1200px; padding:1rem 1.25rem; border:1px solid #b8d5c5; border-radius:12px; background:#edf6ef; color:#174e43; font-size:.85rem; line-height:1.7; }.prescription-sync-banner>div { display:flex; flex-wrap:wrap; gap:1.2rem; margin-top:.5rem; }.prescription-sync-banner :is(a,button) { text-decoration:underline; min-height:40px; padding:.3rem; }.prescription-sync-banner :is(a,button):focus-visible { outline:3px solid #3a8775; outline-offset:2px; }.cart-source-heading { margin:1rem 0; }.cart-source-heading h2 { font-size:1.15rem; font-weight:650; }.prescription-source { display:inline-block; margin-top:.4rem; padding:.2rem .5rem; border-radius:5px; background:#e3f1e6; color:#246348; font-size:.72rem; }
+.prescription-sync-banner { position:fixed; z-index:70; inset:auto 1rem 1rem auto; width:min(370px,calc(100% - 2rem)); padding:.8rem 1rem; border:1px solid #b8d5c5; border-radius:12px; background:#f5faf6; box-shadow:0 8px 30px #15334f22; color:#174e43; font-size:.8rem; line-height:1.55; }.prescription-sync-banner>div { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:.3rem; }.prescription-sync-banner :is(a,button) { text-decoration:underline; min-height:40px; padding:.3rem; }.prescription-sync-banner :is(a,button):focus-visible { outline:3px solid #3a8775; outline-offset:2px; }.cart-source-heading { margin:1rem 0; }.cart-source-heading h2 { font-size:1.15rem; font-weight:650; }.prescription-source { display:inline-block; margin-top:.4rem; padding:.2rem .5rem; border-radius:5px; background:#e3f1e6; color:#246348; font-size:.72rem; }
 .marketplace-main { padding-top:0; padding-bottom:4rem; min-width:0; }
 .marketplace-frame :where(input,select,textarea,button,a):focus-visible { outline:3px solid #3a8775; outline-offset:3px; }
 .marketplace-frame :where(button,a,input,select,textarea) { transition:background-color .15s,border-color .15s; }
@@ -32,11 +32,11 @@
 .medicine-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.1rem; }
 .medicine-card { display:flex; flex-direction:column; border:1px solid var(--mp-line); background:#fff; border-radius:15px; padding:.85rem; box-shadow:0 4px 16px #0f274704; }
 .medicine-card:hover { border-color:#a2bdb0; box-shadow:0 8px 25px #0f27470a; }
-.medicine-image { background:linear-gradient(140deg,#f2f5f0,#e7efe9); }
-.medicine-image img { width:100%; height:100%; object-fit:contain; }
-.medicine-card .medicine-image { height:180px; }
+.medicine-image { position:relative; background:#f5efe5; }
+.medicine-image img { position:absolute; inset:0; width:100%; height:100%; min-height:0; object-fit:contain; }
+.medicine-card .medicine-image { height:210px; }
 .medicine-card > span { align-self:flex-start; font-size:.65rem; letter-spacing:.02em; }
-.medicine-card h2 { font-size:1rem; line-height:1.5; min-height:3rem; }
+.medicine-card h2 { font-size:1rem; line-height:1.5; }
 .medicine-card > p { font-size:.78rem; }
 .medicine-card > a { margin-bottom:.5rem; }
 .medicine-price { font-size:1.3rem!important; font-weight:700; color:var(--mp-navy); margin-top:.85rem; }
@@ -48,6 +48,12 @@
 .purchase-controls-compact p { line-height:1.5; }
 .purchase-controls-compact p[role=status]:empty { display:none; }
 .purchase-controls-compact button { width:100%; font-size:.82rem; }
+@supports (grid-template-rows:subgrid) {
+  .medicine-card { display:grid; grid-row:span 8; grid-template-rows:subgrid; row-gap:0; }
+}
+.purchase-controls-compact { display:flex; flex-direction:column; gap:.45rem; padding-top:.75rem; }
+.purchase-controls-compact > div { margin-top:auto; }
+.purchase-controls-compact > * { margin-block:0; }
 .marketplace-muted { color:#68766f; font-size:.82rem; line-height:1.7; }
 .marketplace-primary { display:inline-flex; justify-content:center; align-items:center; min-height:46px; border-radius:9px; background:var(--mp-green); padding:.7rem 1.2rem; color:white; text-decoration:none; font-weight:650; font-size:.88rem; }
 .marketplace-primary:hover { background:#174e43; }

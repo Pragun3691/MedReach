@@ -5,7 +5,7 @@ export const MAX_PROCESSED_PRESCRIPTIONS = 5000
 const markerValid = value => typeof value === 'string' && value.split(':').length === 2 && value.split(':').every(isMarketplaceId)
 const quantityString = value => typeof value === 'string' && /^\d{1,30}$/.test(value)
 export function readCartEnvelope(raw) {
-  const empty = { version: 1, items: [], processed: [], automatic: {}, autoBlocked: false }
+  const empty = { version: 1, items: [], processed: [], automatic: {}, autoBlocked: false, settledCheckouts: [] }
   if (raw === null) return empty
   try {
     if (raw.length > 1_000_000) return { ...empty, version:2, autoBlocked:true }
@@ -17,14 +17,16 @@ export function readCartEnvelope(raw) {
       || value.processed.length > MAX_PROCESSED_PRESCRIPTIONS || !value.processed.every(markerValid)
       || new Set(value.processed).size !== value.processed.length || !value.automatic || typeof value.automatic !== 'object' || Array.isArray(value.automatic)
       || (value.autoBlocked !== undefined && typeof value.autoBlocked !== 'boolean')) return blocked()
+    const settled = value.settledCheckouts ?? []
+    if (!Array.isArray(settled) || settled.length > 1000 || !settled.every(key => typeof key === 'string' && key.length >= 16 && key.length <= 100) || new Set(settled).size !== settled.length) return blocked()
     for (const [id,count] of Object.entries(value.automatic)) {
       if (!isMarketplaceId(id) || !Number.isInteger(count) || count < 1 || count > (items.find(item=>item.medicineId===id)?.quantity ?? 0)) return blocked()
     }
-    return { version:2, items, processed:value.processed, automatic:value.automatic, autoBlocked:Boolean(value.autoBlocked) }
+    return { version:2, items, processed:value.processed, automatic:value.automatic, autoBlocked:Boolean(value.autoBlocked), settledCheckouts:settled }
   } catch { return { ...empty, version:2, autoBlocked:true } }
 }
 export function serializeCartEnvelope(state) {
-  return JSON.stringify(state.version===2 ? {version:2,items:state.items,processed:state.processed,automatic:state.automatic,autoBlocked:state.autoBlocked} : state.items)
+  return JSON.stringify(state.version===2 ? {version:2,items:state.items,processed:state.processed,automatic:state.automatic,autoBlocked:state.autoBlocked,...(state.settledCheckouts?.length ? {settledCheckouts:state.settledCheckouts} : {})} : state.items)
 }
 export function sourceAfterMutation(state, items, operation) {
   const automatic={}
@@ -70,5 +72,5 @@ export function mergePrescriptionSync(state, candidates, now) {
     if(addition<Number(prescribed)||usable.length<rows.length||!prescribed)skipped++
   }
   for(const row of fresh)processed.add(`${row.consultationId}:${row.prescriptionItemId}`)
-  return {ok:true, state:{version:2,items,automatic,processed:[...processed],autoBlocked:false},addedProducts,addedUnits,skipped,newPrescriptions:fresh.length}
+  return {ok:true, state:{version:2,items,automatic,processed:[...processed],autoBlocked:false,settledCheckouts:state.settledCheckouts??[]},addedProducts,addedUnits,skipped,newPrescriptions:fresh.length}
 }

@@ -71,6 +71,7 @@ function NotificationEntry({ userId, inverse = false, editorial = false, t }) {
 
 export function PublicHeader({ overlay = false, editorial = false, forceEnglish = false }) {
   const { status, currentUser, logout } = useAuth()
+  const patient = status === 'authenticated' && currentUser?.role === 'patient'
   const pathname = useLocation().pathname
   const marketplacePage = /^\/(medicines|cart|checkout|orders|admin\/medicines|admin\/medicine-orders)(\/|$)/.test(pathname)
   const languageState = useLanguage()
@@ -80,7 +81,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
   const appointmentPath = currentUser?.role === 'admin' ? '/admin/doctor-verifications' : currentUser?.role === 'doctor' ? '/doctor/appointments' : '/appointments'
   const profilePath = currentUser?.role === 'patient' ? '/profile' : currentUser?.role === 'doctor' ? '/doctor/profile' : null
   const brandPath = roleDefaultDestination(currentUser?.role)
-  const showLanguageToggle = !forceEnglish
+  const showLanguageToggle = !forceEnglish || patient
   const t = showLanguageToggle ? languageState.t : (key, values) => translateMessage('en', key, values)
   const appointmentLabel = currentUser?.role === 'admin'
     ? (marketplacePage && !forceEnglish ? marketplaceText(languageState.language, 'verificationNavigation') : t('navigation.doctorVerification'))
@@ -116,17 +117,18 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
 
   return (
     <header className={`${overlay ? 'fixed inset-x-0 top-0 z-50' : 'sticky top-0 z-50'} border-b transition-[background-color,border-color,box-shadow,backdrop-filter] duration-300 ${inverse ? 'border-white/15 bg-transparent' : overlay ? 'border-slate-200/90 bg-[#F8F6F1]/95 shadow-[0_10px_30px_-24px_rgba(15,39,71,0.7)] backdrop-blur-md' : editorial ? 'border-[#D9D1C5] bg-[#F3EFE6] shadow-[0_10px_30px_-25px_rgba(15,39,71,0.55)] backdrop-blur-md' : 'border-[#D9D1C5] bg-[#F3EFE6] shadow-[0_10px_30px_-24px_rgba(15,39,71,0.7)] backdrop-blur-md'}`}>
-      <div className={`mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 transition-[min-height] duration-300 sm:gap-3 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
+      <div className={`${patient ? 'patient-header-row' : ''} mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 transition-[min-height] duration-300 sm:gap-3 sm:px-8 lg:px-10 ${hasScrolled ? 'min-h-16' : 'min-h-[4.75rem]'}`}>
         <Brand inverse={inverse} label={t('common.medreachHome')} to={brandPath} />
 
-        <nav className="public-header-nav flex flex-wrap items-center justify-end gap-x-3 gap-y-2 py-2 sm:gap-x-5 lg:gap-x-8" aria-label={t('navigation.primary')}>
-          <div className="hidden md:block"><MarketplaceNavigation inverse={inverse} /></div>
-          {(!currentUser || currentUser.role === 'patient') && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
-          {status === 'authenticated' && currentUser && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to={appointmentPath}>{appointmentLabel}</NavLink>}
+        <nav className={`${patient ? 'patient-header-nav' : ''} public-header-nav flex flex-wrap items-center justify-end gap-x-3 gap-y-2 py-2 sm:gap-x-5 lg:gap-x-8`} aria-label={t('navigation.primary')}>
+          {!patient && <div className="hidden md:block"><MarketplaceNavigation inverse={inverse} /></div>}
+          {(!currentUser || currentUser.role === 'patient') && <NavLink className={({ isActive }) => `${patient ? '' : 'hidden md:block'} ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctors">{t('navigation.findDoctors')}</NavLink>}
+          {status === 'authenticated' && currentUser && <NavLink className={({ isActive }) => `${patient ? '' : 'hidden md:block'} ${navigationClass({ isActive }, inverse, editorial)}`} to={appointmentPath}>{appointmentLabel}</NavLink>}
+          {patient && <MarketplaceNavigation inverse={inverse} />}
           {currentUser?.role === 'admin' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/admin/refunds">{t('navigation.refunds')}</NavLink>}
           {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/availability">{t('navigation.availability')}</NavLink>}
           {currentUser?.role === 'doctor' && <NavLink className={({ isActive }) => `hidden md:block ${navigationClass({ isActive }, inverse, editorial)}`} to="/doctor/verification">{t('navigation.verification')}</NavLink>}
-          {showLanguageToggle && <LanguageControl className={status === 'authenticated' ? 'patient-header-language--desktop hidden md:inline-flex' : ''} inverse={inverse} />}
+          {showLanguageToggle && !patient && <LanguageControl className={status === 'authenticated' ? 'patient-header-language--desktop hidden md:inline-flex' : ''} inverse={inverse} />}
           {status === 'loading' && <span className={`h-10 w-28 animate-pulse rounded-lg ${inverse ? 'bg-white/15' : 'bg-slate-100'}`} aria-label={t('navigation.checkingSession')} />}
           {status === 'anonymous' && (
             <>
@@ -137,8 +139,9 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
           {status === 'authenticated' && currentUser && (
             <>
               <NotificationEntry editorial={editorial} inverse={inverse} t={t} userId={currentUser.id} />
+              {patient && showLanguageToggle && <LanguageControl inverse={inverse} />}
               {profilePath ? (
-                <NavLink aria-label={t('navigation.openProfile')} className={`hidden max-w-36 truncate text-sm font-medium transition-colors hover:underline md:block ${inverse ? 'text-white/85 hover:text-white' : 'text-slate-700 hover:text-[#173960]'}`} to={profilePath}>
+                <NavLink aria-label={t('navigation.openProfile')} className={`header-greeting ${patient ? '' : 'hidden md:block'} max-w-36 truncate text-sm font-medium transition-colors ${inverse ? 'text-white/85 hover:text-white' : 'text-slate-700 hover:text-[#173960]'}`} to={profilePath}>
                   {t('navigation.greeting')} <strong className={`font-semibold ${inverse ? 'text-white' : editorial ? 'text-[#0F2747]' : 'text-slate-900'}`}>{firstName(currentUser.fullName)}</strong>
                 </NavLink>
               ) : (
@@ -155,7 +158,7 @@ export function PublicHeader({ overlay = false, editorial = false, forceEnglish 
         </nav>
       </div>
 
-      {status === 'authenticated' && currentUser && (
+      {status === 'authenticated' && currentUser && !patient && (
         <nav className={`mx-auto flex max-w-7xl items-center gap-4 overflow-x-auto border-t px-5 py-2.5 md:hidden ${inverse ? 'border-white/15' : 'border-slate-100'}`} aria-label={t('navigation.account')}>
           {showLanguageToggle && <LanguageControl inverse={inverse} />}
           <MarketplaceNavigation inverse={inverse} />

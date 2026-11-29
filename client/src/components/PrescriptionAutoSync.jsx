@@ -9,7 +9,7 @@ import { validSyncCandidate } from '../lib/prescription-sync.js'
 import { pendingCheckout } from '../lib/checkout-attempt.js'
 import { serverEvaluationClock } from '../lib/server-time.js'
 
-function PatientSync({ owner }) {
+function PatientSync({ owner, refresh }) {
   const { pathname }=useLocation(), cart=useMarketplaceCart(), {m}=useMarketplace()
   const current=useRef({cart,pathname}), running=useRef(false), active=useRef(true), request=useRef(null), last=useRef(-Infinity), run=useRef(null), warned=useRef(false)
   useLayoutEffect(()=>{
@@ -18,7 +18,6 @@ function PatientSync({ owner }) {
     && !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')}
   run.current=async(force=false)=>{
     if(running.current || !allowed() || (!force&&performance.now()-last.current<1500))return
-    if(!globalThis.navigator?.locks){if(!warned.current){warned.current=true;current.current.cart.setSyncFeedback({type:'syncLocksUnavailable'})}return}
     const marker=pendingCheckout(owner)
     if(!marker.available || marker.marker)return
     last.current=performance.now();running.current=true
@@ -29,7 +28,8 @@ function PatientSync({ owner }) {
         const result=await listPrescriptionSync({after,patientId:owner,signal:controller.signal})
         if(!active.current||request.current!==controller)return
         const serverNow=serverEvaluationClock(result?.evaluatedAt)
-        if(result?.patientId!==owner || !serverNow)throw new Error('Invalid sync identity or evaluation time')
+        if(result?.patientId!==owner)throw Object.assign(new Error('Sync account changed'),{code:'MARKETPLACE_ACCOUNT_CHANGED'})
+        if(!serverNow)throw new Error('Invalid sync evaluation time')
         evaluations.push(serverNow)
         if(!Array.isArray(result?.items)||result.items.length>50||!result.items.every(validSyncCandidate)||typeof result.hasMore!=='boolean')throw new Error('Invalid sync response')
         candidates.push(...result.items)
@@ -38,13 +38,25 @@ function PatientSync({ owner }) {
         cursors.add(result.nextAfter);after=result.nextAfter
       }
       if(!finished)throw new Error('Sync page bound reached')
+      // An owned empty page needs neither a storage write nor Web Locks.
+      if(!candidates.length){
+        if(current.current.cart.syncFeedback?.type==='syncFailed')current.current.cart.dismissSyncFeedback()
+        return
+      }
+      if(!globalThis.navigator?.locks){if(!warned.current){warned.current=true;current.current.cart.setSyncFeedback({type:'syncLocksUnavailable'})}return}
       const evaluation={patientId:owner,evaluatedAt:new Date(Math.max(...evaluations.map(now=>now()))).toISOString()}
       const result=await current.current.cart.synchronize(candidates,evaluation,()=>request.current===controller&&allowed())
       if(active.current&&request.current===controller&&!result.ok&&result.code!=='syncDeferred')current.current.cart.setSyncFeedback({type:result.code})
-    }catch(error){if(active.current&&request.current===controller&&error.name!=='AbortError')current.current.cart.setSyncFeedback({type:'syncFailed'})}
+    }catch(error){
+      if(active.current&&request.current===controller&&error.name!=='AbortError'){
+        if(['AUTHENTICATION_REQUIRED','ACCOUNT_DISABLED','MARKETPLACE_ACCOUNT_CHANGED'].includes(error.code)){
+          if(typeof refresh==='function')await refresh()
+        }else current.current.cart.setSyncFeedback({type:'syncFailed'})
+      }
+    }
     finally{if(request.current===controller)running.current=false}
   }
-  },[cart,pathname,owner])
+  },[cart,pathname,owner,refresh])
   useEffect(()=>{
     active.current=true
     const trigger=()=>{void run.current()}
@@ -66,8 +78,8 @@ function PatientSync({ owner }) {
   </aside>
 }
 export function PrescriptionAutoSync(){
-  const {currentUser,status}=useAuth()
+  const {currentUser,status,refresh}=useAuth()
   const safe=typeof currentUser?.id!=='number'||Number.isSafeInteger(currentUser.id)
   const owner=status==='authenticated'&&currentUser?.role==='patient'&&safe?String(currentUser.id):null
-  return isMarketplaceId(owner)?<PatientSync key={owner} owner={owner}/>:null
+  return isMarketplaceId(owner)?<PatientSync key={owner} owner={owner} refresh={refresh}/>:null
 }

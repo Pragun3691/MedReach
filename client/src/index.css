@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+.patient-header-nav { gap: .5rem .85rem; min-width: 0; }
+.patient-header-nav > a { min-height: 44px; display: inline-flex; align-items: center; white-space: nowrap; }
+.patient-header-nav > a[aria-current=page] { color: #174e43; }
+.patient-header-nav > a { text-decoration: none; }
+.patient-header-nav > a:not(.header-link)::after { position: absolute; right: 0; bottom: -.4rem; left: 0; height: 1px; background: currentColor; content: ''; transform: scaleX(0); }
+.patient-header-nav > a:not(.header-link) { position: relative; }
+.patient-header-nav > a:not(.header-link):is(:hover, :focus-visible, [aria-current=page])::after { transform: scaleX(1); }
+.patient-header-nav .header-greeting { gap: .25em; }
+.patient-header-nav > a[aria-label*="profile"] { white-space: normal; }
+@media (max-width: 1100px) {
+  .patient-header-row { flex-wrap: wrap; padding-block: .6rem; }
+  .patient-header-nav { flex: 1 1 100%; justify-content: flex-start; gap: .35rem .8rem; }
+}
+@media (max-width: 480px) {
+  .patient-header-nav { column-gap: .7rem; font-size: .8rem; }
+  .patient-header-nav > a, .patient-header-nav > button { font-size: .8rem; }
+}
+
 .verification-workspace { min-height: 100vh; background: #f3efe6; color: #263b40; }
 .verification-shell { max-width: 850px; margin: auto; padding: 3rem 1.25rem 5rem; }
 .verification-shell-wide { max-width: 1280px; }

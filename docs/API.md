@@ -68,6 +68,8 @@ All routes below require an authenticated, enabled Doctor and operate on the Doc
 
 ## Appointments and consultations
 
+Direct `POST /api/appointments` booking accepts free slots only. Positive-fee slots return `409 PAYMENT_REQUIRED` when the configured provider is available, or `503 PAYMENT_PROVIDER_UNAVAILABLE` otherwise; `PAYMENT_ENFORCEMENT=disabled/auto` cannot authorize an unpaid paid booking. Paid confirmation uses the separate verified payment flow. Rescheduling into a positive-fee slot requires an existing captured payment for the same Doctor covering the replacement fee; an unpaid/free booking cannot become a paid replacement. See the [local incident and regression record](MARKETPLACE-POLISH-ACCEPTANCE.md).
+
 | Method | Path | Access | Ownership and behavior |
 |---|---|---|---|
 | POST | `/appointments` | Patient | Body contains positive integer `slotId`; books an available slot. |
@@ -157,6 +159,8 @@ Business issues use HTTP 200 with `canPlaceOrder:false`: item codes are `MEDICIN
 Both reads use a repeatable-read, read-only transaction without row locks. Preview is advisory: it creates no orders, allocations, reservations or notifications and changes no stock or entitlement. Implemented order placement revalidates products, stock, current prices, eligibility and monetary limits within its own transaction.
 
 ### Order placement (M3.2)
+
+The additional `POST /api/marketplace/orders/reconcile` uses the same Patient/session/CSRF and optional `X-Marketplace-Patient` identity guards. Its strict body is `{ "idempotencyKey": "original-opaque-checkout-key" }` (16–100 characters, no surrounding whitespace). It returns `{ "resolved": true, "order": ... }` only for an existing order owned by this Patient with that exact key, or `{ "resolved": false }`. It performs no order, stock or allocation mutation. Absence cannot prove failure or authorize a fresh checkout while a delayed original request may still commit.
 
 `POST /api/marketplace/orders` requires an enabled authenticated Patient, the current session CSRF token, and strict JSON:
 

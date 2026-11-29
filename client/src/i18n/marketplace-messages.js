@@ -6,6 +6,13 @@ import { marketplacePolishMessages } from './marketplace-polish-messages.js'
 import { prescriptionSyncMessages } from './prescription-sync-messages.js'
 export const marketplaceMessages = {
   en: {
+    recoverOrder: 'Recover confirmed order',
+    recoverOrderHint: 'Check the original checkout key with the server. If an order exists, remove its purchased quantities from this cart once and open the order. This does not place another order.',
+    recoveryNotFound: 'No committed order is visible yet. The original request may still be in progress. Your cart and checkout block are unchanged; try again later.',
+    recoveryFailed: 'The order could not be safely recovered. Your checkout remains blocked. Check your connection and try again.',
+    completeAppointment: 'Complete appointment', finishConsultationQuestion: 'Finish consultation?',
+    finishConsultationWarning: 'Finishing will complete this appointment and lock the consultation notes, prescription and follow-up details from further editing.',
+    cancelAction: 'Cancel', pleaseWait: 'Please wait…', finishConsultationAction: 'Finish consultation',
     ...marketplacePolishMessages.en,
     ...prescriptionSyncMessages.en,
     ...purchasingMessages.en,
@@ -31,6 +38,13 @@ export const marketplaceMessages = {
     bottle: 'Bottle', tube: 'Tube', vial: 'Vial', sachet: 'Sachet', dropper: 'Dropper', ampoule: 'Ampoule', unit: 'Unit',
   },
   hi: {
+    recoverOrder: 'पुष्टि किया गया ऑर्डर पुनः प्राप्त करें',
+    recoverOrderHint: 'सर्वर पर मूल चेकआउट कुंजी जाँचें। ऑर्डर मिलने पर खरीदी गई मात्रा कार्ट से केवल एक बार हटेगी और ऑर्डर खुलेगा। इससे नया ऑर्डर नहीं बनेगा।',
+    recoveryNotFound: 'अभी पूरा हुआ ऑर्डर नहीं मिला। मूल अनुरोध चल रहा हो सकता है। कार्ट और चेकआउट रोक सुरक्षित हैं; बाद में फिर जाँचें।',
+    recoveryFailed: 'ऑर्डर सुरक्षित रूप से पुनः प्राप्त नहीं हुआ। चेकआउट रुका रहेगा। कनेक्शन जाँचकर फिर कोशिश करें।',
+    completeAppointment: 'अपॉइंटमेंट पूरा करें', finishConsultationQuestion: 'परामर्श पूरा करें?',
+    finishConsultationWarning: 'पूरा करने पर अपॉइंटमेंट समाप्त होगा और परामर्श नोट्स, प्रिस्क्रिप्शन तथा फ़ॉलो-अप विवरण में आगे बदलाव नहीं हो सकेंगे।',
+    cancelAction: 'रद्द करें', pleaseWait: 'कृपया प्रतीक्षा करें…', finishConsultationAction: 'परामर्श पूरा करें',
     ...marketplacePolishMessages.hi,
     ...prescriptionSyncMessages.hi,
     ...purchasingMessages.hi,

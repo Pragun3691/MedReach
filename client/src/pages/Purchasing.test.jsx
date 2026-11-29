@@ -14,7 +14,7 @@ import { MedicineOrdersPage } from './MedicineOrdersPage.jsx'
 import { MedicineOrderDetailPage } from './MedicineOrderDetailPage.jsx'
 import { pendingCheckoutKey } from '../lib/checkout-attempt.js'
 
-const api=vi.hoisted(()=>({getMedicine:vi.fn(),getMedicineEligibility:vi.fn(),previewMedicineCheckout:vi.fn(),placeMedicineOrder:vi.fn(),getMedicineOrder:vi.fn(),listMedicineOrders:vi.fn(),cancelMedicineOrder:vi.fn()}))
+const api=vi.hoisted(()=>({getMedicine:vi.fn(),getMedicineEligibility:vi.fn(),previewMedicineCheckout:vi.fn(),placeMedicineOrder:vi.fn(),reconcileMedicineOrder:vi.fn(),getMedicineOrder:vi.fn(),listMedicineOrders:vi.fn(),cancelMedicineOrder:vi.fn()}))
 vi.mock('../lib/api.js',async original=>({...await original(),...api}))
 vi.mock('../components/PublicHeader.jsx',()=>({PublicHeader:()=>null}))
 vi.mock('../components/PublicFooter.jsx',()=>({PublicFooter:()=>null}))
@@ -54,6 +54,27 @@ beforeEach(()=>{
 afterEach(async()=>{if(root)await act(async()=>root.unmount());root=null;document.body.replaceChildren();vi.restoreAllMocks()})
 
 describe('Patient purchasing routes',()=>{
+  it('recovers a committed lost-response order once and opens its owned detail without placing another order',async()=>{
+    const key='synthetic-lost-checkout-key'
+    localStorage.setItem(pendingCheckoutKey('1'),key)
+    api.reconcileMedicineOrder.mockResolvedValue({resolved:true,order})
+    await mount('/checkout');await click('Recover confirmed order')
+    expect(api.reconcileMedicineOrder.mock.calls[0][0]).toBe(key)
+    expect(api.reconcileMedicineOrder.mock.calls[0][2]).toBe('1')
+    expect(api.placeMedicineOrder).not.toHaveBeenCalled()
+    expect(cart.count).toBe(0);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull()
+    expect(host.textContent).toContain('Medicine order #77')
+  })
+  it.each([false,'network'])('keeps the cart and marker when reconciliation is unresolved: %s',async outcome=>{
+    const key='synthetic-unresolved-key'
+    localStorage.setItem(pendingCheckoutKey('1'),key)
+    if(outcome===false)api.reconcileMedicineOrder.mockResolvedValue({resolved:false})
+    else api.reconcileMedicineOrder.mockRejectedValue(new Error('offline'))
+    await mount('/checkout');await click('Recover confirmed order')
+    expect(cart.count).toBe(2);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key)
+    expect(api.placeMedicineOrder).not.toHaveBeenCalled()
+    expect(button('Confirm simulated order')).toBeUndefined()
+  })
   it('retains one key through consecutive failed retries and sends the original Patient fence',async()=>{
     api.placeMedicineOrder.mockRejectedValueOnce({status:500}).mockRejectedValueOnce({status:401}).mockRejectedValueOnce({status:403,code:'CSRF_INVALID'}).mockRejectedValueOnce({status:409,code:'MARKETPLACE_ACCOUNT_CHANGED'}).mockResolvedValueOnce({order,idempotentReplay:true})
     await mount('/checkout');await click('Confirm simulated order')

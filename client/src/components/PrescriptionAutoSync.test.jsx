@@ -54,6 +54,20 @@ afterEach(async()=>{
   document.body.replaceChildren();vi.restoreAllMocks()
 })
 describe('automatic Patient prescription cart synchronization',()=>{
+  it('accepts an empty owned result without Web Locks or a browser-storage write',async()=>{
+    Object.defineProperty(navigator,'locks',{configurable:true,value:undefined})
+    api.listPrescriptionSync.mockResolvedValue(page([]))
+    await mount()
+    expect(api.listPrescriptionSync).toHaveBeenCalledOnce()
+    expect(hosts[0].querySelector('[role=alert]')).toBeNull()
+    expect(localStorage.getItem(cartStorageKey('1'))).toBeNull()
+  })
+  it('clears a transient failure after a valid empty retry without changing the cart',async()=>{
+    api.listPrescriptionSync.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(page([]))
+    await mount();expect(hosts[0].textContent).toContain('could not be checked')
+    await focus();expect(hosts[0].textContent).not.toContain('could not be checked')
+    expect(localStorage.getItem(cartStorageKey('1'))).toBeNull()
+  })
   it('still retries after the browser wall clock moves backwards during the session',async()=>{
     const response=page()
     api.listPrescriptionSync.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(response)
@@ -177,7 +191,7 @@ describe('automatic Patient prescription cart synchronization',()=>{
   })
   it('disables automatic writes without Web Locks while keeping manual shopping usable',async()=>{
     Reflect.deleteProperty(navigator,'locks');await mount()
-    expect(api.listPrescriptionSync).not.toHaveBeenCalled();expect(hosts[0].textContent).toContain('without Web Locks')
+    expect(api.listPrescriptionSync).toHaveBeenCalledOnce();expect(hosts[0].textContent).toContain('without Web Locks')
     await act(async()=>carts[0].add('99',2));expect(carts[0].items).toEqual([{medicineId:'99',quantity:2}])
   })
   it('combines bounded pages before merging while respecting the same aggregate ceiling',async()=>{

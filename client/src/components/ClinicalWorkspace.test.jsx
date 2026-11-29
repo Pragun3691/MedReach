@@ -58,6 +58,19 @@ async function input(element, value) {
 afterEach(() => document.body.replaceChildren())
 
 describe('ClinicalWorkspace', () => {
+  it('focuses, traps Tab/Shift+Tab and restores focus after Escape in the completion dialog',async()=>{
+    const {host,root}=await renderWorkspace()
+    const opener=button(host,'Finish consultation');opener.focus();await click(opener)
+    const dialog=host.querySelector('[role=dialog]'),buttons=dialog.querySelectorAll('button')
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true})))
+    expect(document.activeElement).toBe(buttons[1])
+    await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true})))
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})))
+    expect(host.querySelector('[role=dialog]')).toBeNull();expect(document.activeElement).toBe(opener)
+    await act(async()=>root.unmount())
+  })
   it('renders active notes, dirty state, structured add/remove, and optional follow-up controls', async () => {
     const { host, root } = await renderWorkspace()
     expect(host.textContent).toContain('No medicines added.')

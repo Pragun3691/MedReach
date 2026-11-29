@@ -14,6 +14,23 @@ function context(role = 'patient', replay = false, error) {
   return { app, calls }
 }
 describe('transactional order API', () => {
+  it.each([null,'doctor','admin','patient'])('protects reconciliation with authentication, Patient role and CSRF: %s',async role=>{
+    const {app}=context(role)
+    const response=await request(app).post('/api/marketplace/orders/reconcile').send({idempotencyKey:body.idempotencyKey})
+    expect(response.status).toBe(role==='patient'?403:role?403:401)
+  })
+  it('uses the authenticated owner and requires a valid key and matching identity for reconciliation',async()=>{
+    const calls=[]
+    const medicineOrders=createMedicineOrderService({async reconcile(...args){calls.push(args);return {resolved:false}}})
+    const app=createApp({medicineOrders,auth:{async getSessionUser(){return {id:'9007199254740993',role:'patient',isEnabled:true}}},sessionMiddleware(req,_res,next){req.session={userId:'9007199254740993',csrfToken:token};next()}})
+    const send=(payload,expected='9007199254740993')=>request(app).post('/api/marketplace/orders/reconcile').set('X-CSRF-Token',token).set('X-Marketplace-Patient',expected).send(payload)
+    expect((await send({idempotencyKey:body.idempotencyKey},'9007199254740992')).status).toBe(409)
+    expect((await send({idempotencyKey:'short'})).status).toBe(400)
+    expect(calls).toEqual([])
+    const response=await send({idempotencyKey:body.idempotencyKey})
+    expect(response.status).toBe(200);expect(response.body).toEqual({resolved:false})
+    expect(calls).toEqual([['9007199254740993',body.idempotencyKey]])
+  })
   it.each(['8','01'])('rejects shared-cookie account mismatch %s before creating an order',async expected=>{
     const {app,calls}=context();const response=await request(app).post('/api/marketplace/orders').set('X-Marketplace-Patient',expected).set('X-CSRF-Token',token).send(body)
     expect(response.status).toBe(409);expect(response.body.error.code).toBe('MARKETPLACE_ACCOUNT_CHANGED');expect(calls).toEqual([])

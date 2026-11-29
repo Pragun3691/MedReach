@@ -16,12 +16,13 @@ Authentication uses `express-session` with PostgreSQL-backed sessions and Argon2
 
 ## Project documentation
 
-Current central-integration security, database recovery and verification evidence: [Central integration verification](docs/CENTRAL-INTEGRATION-VERIFICATION.md). Historical feature-branch test counts and security status are superseded only where that record provides newer evidence. The integration cluster uses port 55459; the existing `server/.env` selects a different database and must not be assumed to target it.
+Current central-integration security, database recovery and verification evidence: [Central integration verification](docs/CENTRAL-INTEGRATION-VERIFICATION.md). Historical feature-branch test counts and security status are superseded only where that record provides newer evidence. The local `server/.env` now selects the existing development cluster at `127.0.0.1:55459`, database `postgres`, role `medreach_dev`; ordinary `npm start` was verified with that file. Keep test configuration separate: database tests require an explicitly injected `TEST_DATABASE_URL` targeting the dedicated test database and restricted role. Provider settings remain unchanged; local environment files and their backup are ignored by Git.
 
 - [Architecture](docs/ARCHITECTURE.md) — frontend/API/database flow, authentication, and lifecycle overview.
 - [Database and migrations](docs/DATABASE.md) — schema relationships, migration order, and database safety notes.
 - [API reference](docs/API.md) — route inventory, access rules, and validation notes.
 - [Testing](docs/TESTING.md) — package commands, test organization, and safe database-test guidance.
+- [Marketplace polish acceptance](docs/MARKETPLACE-POLISH-ACCEPTANCE.md) — current browser evidence, preserved local data, paid-booking incident/guards, product images and proposed medicine-payment architecture.
 - [M7.1 review](docs/M7.1-REVIEW.md) — marketplace audit, unresolved security findings, fixture corrections and local verification commands; final acceptance is pending.
 - [Doctor verification](docs/doctor-verification.md) — verification workflow, Admin bootstrap, and its historical validation notes.
 

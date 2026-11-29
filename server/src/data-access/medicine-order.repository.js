@@ -20,6 +20,21 @@ export async function orderDetails(client, id, patientId) {
 
 export function createMedicineOrderRepository(databaseProvider = getPool) {
   return {
+    async reconcile(patientId, key) {
+      const client = await databaseProvider().connect()
+      try {
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        const row = (await client.query(`SELECT o.id FROM medicine_orders o JOIN users u ON u.id=o.patient_id
+          WHERE o.patient_id=$1 AND o.idempotency_key=$2 AND u.role='patient' AND u.is_enabled`, [patientId, key])).rows[0]
+        // Absence is not a cancellation fence: a delayed request may still commit.
+        const result = row ? { resolved: true, order: await orderDetails(client, row.id, patientId) } : { resolved: false }
+        await client.query('COMMIT')
+        return result
+      } catch (error) {
+        await client.query('ROLLBACK')
+        throw error
+      } finally { client.release() }
+    },
     async place(patientId, key, hash, payload) {
       const client = await databaseProvider().connect()
       try {

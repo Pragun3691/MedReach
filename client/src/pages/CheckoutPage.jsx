@@ -5,7 +5,7 @@ import { useMarketplace } from '../hooks/useMarketplace.js'
 import { useMarketplaceCart } from '../hooks/useMarketplaceCart.js'
 import { useMarketplaceResource } from '../hooks/useMarketplaceResource.js'
 import { useCheckoutMarker } from '../hooks/useCheckoutMarker.js'
-import { previewMedicineCheckout, placeMedicineOrder, getMedicine } from '../lib/api.js'
+import { previewMedicineCheckout, placeMedicineOrder, reconcileMedicineOrder, getMedicine } from '../lib/api.js'
 import { decimalPaise, formatPaise } from '../lib/marketplace-money.js'
 import { beginCheckout, finishCheckout, pendingCheckout, cartFingerprint, newCheckoutKey, withCheckoutLock } from '../lib/checkout-attempt.js'
 import { isMarketplaceId } from '../lib/marketplace-cart.js'
@@ -47,7 +47,7 @@ export function CheckoutPage() {
         const result=await placeMedicineOrder(attempt.current,controller.current.signal,owner)
         if(!isMarketplaceId(result?.order?.id))throw new Error('Uncertain response')
         if(!active.current)return
-        const consumed=await cart.consume(attempt.current.items)
+        const consumed=await cart.consume(attempt.current.items, attempt.current.idempotencyKey)
         if(consumed.ok&&consumed.storageAvailable)finishCheckout(owner,attempt.current.idempotencyKey)
         attempt.current=null
         unresolved.current=false
@@ -66,10 +66,35 @@ export function CheckoutPage() {
       }
     } finally {busy.current=false;if(active.current)setPending(false)}
   }
+  async function recover() {
+    if(busy.current)return
+    busy.current=true;setPending(true);setError('')
+    try {
+      await withCheckoutLock(owner,async()=>{
+        const key=pendingCheckout(owner).marker
+        if(!key)return
+        controller.current=new AbortController()
+        const result=await reconcileMedicineOrder(key,controller.current.signal,owner)
+        if(!active.current)return
+        if(!result.resolved){setError('recoveryNotFound');return}
+        if(!isMarketplaceId(result.order?.id)||!Array.isArray(result.order.items)||!result.order.items.length
+          ||!result.order.items.every(item=>isMarketplaceId(item.medicineId)&&Number.isInteger(item.quantity)&&item.quantity>0&&item.quantity<=1000))throw new Error('Invalid recovery response')
+        if(pendingCheckout(owner).marker!==key)throw new Error('Checkout marker changed')
+        await cart.flush()
+        const consumed=await cart.consume(result.order.items,key)
+        if(!consumed.ok||!consumed.storageAvailable||!finishCheckout(owner,key))throw new Error('Recovery cleanup did not persist')
+        navigate(`/orders/${result.order.id}`,{replace:true})
+      })
+    }catch{if(active.current)setError('recoveryFailed')}
+    finally{busy.current=false;if(active.current)setPending(false)}
+  }
   const lostAttempt=Boolean(marker.marker&&!attemptView)
   const data=attemptView?{items:attemptView.items.map(item=>({...item,unitPrice:item.expectedUnitPrice,lineTotal:formatPaise(decimalPaise(item.expectedUnitPrice)*BigInt(item.quantity)),issues:[]})),total:attemptView.expectedTotalAmount}:(!invalidated?preview.data:null)
   return <MarketplaceFrame><div className="checkout-heading"><p className="marketplace-eyebrow">{m('checkoutIntro')}</p><h1 className="text-3xl font-semibold">{m('checkout')}</h1><p>{m('checkoutHint')}</p></div><Link className="my-4 inline-block underline" to="/cart">{m('cart')}</Link><section className="marketplace-checkout-review">
-    {lostAttempt||!marker.available?<div role="alert"><p>{m(marker.available?'recoveryBlocked':'retryStorageError')}</p><Link className="underline" to="/orders">{m('history')}</Link></div>:<>
+    {lostAttempt||!marker.available?<div role="alert"><p>{m(marker.available?'recoveryBlocked':'retryStorageError')}</p><Link className="underline" to="/orders">{m('history')}</Link>
+      {marker.available&&<><p className="my-3">{m('recoverOrderHint')}</p><button className="marketplace-primary" disabled={pending} onClick={recover}>{m(pending?'submitting':'recoverOrder')}</button></>}
+      {error&&<p className="my-3">{m(error==='recoveryNotFound'?'recoveryNotFound':'recoveryFailed')}</p>}
+    </div>:<>
       {!cart.items.length&&!attemptView?<p>{m('emptyCart')}</p>:<>
         {!attemptView&&<MarketplaceMessage state={preview}/>}
         {attemptView&&<h2 className="my-3 font-semibold">{m('originalAttempt')}</h2>}

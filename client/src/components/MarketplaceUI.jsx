@@ -9,7 +9,7 @@ import { useMarketplaceResource } from '../hooks/useMarketplaceResource.js'
 import { getMedicineEligibility } from '../lib/api.js'
 import { MarketplaceNavigation } from './MarketplaceNavigation.jsx'
 import '../marketplace.css'
-import { isMedicineImagePath } from '../lib/medicine-image.js'
+import { isMedicineImagePath, medicineImageSource } from '../lib/medicine-image.js'
 
 export function MarketplaceFrame({ children }) {
   const { m } = useMarketplace()
@@ -26,7 +26,7 @@ export function MedicineImage({ product, large = false }) {
   const path = product.imagePath
   const safe = isMedicineImagePath(path)
   return <div className={`medicine-image grid place-items-center overflow-hidden rounded-xl bg-[#E4EFE9] ${large ? 'medicine-image-large h-72 sm:h-96' : 'h-40'}`}>
-    {safe && failedPath !== path ? <img className="h-full w-full object-contain p-5" src={path} alt={m('image', { name: medicineName(product) })} onError={() => setFailedPath(path)} />
+    {safe && failedPath !== path ? <img className="h-full w-full object-contain" src={medicineImageSource(path)} alt={m('image', { name: medicineName(product) })} loading={large ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedPath(path)} />
       : <div className="text-center text-emerald-900" role="img" aria-label={m('fallback')}><svg aria-hidden="true" className="mx-auto h-14 w-14" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2"><rect x="10" y="7" width="28" height="34" rx="7"/><path d="M16 7V3h16v4M24 17v14M17 24h14"/></svg><span className="sr-only">{m('fallback')}</span></div>}
   </div>
 }

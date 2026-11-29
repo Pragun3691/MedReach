@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { authorizeRoles } from '../middleware/authorize-roles.js'
 import { requireCsrf } from '../middleware/csrf.js'
 import { createCheckoutController } from '../controllers/checkout.controller.js'
-import { createMedicineOrderController } from '../controllers/medicine-order.controller.js'
+import { createMedicineOrderController, createMedicineOrderReconciliationController } from '../controllers/medicine-order.controller.js'
 import { parseBigintId } from '../lib/marketplace-ids.js'
 import { AppError } from '../errors/app-error.js'
 
@@ -23,5 +23,6 @@ export function createCheckoutRouter(service, authenticate, orders) {
   router.get('/prescription-sync', controller.prescriptionSync)
   router.post('/checkout/preview', requireCsrf, controller.preview)
   router.post('/orders', requireCsrf, createMedicineOrderController(orders))
+  router.post('/orders/reconcile', requireCsrf, createMedicineOrderReconciliationController(orders))
   return router
 }

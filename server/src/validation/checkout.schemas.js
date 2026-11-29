@@ -3,6 +3,9 @@ import { medicineIdSchema } from './marketplace.schemas.js'
 import { formatPaiseToMoney, parseMoneyToPaise } from '../lib/marketplace-money.js'
 
 const uniqueIds = values => new Set(values).size === values.length
+export const reconcileOrderSchema = z.object({
+  idempotencyKey: z.string().min(16).max(100).refine(value => value.trim() === value, 'Key must not have surrounding whitespace'),
+}).strict()
 export const prescriptionSyncQuerySchema = z.object({
   after: medicineIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(50),

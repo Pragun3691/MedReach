@@ -27,6 +27,9 @@ async function requestJson(path, { signal, ...options } = {}) {
     error.status = response.status
     error.details = payload?.error?.details ?? []
     error.uncertainOutcome = !payload && response.status >= 502
+    if (typeof window !== 'undefined' && path !== '/api/auth/me' && ['AUTHENTICATION_REQUIRED', 'ACCOUNT_DISABLED', 'MARKETPLACE_ACCOUNT_CHANGED'].includes(error.code)) {
+      window.dispatchEvent(new Event('medreach:session-invalid'))
+    }
     throw error
   }
 
@@ -90,6 +93,9 @@ export function previewMedicineCheckout(items, signal, patientId) {
 }
 export function placeMedicineOrder(payload, signal, patientId) {
   return clinicalMutation('/api/marketplace/orders', 'POST', payload, signal, marketplacePatientHeaders(patientId))
+}
+export function reconcileMedicineOrder(idempotencyKey, signal, patientId) {
+  return clinicalMutation('/api/marketplace/orders/reconcile', 'POST', { idempotencyKey }, signal, marketplacePatientHeaders(patientId))
 }
 function marketplacePatientHeaders(id){
   if(id===undefined)return {}

@@ -1,4 +1,10 @@
-import { placeOrderSchema } from '../validation/checkout.schemas.js'
+import { placeOrderSchema, reconcileOrderSchema } from '../validation/checkout.schemas.js'
+
+export function createMedicineOrderReconciliationController(service) {
+  return async (request, response) => {
+    response.json(await service.reconcile(request.authUser.id, reconcileOrderSchema.parse(request.body)))
+  }
+}
 
 export function createMedicineOrderController(service) {
   return async (request, response) => {
