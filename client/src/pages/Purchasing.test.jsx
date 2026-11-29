@@ -54,6 +54,56 @@ beforeEach(()=>{
 afterEach(async()=>{if(root)await act(async()=>root.unmount());root=null;document.body.replaceChildren();vi.restoreAllMocks()})
 
 describe('Patient purchasing routes',()=>{
+  it('retains one key through consecutive failed retries and sends the original Patient fence',async()=>{
+    api.placeMedicineOrder.mockRejectedValueOnce({status:500}).mockRejectedValueOnce({status:401}).mockRejectedValueOnce({status:403,code:'CSRF_INVALID'}).mockRejectedValueOnce({status:409,code:'MARKETPLACE_ACCOUNT_CHANGED'}).mockResolvedValueOnce({order,idempotentReplay:true})
+    await mount('/checkout');await click('Confirm simulated order')
+    const original=api.placeMedicineOrder.mock.calls[0][0]
+    for(let i=0;i<3;i++){
+      await click('Retry original checkout')
+      expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(original.idempotencyKey)
+      expect(button('Confirm simulated order')).toBeUndefined()
+    }
+    await click('Retry original checkout')
+    for(const call of api.placeMedicineOrder.mock.calls){expect(call[0]).toBe(original);expect(call[2]).toBe('1')}
+    expect(cart.items).toEqual([])
+  })
+  it.each([{status:401},{status:403},{status:403,code:'CSRF_INVALID'}])('permits fresh review after a definitive initial rejection %j',async failure=>{
+    api.placeMedicineOrder.mockRejectedValueOnce(failure)
+    await mount('/checkout');await click('Confirm simulated order')
+    expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull();expect(cart.count).toBe(2)
+    await click('Review a fresh preview');await click('Confirm simulated order')
+    expect(api.placeMedicineOrder.mock.calls[0][0].idempotencyKey).not.toBe(api.placeMedicineOrder.mock.calls[1][0].idempotencyKey)
+  })
+  it('keeps an unresolved marker across navigation while an original request completes late',async()=>{
+    const late=deferred();api.placeMedicineOrder.mockReturnValue(late.promise)
+    await mount('/checkout');await click('Confirm simulated order')
+    const key=api.placeMedicineOrder.mock.calls[0][0].idempotencyKey
+    await act(async()=>host.querySelector('a[href="/orders"]').click())
+    expect(button('I checked my orders; start a new checkout')).toBeUndefined()
+    await act(async()=>late.resolve({order}))
+    expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key);expect(cart.count).toBe(2)
+    await act(async()=>host.querySelector('a[href="/checkout"]').click())
+    expect(button('Confirm simulated order')).toBeUndefined();expect(api.placeMedicineOrder).toHaveBeenCalledTimes(1)
+  })
+  it('never applies a recovered old-account replay to a newly selected account',async()=>{
+    const late=deferred();api.placeMedicineOrder.mockRejectedValueOnce({status:500}).mockReturnValueOnce(late.promise)
+    await mount('/checkout');await click('Confirm simulated order');await click('Retry original checkout')
+    const key=api.placeMedicineOrder.mock.calls[0][0].idempotencyKey
+    await rerender('patient',2);await act(async()=>late.resolve({order,idempotentReplay:true}))
+    expect(cart.items).toEqual([]);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(key)
+    expect(JSON.parse(localStorage.getItem('medreach.marketplace.cart.1'))).toEqual([{medicineId:'1',quantity:2}])
+  })
+  it.each([{status:401},{status:403},{status:403,code:'CSRF_INVALID'}])('retains an uncertain attempt after a later rejection %j and safely replays it',async failure=>{
+    api.placeMedicineOrder.mockRejectedValueOnce(new TypeError('lost response')).mockRejectedValueOnce(failure).mockResolvedValueOnce({order,idempotentReplay:true})
+    await mount('/checkout');await click('Confirm simulated order')
+    const original=api.placeMedicineOrder.mock.calls[0][0],marker=localStorage.getItem(pendingCheckoutKey('1'))
+    await click('Retry original checkout')
+    expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(marker)
+    expect(cart.count).toBe(2)
+    await click('Retry original checkout')
+    expect(api.placeMedicineOrder.mock.calls.map(call=>call[0])).toEqual([original,original,original])
+    expect(cart.items).toEqual([]);expect(localStorage.getItem(pendingCheckoutKey('1'))).toBeNull()
+  })
   it.each(['/cart','/checkout','/orders','/orders/77'].flatMap(path=>[null,'doctor','admin'].map(role=>[path,role])))('protects %s from %s',async(path,role)=>{
     await mount(path,role);expect(host.textContent).toContain(role?'Role-protected area':'Sign in');expect(api.getMedicine).not.toHaveBeenCalled();expect(api.previewMedicineCheckout).not.toHaveBeenCalled();expect(api.getMedicineOrder).not.toHaveBeenCalled()
   })
@@ -64,6 +114,35 @@ describe('Patient purchasing routes',()=>{
   })
   it('confirms clearing the cart and preserves it when declined',async()=>{
     await mount();window.confirm.mockReturnValueOnce(false);await click('Clear cart');expect(cart.count).toBe(2);await click('Clear cart');expect(cart.count).toBe(0)
+  })
+  it('keeps the quantity input and keyboard focus while entering multiple digits',async()=>{
+    await mount()
+    const field=host.querySelector('input[type=number]')
+    field.focus()
+    for(const value of ['1','10','100','1000']){
+      await input(field,value)
+      expect(host.querySelector('input[type=number]')).toBe(field)
+      expect(document.activeElement).toBe(field)
+      expect(field.value).toBe(value)
+      expect(cart.items[0].quantity).toBe(Number(value))
+    }
+    expect(api.getMedicine).toHaveBeenCalledTimes(1)
+    expect(api.getMedicineEligibility).toHaveBeenCalledTimes(1)
+    expect(button('Proceed to checkout').disabled).toBe(true)
+    expect(host.textContent).toContain('Insufficient stock')
+  })
+  it('synchronizes an external quantity update without replacing the focused input',async()=>{
+    await mount()
+    const field=host.querySelector('input[type=number]')
+    field.focus()
+    await act(async()=>{
+      localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'1',quantity:5}]))
+      window.dispatchEvent(new StorageEvent('storage',{key:'medreach.marketplace.cart.1'}))
+    })
+    expect(host.querySelector('input[type=number]')).toBe(field)
+    expect(document.activeElement).toBe(field)
+    expect(field.value).toBe('5')
+    expect(host.textContent).toContain('₹6.25')
   })
   it('blocks checkout when a quantity edit is invalid',async()=>{await mount();await input(host.querySelector('input[type=number]'),'1001');expect(button('Proceed to checkout').disabled).toBe(true);expect(cart.items[0].quantity).toBe(2)})
   it.each(['missing','inactive','stock','prescription'])('preserves invalid cart products: %s',async kind=>{
@@ -124,8 +203,9 @@ describe('Patient purchasing routes',()=>{
   })
   it('blocks a new attempt after reload loses the retry payload and directs to order history',async()=>{
     localStorage.setItem(pendingCheckoutKey('1'),'earlier-uncertain-key')
-    await mount('/checkout');expect(host.textContent).toContain('earlier checkout may have succeeded');expect(button('Confirm simulated order')).toBeUndefined();expect(api.placeMedicineOrder).not.toHaveBeenCalled()
-    await act(async()=>host.querySelector('a[href="/orders"]').click());expect(host.textContent).toContain('My Orders');expect(button('I checked my orders; start a new checkout')).toBeDefined()
+    await mount('/checkout');expect(host.textContent).toContain('checkout remains unresolved');expect(button('Confirm simulated order')).toBeUndefined();expect(api.placeMedicineOrder).not.toHaveBeenCalled()
+    await act(async()=>host.querySelector('a[href="/orders"]').click());expect(host.textContent).toContain('My Orders');expect(button('I checked my orders; start a new checkout')).toBeUndefined()
+    expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe('earlier-uncertain-key')
   })
   it('checks fresh storage before confirming and invalidates stale cart state',async()=>{
     await mount('/checkout');localStorage.setItem('medreach.marketplace.cart.1',JSON.stringify([{medicineId:'1',quantity:3}]))

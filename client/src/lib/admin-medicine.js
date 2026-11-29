@@ -1,4 +1,5 @@
 import { medicineCategories } from '../i18n/marketplace-messages.js'
+import { isMedicineImagePath } from './medicine-image.js'
 
 export const medicineIdentityFields = ['name', 'manufacturer', 'strength', 'dosageForm', 'sellingUnit', 'prescriptionClassification']
 export const medicineDosageForms = ['tablet', 'capsule', 'syrup', 'suspension', 'drops', 'ointment', 'cream', 'gel', 'inhaler', 'injection', 'powder', 'solution', 'other']
@@ -47,7 +48,7 @@ export function validateMedicineForm(form) {
     || !Number.isSafeInteger(Number(form.stockQuantity)) || Number(form.stockQuantity) > 2147483647) errors.stockQuantity = 'invalidMedicineStock'
   else payload.stockQuantity = Number(form.stockQuantity)
   const image = typeof form.imagePath === 'string' ? form.imagePath.trim() : ''
-  if (image && (image.length > 255 || !/^\/images\/medicines\/[a-zA-Z0-9_/-]+\.(svg|png|webp|jpe?g)$/.test(image) || image.includes('..'))) errors.imagePath = 'invalidMedicineImage'
+  if (image && !isMedicineImagePath(image)) errors.imagePath = 'invalidMedicineImage'
   payload.imagePath = image || null
   if (typeof form.isActive !== 'boolean') errors.isActive = 'invalidMedicineChoice'
   payload.isActive = form.isActive

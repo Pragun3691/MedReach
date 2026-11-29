@@ -22,7 +22,7 @@ const money = z.string().transform((value, context) => {
     return z.NEVER
   }
 })
-const imagePath = z.string().regex(/^\/(?!\/)[^\\\s]*$/, 'Image path must be an internal absolute path').max(255).nullable().optional()
+const imagePath = z.string().regex(/^\/images\/medicines\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(svg|png|webp|jpe?g)$/, 'Image path must be a supported local medicine asset').max(255).nullable().optional()
 const booleanQuery = z.enum(['true', 'false']).transform(value => value === 'true')
 const pagination = {
   limit: z.coerce.number().int().min(1).max(50).default(20),

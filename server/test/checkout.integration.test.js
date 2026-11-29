@@ -41,7 +41,9 @@ describe.skipIf(!process.env.DATABASE_URL)('marketplace eligibility and preview 
   })
   beforeEach(async () => {
     await pool.query('DELETE FROM medicine_prescription_allocations; DELETE FROM medicine_order_items; DELETE FROM medicine_orders; DELETE FROM consultation_prescription_items')
-    await pool.query("UPDATE appointments SET status='booked' WHERE id=$1", [appointmentId])
+    // The sync privacy test transfers this shared appointment to another Patient.
+    // Restore ownership as well as status so subsequent eligibility tests are independent.
+    await pool.query("UPDATE appointments SET status='booked',patient_id=$2 WHERE id=$1", [appointmentId, patientId])
     await pool.query("UPDATE consultations SET finished_at=NULL,notes='' WHERE id=$1", [consultationId])
     await pool.query('DELETE FROM medicines')
     await pool.query("SELECT setval(pg_get_serial_sequence('medicines','id'),9007199254740993,false)")
@@ -70,6 +72,54 @@ describe.skipIf(!process.env.DATABASE_URL)('marketplace eligibility and preview 
     }
     return state
   }
+  it('sync candidates require completed owned catalog-linked prescriptions and never expose clinical text',async()=>{
+    const linked=await rx();await rx({id:null,position:1})
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items).toEqual([])
+    await complete()
+    const result=await repository.prescriptionSync(patientId,{limit:50})
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({prescriptionItemId:String(linked),consultationId:String(consultationId),appointmentId:String(appointmentId),medicineId:medicine.id,authorizedQuantity:10,remainingQuantity:'10',aggregateRemainingQuantity:'10'})
+    expect(Object.keys(result.items[0])).not.toContain('notes');expect(Object.keys(result.items[0])).not.toContain('dosage')
+    const foreign=(await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES ('Other Fictional Patient',$1,'synthetic','patient') RETURNING id",[randomUUID()+'@example.test'])).rows[0].id
+    await pool.query('INSERT INTO patient_profiles(user_id) VALUES ($1)',[foreign])
+    expect((await repository.prescriptionSync(foreign,{limit:50})).items).toEqual([])
+    await pool.query('UPDATE appointments SET patient_id=$1 WHERE id=$2',[foreign,appointmentId])
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items).toEqual([])
+  })
+  it('sync window excludes exactly expired and future completion timestamps',async()=>{
+    await rx();await complete()
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items).toHaveLength(1)
+    await complete('2030-01-02T00:00:00Z')
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items).toEqual([])
+    await complete('2030-02-02T00:00:00Z')
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items).toEqual([])
+  })
+  it('sync preserves exact large prescription IDs and deterministic pagination without any persisted mutations',async()=>{
+    await pool.query("SELECT setval(pg_get_serial_sequence('consultation_prescription_items','id'),9007199254740993,false)")
+    const first=await rx();const second=await rx({position:1});await complete()
+    const before=await databaseState()
+    const page=await repository.prescriptionSync(patientId,{limit:1})
+    expect(page.items[0].prescriptionItemId).toBe('9007199254740993');expect(page.nextAfter).toBe(String(first));expect(page.hasMore).toBe(true)
+    const last=await repository.prescriptionSync(patientId,{limit:1,after:page.nextAfter})
+    expect(last.items[0].prescriptionItemId).toBe(String(second));expect(last.hasMore).toBe(false)
+    expect(await databaseState()).toEqual(before)
+  })
+  it('sync reports stock, inactive status and exhausted scoped entitlement without allocating or consuming anything',async()=>{
+    const prescribed=await rx();await complete();await allocate(prescribed,10)
+    await pool.query('UPDATE medicines SET stock_quantity=0 WHERE id=$1',[medicine.id])
+    const before=await databaseState()
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items[0]).toMatchObject({available:true,stockQuantity:0,remainingQuantity:'0',aggregateRemainingQuantity:'0'})
+    expect(await databaseState()).toEqual(before)
+    await pool.query('UPDATE medicines SET is_active=false WHERE id=$1',[medicine.id])
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items[0]).toMatchObject({available:false,stockQuantity:0,remainingQuantity:'0'})
+  })
+  it('sync uses prescribed OTC units independently of Rx entitlement without stock mutation',async()=>{
+    await pool.query("UPDATE medicines SET prescription_classification='otc' WHERE id=$1",[medicine.id])
+    await rx({quantity:4});await complete()
+    const before=await databaseState()
+    expect((await repository.prescriptionSync(patientId,{limit:50})).items[0]).toMatchObject({requiresPrescription:false,authorizedQuantity:4,remainingQuantity:'4',aggregateRemainingQuantity:null})
+    expect(await databaseState()).toEqual(before)
+  })
   it('requires completed consultations and excludes manual items and exact-ID mismatches', async () => {
     await rx()
     expect((await eligibility()).items[0].remainingQuantity).toBe('0')

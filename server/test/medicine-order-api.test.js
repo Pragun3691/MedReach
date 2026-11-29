@@ -14,6 +14,14 @@ function context(role = 'patient', replay = false, error) {
   return { app, calls }
 }
 describe('transactional order API', () => {
+  it.each(['8','01'])('rejects shared-cookie account mismatch %s before creating an order',async expected=>{
+    const {app,calls}=context();const response=await request(app).post('/api/marketplace/orders').set('X-Marketplace-Patient',expected).set('X-CSRF-Token',token).send(body)
+    expect(response.status).toBe(409);expect(response.body.error.code).toBe('MARKETPLACE_ACCOUNT_CHANGED');expect(calls).toEqual([])
+  })
+  it('allows the matching Patient identity fence without changing canonical checkout',async()=>{
+    const {app,calls}=context();const response=await request(app).post('/api/marketplace/orders').set('X-Marketplace-Patient','7').set('X-CSRF-Token',token).send(body)
+    expect(response.status).toBe(201);expect(calls).toHaveLength(1);expect(calls[0][0]).toBe(7)
+  })
   it.each([null, 'doctor', 'admin'])('requires Patient authentication: %s', async role => {
     const { app, calls } = context(role)
     const response = await request(app).post('/api/marketplace/orders').set('X-CSRF-Token', token).send(body)

@@ -37,6 +37,11 @@ const createPayload = {
 }
 
 describe('medicine catalog API', () => {
+  it.each(['/images/medicines/../private.svg','/images/medicines/%2e%2e/private.svg','/unrelated/image.svg'])('rejects unsupported API image paths %s',async imagePath=>{
+    const {app,calls}=appWith({id:2,role:'admin',isEnabled:true},csrfToken)
+    const response=await request(app).post('/api/admin/medicines').set('X-CSRF-Token',csrfToken).send({...createPayload,imagePath})
+    expect(response.status).toBe(400);expect(calls).toEqual([])
+  })
   it('rejects cross-session CSRF tokens for POST and PATCH and accepts only the owning token', async () => {
     const admin = { id: 2, role: 'admin', isEnabled: true }
     const firstToken = 'c'.repeat(64)
