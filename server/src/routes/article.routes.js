@@ -1,5 +1,9 @@
 import { Router } from 'express'
 import { createArticleController } from '../controllers/article.controller.js'
+import {
+  createArticleCoverUploadMiddleware,
+  createInFlightUploadLimiter,
+} from '../middleware/article-cover-upload.js'
 import { authorizeRoles } from '../middleware/authorize-roles.js'
 import { requireCsrf } from '../middleware/csrf.js'
 
@@ -15,18 +19,31 @@ export function createPublicArticleRouter(service) {
   router.use(noStore)
   router.get('/categories', controller.listCategories)
   router.get('/', controller.listPublic)
+  router.get('/:id/cover', controller.getPublicCover)
   router.get('/:id', controller.getPublicById)
 
   return router
 }
 
-export function createDoctorArticleRouter(service, authenticate) {
+export function createDoctorArticleRouter(service, authenticate, { maxConcurrentCoverUploads = 4 } = {}) {
   const router = Router()
   const controller = createArticleController(service)
+  const uploadLimiter = createInFlightUploadLimiter({ maxConcurrent: maxConcurrentCoverUploads })
+  const coverUploadMiddleware = createArticleCoverUploadMiddleware()
 
   router.use(noStore, authenticate, authorizeRoles('doctor'))
   router.get('/', controller.listForDoctor)
   router.post('/', requireCsrf, controller.createDraft)
+  router.get('/:id/cover', controller.getCoverForDoctor)
+  router.post(
+    '/:id/cover',
+    requireCsrf,
+    controller.preliminaryCoverUploadCheck,
+    uploadLimiter,
+    coverUploadMiddleware,
+    controller.uploadCover,
+  )
+  router.delete('/:id/cover', requireCsrf, controller.removeCover)
   router.get('/:id', controller.getForDoctor)
   router.patch('/:id', requireCsrf, controller.update)
   router.post('/:id/submit', requireCsrf, controller.submit)
@@ -41,6 +58,7 @@ export function createAdminArticleRouter(service, authenticate) {
 
   router.use(noStore, authenticate, authorizeRoles('admin'))
   router.get('/', controller.listForAdmin)
+  router.get('/:id/cover', controller.getCoverForAdmin)
   router.get('/:id', controller.getForAdmin)
   router.post('/:id/approve', requireCsrf, controller.approve)
   router.post('/:id/reject', requireCsrf, controller.reject)

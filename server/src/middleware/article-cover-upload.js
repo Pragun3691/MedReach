@@ -66,6 +66,58 @@ function parseCoverUploadBody(body = {}) {
 }
 
 /**
+ * Bounded local in-flight concurrency limiter for cover uploads.
+ * Prevents unbounded simultaneous multipart buffering and image decoding.
+ * Deployment note: pair with reverse-proxy/edge rate limiting before production rollout.
+ */
+export function createInFlightUploadLimiter({ maxConcurrent = 4 } = {}) {
+  if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1) {
+    throw new TypeError('maxConcurrent must be a positive safe integer.')
+  }
+
+  let activeUploads = 0
+
+  return function inFlightCoverUploadLimiter(request, response, next) {
+    if (activeUploads >= maxConcurrent) {
+      return next(new AppError(503, 'COVER_UPLOAD_BUSY', 'Too many cover image uploads are in progress. Please try again shortly.'))
+    }
+
+    activeUploads += 1
+    let released = false
+    let processingActive = false
+    let disconnected = false
+    const release = () => {
+      if (released) return
+      released = true
+      activeUploads = Math.max(0, activeUploads - 1)
+    }
+
+    request.coverUploadLimiter = {
+      beginProcessing() {
+        if (released || disconnected) return false
+        processingActive = true
+        return true
+      },
+      isReleased() {
+        return released || disconnected
+      },
+      release,
+    }
+
+    const releaseIfPreController = () => {
+      if (!processingActive) {
+        disconnected = true
+        release()
+      }
+    }
+
+    response.once('finish', releaseIfPreController)
+    response.once('close', releaseIfPreController)
+    return next()
+  }
+}
+
+/**
  * Route-specific multipart parser for article cover uploads.
  * Must run AFTER authenticate, authorizeRoles('doctor'), and requireCsrf.
  * Deployment note: pair with bounded upload concurrency and request rate limits before production rollout.
@@ -85,21 +137,28 @@ export function createArticleCoverUploadMiddleware() {
 
   return function articleCoverUploadMiddleware(request, response, next) {
     if (!request.is('multipart/form-data')) {
+      request.coverUploadLimiter?.release()
       return next(new AppError(400, 'VALIDATION_ERROR', 'Multipart form-data request is required.'))
     }
 
     upload(request, response, err => {
       if (err) {
+        request.coverUploadLimiter?.release()
         return next(mapMulterError(err))
       }
       if (!request.file || !Buffer.isBuffer(request.file.buffer)) {
+        request.coverUploadLimiter?.release()
         return next(new AppError(400, 'VALIDATION_ERROR', 'Cover image file is required.'))
       }
       if (request.file.buffer.length > MAX_COVER_IMAGE_BYTES) {
+        request.coverUploadLimiter?.release()
         return next(new AppError(413, 'COVER_IMAGE_TOO_LARGE', 'Cover image must be 2 MiB or smaller.'))
       }
 
       try {
+        if (request.coverUploadLimiter?.isReleased?.()) {
+          return next(new AppError(400, 'VALIDATION_ERROR', 'Upload request was aborted before processing.'))
+        }
         const parsedBody = parseCoverUploadBody(request.body)
         request.coverUpload = {
           file: request.file,
@@ -107,6 +166,7 @@ export function createArticleCoverUploadMiddleware() {
         }
         return next()
       } catch (validationError) {
+        request.coverUploadLimiter?.release()
         return next(validationError)
       }
     })

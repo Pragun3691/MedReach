@@ -41,6 +41,7 @@ export function createApp({
   verifications = verificationService,
   sessionMiddleware,
   frontendDirectory,
+  maxConcurrentCoverUploads,
 } = {}) {
   const app = express()
 
@@ -60,7 +61,7 @@ export function createApp({
   app.use('/api/articles', createPublicArticleRouter(articles))
   app.use('/api/admin/articles', createAdminArticleRouter(articles, authenticate))
   app.use('/api/admin/doctor-verifications', createAdminVerificationRouter(verifications, authenticate))
-  app.use('/api/doctors/me/articles', createDoctorArticleRouter(articles, authenticate))
+  app.use('/api/doctors/me/articles', createDoctorArticleRouter(articles, authenticate, { maxConcurrentCoverUploads }))
   app.use('/api/doctors/me/verification', createDoctorVerificationRouter(verifications, authenticate))
   app.use('/api/doctors', createDoctorAppointmentRouter(appointments, authenticate))
   app.use('/api/doctors', createDoctorAvailabilityRouter(availability, authenticate))

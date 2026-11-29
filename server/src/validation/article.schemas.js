@@ -178,3 +178,9 @@ export const adminArticleListQuerySchema = z.object({
   limit: strictBoundedIntQuery(1, 100, 20),
   offset: strictBoundedIntQuery(0, 1000000, 0),
 }).strict()
+
+export const adminCoverQuerySchema = z.object({
+  revisionNumber: articleIdSchema.optional(),
+}).strict()
+
+export const publicCoverQuerySchema = z.object({}).strict()

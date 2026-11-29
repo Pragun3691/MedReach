@@ -9,6 +9,14 @@ export class ArticleDataError extends Error {
   }
 }
 
+export class ArticleTransactionOutcomeError extends Error {
+  constructor(cause) {
+    super('Database transaction outcome is ambiguous.')
+    this.name = 'ArticleTransactionOutcomeError'
+    this.cause = cause
+  }
+}
+
 const publicAuthorRule = `
   u.role = 'doctor'
   AND u.is_enabled = TRUE
@@ -26,6 +34,7 @@ const publicArticleSelect = `
     ar.title,
     ar.summary,
     ar.body_markdown,
+    ar.cover_image_key,
     ar.cover_image_alt,
     c.id AS category_id,
     c.slug AS category_slug,
@@ -71,17 +80,30 @@ const privateArticleSelect = `
 
 async function withTransaction(databaseProvider, work) {
   const client = await databaseProvider().connect()
+  let destroyClient = false
 
   try {
     await client.query('BEGIN')
     const result = await work(client)
-    await client.query('COMMIT')
+    try {
+      await client.query('COMMIT')
+    } catch (commitError) {
+      destroyClient = true
+      throw new ArticleTransactionOutcomeError(commitError)
+    }
     return result
   } catch (error) {
-    await client.query('ROLLBACK')
+    if (error instanceof ArticleTransactionOutcomeError) {
+      throw error
+    }
+    try {
+      await client.query('ROLLBACK')
+    } catch {
+      destroyClient = true
+    }
     throw error
   } finally {
-    client.release()
+    client.release(destroyClient)
   }
 }
 
@@ -887,6 +909,328 @@ export function createArticleRepository(databaseProvider = getPool) {
         )
         return result.rows
       })
+    },
+
+    async checkCoverUploadEligibility(doctorId, articleId) {
+      return withTransaction(databaseProvider, async client => {
+        await requireEligibleDoctor(client, doctorId)
+        const result = await client.query(
+          `SELECT id, author_doctor_id, status
+           FROM health_articles
+           WHERE id = $1`,
+          [articleId],
+        )
+        const article = result.rows[0]
+        if (!article || Number(article.author_doctor_id) !== Number(doctorId)) {
+          throw new ArticleDataError('ARTICLE_NOT_FOUND')
+        }
+        if (!['draft', 'rejected', 'published'].includes(article.status)) {
+          throw new ArticleDataError('ARTICLE_CONFLICT')
+        }
+      })
+    },
+
+    async setCoverImage(doctorId, articleId, {
+      version,
+      coverImageKey,
+      coverImageMime,
+      coverImageSizeBytes,
+      coverImageAlt,
+    }) {
+      return withTransaction(databaseProvider, async client => {
+        await requireEligibleDoctor(client, doctorId)
+
+        const locked = await client.query(
+          `SELECT * FROM health_articles WHERE id = $1 FOR UPDATE`,
+          [articleId],
+        )
+        const current = locked.rows[0]
+        if (!current || Number(current.author_doctor_id) !== Number(doctorId)) {
+          throw new ArticleDataError('ARTICLE_NOT_FOUND')
+        }
+        if (Number(current.version) !== Number(version)) {
+          throw new ArticleDataError('ARTICLE_CONFLICT')
+        }
+
+        if (['draft', 'rejected'].includes(current.status)) {
+          const updated = await client.query(
+            `UPDATE health_articles
+             SET cover_image_key = $2,
+                 cover_image_mime = $3,
+                 cover_image_size_bytes = $4,
+                 cover_image_alt = $5,
+                 version = version + 1,
+                 updated_at = current_timestamp
+             WHERE id = $1 AND version = $6
+             RETURNING id`,
+            [
+              articleId,
+              coverImageKey,
+              coverImageMime,
+              coverImageSizeBytes,
+              coverImageAlt,
+              version,
+            ],
+          )
+          if (!updated.rows[0]) throw new ArticleDataError('ARTICLE_CONFLICT')
+          return {
+            article: await fetchPrivateArticle(client, articleId),
+            previousCoverKey: current.cover_image_key ?? null,
+          }
+        }
+
+        if (current.status === 'published') {
+          const currentPublishedRevision = await fetchRevisionByNumber(
+            client,
+            articleId,
+            current.published_revision_number,
+          )
+          if (!revisionContentMatchesArticle(currentPublishedRevision, current)) {
+            throw new ArticleDataError('REVISION_STATE_INVALID')
+          }
+
+          const nextVersion = Number(current.version) + 1
+          const nextArticleSnapshot = {
+            ...current,
+            cover_image_key: coverImageKey,
+            cover_image_mime: coverImageMime,
+            cover_image_size_bytes: coverImageSizeBytes,
+            cover_image_alt: coverImageAlt,
+          }
+
+          const revision = await insertRevision(client, nextArticleSnapshot, {
+            changeType: 'published_edit',
+            articleVersion: nextVersion,
+            actorUserId: doctorId,
+          })
+
+          const updated = await client.query(
+            `UPDATE health_articles
+             SET cover_image_key = $2,
+                 cover_image_mime = $3,
+                 cover_image_size_bytes = $4,
+                 cover_image_alt = $5,
+                 published_revision_number = $6,
+                 last_edited_after_publish_at = current_timestamp,
+                 version = $7,
+                 updated_at = current_timestamp
+             WHERE id = $1 AND version = $8
+             RETURNING id`,
+            [
+              articleId,
+              coverImageKey,
+              coverImageMime,
+              coverImageSizeBytes,
+              coverImageAlt,
+              revision.revision_number,
+              nextVersion,
+              version,
+            ],
+          )
+          if (!updated.rows[0]) throw new ArticleDataError('ARTICLE_CONFLICT')
+
+          await insertModerationEvent(client, {
+            articleId,
+            revisionId: revision.id,
+            articleVersion: nextVersion,
+            action: 'published_edit',
+            fromStatus: 'published',
+            toStatus: 'published',
+            actorUserId: doctorId,
+          })
+
+          return {
+            article: await fetchPrivateArticle(client, articleId),
+            previousCoverKey: current.cover_image_key ?? null,
+          }
+        }
+
+        throw new ArticleDataError('ARTICLE_CONFLICT')
+      })
+    },
+
+    async removeCoverImage(doctorId, articleId, { version }) {
+      return withTransaction(databaseProvider, async client => {
+        await requireEligibleDoctor(client, doctorId)
+
+        const locked = await client.query(
+          `SELECT * FROM health_articles WHERE id = $1 FOR UPDATE`,
+          [articleId],
+        )
+        const current = locked.rows[0]
+        if (!current || Number(current.author_doctor_id) !== Number(doctorId)) {
+          throw new ArticleDataError('ARTICLE_NOT_FOUND')
+        }
+        if (Number(current.version) !== Number(version)) {
+          throw new ArticleDataError('ARTICLE_CONFLICT')
+        }
+        if (!['draft', 'rejected', 'published'].includes(current.status)) {
+          throw new ArticleDataError('ARTICLE_CONFLICT')
+        }
+
+        if (!current.cover_image_key) {
+          return {
+            article: await fetchPrivateArticle(client, articleId),
+            previousCoverKey: null,
+            removed: false,
+          }
+        }
+
+        if (['draft', 'rejected'].includes(current.status)) {
+          const updated = await client.query(
+            `UPDATE health_articles
+             SET cover_image_key = NULL,
+                 cover_image_mime = NULL,
+                 cover_image_size_bytes = NULL,
+                 cover_image_alt = NULL,
+                 version = version + 1,
+                 updated_at = current_timestamp
+             WHERE id = $1 AND version = $2
+             RETURNING id`,
+            [articleId, version],
+          )
+          if (!updated.rows[0]) throw new ArticleDataError('ARTICLE_CONFLICT')
+          return {
+            article: await fetchPrivateArticle(client, articleId),
+            previousCoverKey: current.cover_image_key,
+            removed: true,
+          }
+        }
+
+        const currentPublishedRevision = await fetchRevisionByNumber(
+          client,
+          articleId,
+          current.published_revision_number,
+        )
+        if (!revisionContentMatchesArticle(currentPublishedRevision, current)) {
+          throw new ArticleDataError('REVISION_STATE_INVALID')
+        }
+
+        const nextVersion = Number(current.version) + 1
+        const nextArticleSnapshot = {
+          ...current,
+          cover_image_key: null,
+          cover_image_mime: null,
+          cover_image_size_bytes: null,
+          cover_image_alt: null,
+        }
+
+        const revision = await insertRevision(client, nextArticleSnapshot, {
+          changeType: 'published_edit',
+          articleVersion: nextVersion,
+          actorUserId: doctorId,
+        })
+
+        const updated = await client.query(
+          `UPDATE health_articles
+           SET cover_image_key = NULL,
+               cover_image_mime = NULL,
+               cover_image_size_bytes = NULL,
+               cover_image_alt = NULL,
+               published_revision_number = $2,
+               last_edited_after_publish_at = current_timestamp,
+               version = $3,
+               updated_at = current_timestamp
+           WHERE id = $1 AND version = $4
+           RETURNING id`,
+          [articleId, revision.revision_number, nextVersion, version],
+        )
+        if (!updated.rows[0]) throw new ArticleDataError('ARTICLE_CONFLICT')
+
+        await insertModerationEvent(client, {
+          articleId,
+          revisionId: revision.id,
+          articleVersion: nextVersion,
+          action: 'published_edit',
+          fromStatus: 'published',
+          toStatus: 'published',
+          actorUserId: doctorId,
+        })
+
+        return {
+          article: await fetchPrivateArticle(client, articleId),
+          previousCoverKey: current.cover_image_key,
+          removed: true,
+        }
+      })
+    },
+
+    async isCoverKeyReferenced(coverKey) {
+      if (!coverKey) return false
+      const result = await databaseProvider().query(
+        `SELECT (
+           EXISTS (SELECT 1 FROM health_articles WHERE cover_image_key = $1)
+           OR EXISTS (SELECT 1 FROM article_revisions WHERE cover_image_key = $1)
+         ) AS is_referenced`,
+        [coverKey],
+      )
+      return Boolean(result.rows[0]?.is_referenced)
+    },
+
+    async findCoverForDoctor(doctorId, articleId) {
+      return withTransaction(databaseProvider, async client => {
+        await requireEligibleDoctor(client, doctorId)
+        const result = await client.query(
+          `SELECT id, cover_image_key, cover_image_mime, cover_image_size_bytes
+           FROM health_articles
+           WHERE id = $1 AND author_doctor_id = $2`,
+          [articleId, doctorId],
+        )
+        return result.rows[0] ?? null
+      })
+    },
+
+    async findCoverForAdmin(adminUserId, articleId, { revisionNumber } = {}) {
+      return withTransaction(databaseProvider, async client => {
+        await requireEnabledAdmin(client, adminUserId)
+        const articleResult = await client.query(
+          `SELECT id, cover_image_key, cover_image_mime, cover_image_size_bytes
+           FROM health_articles
+           WHERE id = $1`,
+          [articleId],
+        )
+        const article = articleResult.rows[0]
+        if (!article) {
+          throw new ArticleDataError('ARTICLE_NOT_FOUND')
+        }
+
+        if (revisionNumber !== undefined) {
+          const revisionResult = await client.query(
+            `SELECT id, cover_image_key, cover_image_mime, cover_image_size_bytes
+             FROM article_revisions
+             WHERE article_id = $1 AND revision_number = $2`,
+            [articleId, revisionNumber],
+          )
+          const revision = revisionResult.rows[0]
+          if (!revision) {
+            throw new ArticleDataError('REVISION_NOT_FOUND')
+          }
+          return revision
+        }
+
+        return article
+      })
+    },
+
+    async findPublicCoverById(articleId) {
+      const result = await databaseProvider().query(
+        `SELECT
+           ar.cover_image_key,
+           ar.cover_image_mime,
+           ar.cover_image_size_bytes
+         FROM health_articles a
+         JOIN article_revisions ar
+           ON ar.article_id = a.id
+          AND ar.revision_number = a.published_revision_number
+         JOIN users u ON u.id = a.author_doctor_id
+         JOIN doctor_profiles dp ON dp.user_id = u.id
+         JOIN doctor_verifications dv ON dv.doctor_id = u.id
+         WHERE a.id = $1
+           AND a.status = 'published'
+           AND ${publicAuthorRule}`,
+        [articleId],
+      )
+      return result.rows[0] ?? null
     },
   }
 }

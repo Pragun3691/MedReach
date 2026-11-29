@@ -65,6 +65,8 @@ export function createMemoryArticleCoverStorage() {
   const objects = new Map()
 
   return {
+    isConfigured: true,
+
     async putObject({ key, buffer, contentType }) {
       assertValidCoverStorageKey(key)
       assertPayloadAndContentType(key, buffer, contentType)
@@ -196,6 +198,8 @@ export function createLocalArticleCoverStorage({ baseDir, fsPromises = fs }) {
   }
 
   return {
+    isConfigured: true,
+
     async putObject({ key, buffer, contentType }) {
       const targetPath = resolveInsideRoot(key)
       assertPayloadAndContentType(key, buffer, contentType)
@@ -346,4 +350,29 @@ export function createArticleCoverStorageFromEnv(envConfig) {
       ? path.resolve(envConfig.ARTICLE_COVER_LOCAL_DIR)
       : defaultLocalDir,
   })
+}
+
+export function createUnconfiguredArticleCoverStorage() {
+  const fail = () => Promise.reject(new ArticleCoverStorageError(
+    'PRODUCTION_STORAGE_UNCONFIGURED',
+    'Local filesystem cover storage is disabled in production until a private object storage provider is configured.',
+  ))
+
+  return {
+    isConfigured: false,
+    putObject: fail,
+    getObject: fail,
+    deleteObject: fail,
+  }
+}
+
+export function resolveArticleCoverStorageFromEnv(envConfig) {
+  try {
+    return createArticleCoverStorageFromEnv(envConfig)
+  } catch (err) {
+    if (err instanceof ArticleCoverStorageError && err.code === 'PRODUCTION_STORAGE_UNCONFIGURED') {
+      return createUnconfiguredArticleCoverStorage()
+    }
+    throw err
+  }
 }

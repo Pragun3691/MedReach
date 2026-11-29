@@ -1,3 +1,13 @@
+import { AppError } from '../errors/app-error.js'
+
+function sendCoverImage(response, image) {
+  response.set('Content-Type', image.contentType)
+  response.set('Cache-Control', 'no-store')
+  response.set('X-Content-Type-Options', 'nosniff')
+  response.set('Content-Length', String(image.sizeBytes))
+  response.status(200).send(image.buffer)
+}
+
 export function createArticleController(service) {
   return {
     async listCategories(_request, response) {
@@ -62,6 +72,44 @@ export function createArticleController(service) {
 
     async listModerationEventsForAdmin(request, response) {
       response.status(200).json(await service.listModerationEventsForAdmin(request.authUser.id, request.params.id))
+    },
+
+    async preliminaryCoverUploadCheck(request, _response, next) {
+      try {
+        if (typeof service.assertCoverUploadEligible === 'function') {
+          await service.assertCoverUploadEligible(request.authUser.id, request.params.id)
+        }
+        next()
+      } catch (error) {
+        next(error)
+      }
+    },
+
+    async uploadCover(request, response) {
+      if (request.coverUploadLimiter && !request.coverUploadLimiter.beginProcessing()) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Upload request was aborted before processing.')
+      }
+      try {
+        response.status(200).json(await service.uploadCover(request.authUser.id, request.params.id, request.coverUpload))
+      } finally {
+        request.coverUploadLimiter?.release()
+      }
+    },
+
+    async removeCover(request, response) {
+      response.status(200).json(await service.removeCover(request.authUser.id, request.params.id, request.body))
+    },
+
+    async getCoverForDoctor(request, response) {
+      sendCoverImage(response, await service.getCoverForDoctor(request.authUser.id, request.params.id))
+    },
+
+    async getCoverForAdmin(request, response) {
+      sendCoverImage(response, await service.getCoverForAdmin(request.authUser.id, request.params.id, request.query))
+    },
+
+    async getPublicCover(request, response) {
+      sendCoverImage(response, await service.getPublicCover(request.params.id, request.query))
     },
   }
 }

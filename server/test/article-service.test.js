@@ -158,9 +158,12 @@ describe('article service behavior and DTO separation', () => {
         specializations: [{ id: 3, name: 'Cardiology' }],
       },
     })
+    expect(listed.items[0].hasCoverImage).toBe(true)
     expect(detail.article).not.toHaveProperty('rejectionReason')
     expect(detail.article).not.toHaveProperty('archiveReason')
-    expect(detail.article).not.toHaveProperty('hasCoverImage')
+    expect(detail.article.hasCoverImage).toBe(true)
+    expect(detail.article).not.toHaveProperty('coverImageKey')
+    expect(detail.article).not.toHaveProperty('cover_image_key')
   })
 
   it('validates merged article fields via unified update() and translates repository errors', async () => {

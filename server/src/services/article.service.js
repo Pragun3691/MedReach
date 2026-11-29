@@ -1,13 +1,26 @@
-import { ArticleDataError, articleRepository } from '../data-access/article.repository.js'
+import { env } from '../config/env.js'
+import {
+  ArticleDataError,
+  ArticleTransactionOutcomeError,
+  articleRepository,
+} from '../data-access/article.repository.js'
 import { AppError } from '../errors/app-error.js'
 import {
+  ArticleCoverStorageError,
+  generateArticleCoverKey,
+  resolveArticleCoverStorageFromEnv,
+} from '../storage/article-cover.storage.js'
+import { validateAndNormalizeCoverImage } from '../validation/article-cover-image.js'
+import {
   adminArticleListQuerySchema,
+  adminCoverQuerySchema,
   articleIdSchema,
   completeArticleSchema,
   createDraftArticleSchema,
   doctorArticleListQuerySchema,
   moderationReasonSchema,
   publicArticleListQuerySchema,
+  publicCoverQuerySchema,
   updateArticleSchema,
   versionedArticleActionSchema,
 } from '../validation/article.schemas.js'
@@ -21,6 +34,7 @@ const dataErrorMap = {
   INVALID_CATEGORY: [400, 'INVALID_CATEGORY', 'Selected article category does not exist.'],
   COVER_ALT_REQUIRES_IMAGE: [400, 'COVER_ALT_REQUIRES_IMAGE', 'Image alternative text requires a cover image.'],
   ARTICLE_NOT_FOUND: [404, 'ARTICLE_NOT_FOUND', 'Article not found.'],
+  REVISION_NOT_FOUND: [404, 'REVISION_NOT_FOUND', 'Article revision not found.'],
   ARTICLE_CONFLICT: [409, 'ARTICLE_CONFLICT', 'This article has changed or cannot undergo that action. Reload its latest status.'],
   REVISION_STATE_INVALID: [409, 'REVISION_STATE_INVALID', 'Article revision history is inconsistent for this action.'],
 }
@@ -52,6 +66,7 @@ function mapPublicArticle(row, { includeBody = false } = {}) {
     title: row.title,
     summary: row.summary,
     ...(includeBody ? { bodyMarkdown: row.body_markdown } : {}),
+    hasCoverImage: Boolean(row.cover_image_key),
     coverImageAlt: row.cover_image_alt ?? null,
     category: mapCategory(row),
     author: {
@@ -170,7 +185,100 @@ function validateCompleteArticleRow(row) {
   })
 }
 
-export function createArticleService(repository = articleRepository) {
+const ALLOWED_COVER_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+function logSanitizedCoverWarning(event, meta = {}) {
+  console.warn(event, meta)
+}
+
+function assertCoverStorageConfigured(coverStorage) {
+  if (!coverStorage || coverStorage.isConfigured === false) {
+    throw new AppError(
+      503,
+      'COVER_STORAGE_UNAVAILABLE',
+      'Cover image storage is not configured for this environment.',
+    )
+  }
+}
+
+function translateStorageError(error) {
+  if (error instanceof ArticleCoverStorageError) {
+    if (error.code === 'PRODUCTION_STORAGE_UNCONFIGURED') {
+      throw new AppError(
+        503,
+        'COVER_STORAGE_UNAVAILABLE',
+        'Cover image storage is not configured for this environment.',
+      )
+    }
+    throw new AppError(
+      503,
+      'COVER_STORAGE_UNAVAILABLE',
+      'Cover image storage is temporarily unavailable.',
+    )
+  }
+  throw error
+}
+
+async function cleanupUnreferencedCoverKey(repository, coverStorage, key, context) {
+  if (!key) return
+  try {
+    const referenced = await repository.isCoverKeyReferenced(key)
+    if (!referenced) {
+      await coverStorage.deleteObject({ key })
+    }
+  } catch {
+    logSanitizedCoverWarning('Article cover cleanup warning', context)
+  }
+}
+
+async function fetchVerifiedCoverObject(coverStorage, coverRow, { missingError }) {
+  if (!coverRow || !coverRow.cover_image_key) {
+    throw missingError
+  }
+  assertCoverStorageConfigured(coverStorage)
+
+  let stored
+  try {
+    stored = await coverStorage.getObject({ key: coverRow.cover_image_key })
+  } catch (error) {
+    if (error instanceof ArticleCoverStorageError && error.code === 'PRODUCTION_STORAGE_UNCONFIGURED') {
+      throw new AppError(
+        503,
+        'COVER_STORAGE_UNAVAILABLE',
+        'Cover image storage is not configured for this environment.',
+      )
+    }
+    logSanitizedCoverWarning('Article cover read failure', {
+      reason: error instanceof ArticleCoverStorageError ? error.code : 'STORAGE_READ_FAILED',
+    })
+    throw new AppError(500, 'COVER_IMAGE_UNAVAILABLE', 'Cover image could not be retrieved.')
+  }
+
+  if (!stored) {
+    throw new AppError(404, 'COVER_IMAGE_NOT_FOUND', 'Cover image not found.')
+  }
+
+  const expectedSize = Number(coverRow.cover_image_size_bytes)
+  if (
+    !ALLOWED_COVER_MIMES.has(stored.contentType)
+    || stored.contentType !== coverRow.cover_image_mime
+    || stored.sizeBytes !== expectedSize
+    || !Buffer.isBuffer(stored.buffer)
+    || stored.buffer.length !== expectedSize
+  ) {
+    logSanitizedCoverWarning('Article cover integrity mismatch', {
+      expectedMime: coverRow.cover_image_mime,
+    })
+    throw new AppError(500, 'COVER_IMAGE_CORRUPT', 'Stored cover image failed integrity verification.')
+  }
+
+  return stored
+}
+
+export function createArticleService(
+  repository = articleRepository,
+  coverStorage = resolveArticleCoverStorageFromEnv(env),
+) {
   return {
     async listCategories() {
       const rows = await repository.listCategories()
@@ -364,6 +472,149 @@ export function createArticleService(repository = articleRepository) {
       } catch (error) {
         translateArticleError(error)
       }
+    },
+
+    async assertCoverUploadEligible(doctorId, rawId) {
+      const articleId = articleIdSchema.parse(rawId)
+      assertCoverStorageConfigured(coverStorage)
+      try {
+        await repository.checkCoverUploadEligibility(doctorId, articleId)
+      } catch (error) {
+        translateArticleError(error)
+      }
+    },
+
+    async uploadCover(doctorId, rawId, { file, version, coverImageAlt = null }) {
+      const articleId = articleIdSchema.parse(rawId)
+      assertCoverStorageConfigured(coverStorage)
+
+      const normalized = await validateAndNormalizeCoverImage(file.buffer)
+      const newKey = generateArticleCoverKey({ articleId, extension: normalized.extension })
+
+      let putResult
+      try {
+        putResult = await coverStorage.putObject({
+          key: newKey,
+          buffer: normalized.buffer,
+          contentType: normalized.mimeType,
+        })
+      } catch (error) {
+        translateStorageError(error)
+      }
+
+      if (putResult?.cleanupWarning) {
+        logSanitizedCoverWarning('Article cover temp cleanup warning', { articleId })
+      }
+
+      let txResult
+      try {
+        txResult = await repository.setCoverImage(doctorId, articleId, {
+          version,
+          coverImageKey: newKey,
+          coverImageMime: normalized.mimeType,
+          coverImageSizeBytes: normalized.sizeBytes,
+          coverImageAlt: coverImageAlt ?? null,
+        })
+      } catch (error) {
+        if (error instanceof ArticleTransactionOutcomeError) {
+          logSanitizedCoverWarning('Article cover commit outcome uncertain; retaining object', {
+            articleId,
+            phase: 'ambiguous_commit',
+          })
+          throw new AppError(
+            500,
+            'COVER_UPLOAD_OUTCOME_UNCERTAIN',
+            'Unable to confirm cover image update. Reload the article and try again.',
+          )
+        }
+        try {
+          await coverStorage.deleteObject({ key: newKey })
+        } catch {
+          logSanitizedCoverWarning('Article cover rollback cleanup warning', { articleId })
+        }
+        translateArticleError(error)
+      }
+
+      if (txResult.previousCoverKey && txResult.previousCoverKey !== newKey) {
+        await cleanupUnreferencedCoverKey(repository, coverStorage, txResult.previousCoverKey, {
+          articleId,
+          phase: 'replace_cleanup',
+        })
+      }
+
+      return { article: mapPrivateArticle(txResult.article) }
+    },
+
+    async removeCover(doctorId, rawId, rawInput) {
+      const articleId = articleIdSchema.parse(rawId)
+      const { version } = versionedArticleActionSchema.parse(rawInput)
+      assertCoverStorageConfigured(coverStorage)
+
+      let txResult
+      try {
+        txResult = await repository.removeCoverImage(doctorId, articleId, { version })
+      } catch (error) {
+        if (error instanceof ArticleTransactionOutcomeError) {
+          logSanitizedCoverWarning('Article cover removal outcome uncertain', {
+            articleId,
+            phase: 'ambiguous_commit',
+          })
+          throw new AppError(
+            500,
+            'COVER_REMOVAL_OUTCOME_UNCERTAIN',
+            'Unable to confirm cover image removal. Reload the article and try again.',
+          )
+        }
+        translateArticleError(error)
+      }
+
+      if (txResult.removed && txResult.previousCoverKey) {
+        await cleanupUnreferencedCoverKey(repository, coverStorage, txResult.previousCoverKey, {
+          articleId,
+          phase: 'remove_cleanup',
+        })
+      }
+
+      return { article: mapPrivateArticle(txResult.article) }
+    },
+
+    async getCoverForDoctor(doctorId, rawId) {
+      const articleId = articleIdSchema.parse(rawId)
+      let row
+      try {
+        row = await repository.findCoverForDoctor(doctorId, articleId)
+      } catch (error) {
+        translateArticleError(error)
+      }
+      if (!row) {
+        throw new AppError(404, 'ARTICLE_NOT_FOUND', 'Article not found.')
+      }
+      return fetchVerifiedCoverObject(coverStorage, row, {
+        missingError: new AppError(404, 'COVER_IMAGE_NOT_FOUND', 'Cover image not found.'),
+      })
+    },
+
+    async getCoverForAdmin(adminUserId, rawId, rawQuery = {}) {
+      const articleId = articleIdSchema.parse(rawId)
+      const { revisionNumber } = adminCoverQuerySchema.parse(rawQuery)
+      let row
+      try {
+        row = await repository.findCoverForAdmin(adminUserId, articleId, { revisionNumber })
+      } catch (error) {
+        translateArticleError(error)
+      }
+      return fetchVerifiedCoverObject(coverStorage, row, {
+        missingError: new AppError(404, 'COVER_IMAGE_NOT_FOUND', 'Cover image not found.'),
+      })
+    },
+
+    async getPublicCover(rawId, rawQuery = {}) {
+      const articleId = articleIdSchema.parse(rawId)
+      publicCoverQuerySchema.parse(rawQuery)
+      const row = await repository.findPublicCoverById(articleId)
+      return fetchVerifiedCoverObject(coverStorage, row, {
+        missingError: new AppError(404, 'COVER_IMAGE_NOT_FOUND', 'Cover image not found.'),
+      })
     },
   }
 }
