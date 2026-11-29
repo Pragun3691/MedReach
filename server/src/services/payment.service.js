@@ -124,7 +124,7 @@ export function createPaymentService({
           if (!receiptMatches || !amountMatches || !currencyMatches) {
             await repository.markOrderMismatchReconciliation({
               paymentId: paymentRow.id,
-              failureCode: 'PAYMENT_ORDER_MISMATCH',
+              code: 'PAYMENT_ORDER_MISMATCH',
               reason: 'Reconciled provider order did not match expected receipt, amount, or currency.',
             })
             throw new AppError(409, 'PAYMENT_ORDER_MISMATCH', 'Payment order details did not match the expected consultation fee.')
