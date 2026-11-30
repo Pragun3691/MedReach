@@ -13,6 +13,17 @@ $backupDirectory = Join-Path $testRoot 'backups'
 $callLog = Join-Path $testRoot 'calls.log'
 $migrationMarker = Join-Path $testRoot 'migration-complete.marker'
 New-Item -ItemType Directory -Path $toolsDirectory,$backupDirectory | Out-Null
+$privateCaDirectory = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'medreach_backups'
+$sourceCaBundle = Join-Path $privateCaDirectory 'mozilla-cacert-427c064216761a1e.pem'
+$sourceCaVerification = "$sourceCaBundle.verification.json"
+if (-not (Test-Path -LiteralPath $sourceCaBundle -PathType Leaf) -or -not (Test-Path -LiteralPath $sourceCaVerification -PathType Leaf)) {
+  throw 'The reviewed pinned CA bundle and validation record are required for this harness.'
+}
+$fixtureCaBundle = Join-Path $backupDirectory ([IO.Path]::GetFileName($sourceCaBundle))
+Copy-Item -LiteralPath $sourceCaBundle -Destination $fixtureCaBundle
+$fixtureCaVerification = Get-Content -Raw -LiteralPath $sourceCaVerification | ConvertFrom-Json
+$fixtureCaVerification.path = $fixtureCaBundle
+[IO.File]::WriteAllText("$fixtureCaBundle.verification.json", ($fixtureCaVerification | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
 
 $firstTen = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File | Sort-Object Name | Select-Object -First 10 | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) })
 $allMigrations = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File | Sort-Object Name | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) })
@@ -47,8 +58,10 @@ public static class FakeDatabaseTool {
       string host = After(args, "--host");
       string port = After(args, "--port");
       if (database == "neondb") {
-        if (Environment.GetEnvironmentVariable("PGSSLMODE") != "verify-full" || Environment.GetEnvironmentVariable("PGSSLROOTCERT") != "system") return 40;
+        string root = Environment.GetEnvironmentVariable("PGSSLROOTCERT") ?? "";
+        if (Environment.GetEnvironmentVariable("PGSSLMODE") != "verify-full" || Environment.GetEnvironmentVariable("PGCHANNELBINDING") != "require" || !root.EndsWith(".pem") || root == "system") return 40;
         if (!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGSERVICE")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGSERVICEFILE")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGOPTIONS")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGSSLCERT")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGSSLKEY")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SSL_CERT_FILE")) || !String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SSL_CERT_DIR"))) return 41;
+        if (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_TLS_FAILURE") == "1") { Console.Error.WriteLine("SSL error: certificate verify failed for synthetic endpoint detail that must be withheld"); return 45; }
       } else {
         if (host != "127.0.0.1" || port != "55459" || database == "postgres" || (database != "template1" && !database.StartsWith("medreach_restore_"))) return 42;
       }
@@ -76,7 +89,8 @@ public static class FakeDatabaseTool {
     }
 
     if (executable == "pg_dump") {
-      if (Environment.GetEnvironmentVariable("PGSSLMODE") != "verify-full" || Environment.GetEnvironmentVariable("PGSSLROOTCERT") != "system") return 43;
+      string root = Environment.GetEnvironmentVariable("PGSSLROOTCERT") ?? "";
+      if (Environment.GetEnvironmentVariable("PGSSLMODE") != "verify-full" || Environment.GetEnvironmentVariable("PGCHANNELBINDING") != "require" || !root.EndsWith(".pem") || root == "system") return 43;
       string output = After(args, "--file");
       if (String.IsNullOrEmpty(output)) return 20;
       File.WriteAllText(output, "synthetic custom archive fixture");
@@ -110,6 +124,7 @@ $previousBadMigrations = $env:MEDREACH_SELF_TEST_BAD_MIGRATIONS
 $previousDatabaseUrl = $env:DATABASE_URL
 $previousTestDatabaseUrl = $env:TEST_DATABASE_URL
 $previousNodeOptions = $env:NODE_OPTIONS
+$previousTlsFailure = $env:MEDREACH_SELF_TEST_TLS_FAILURE
 $previousPgHost = $env:PGHOST
 $previousPgDatabase = $env:PGDATABASE
 $previousPgService = $env:PGSERVICE
@@ -150,7 +165,7 @@ try {
   $env:SSL_CERT_DIR = 'synthetic-untrusted-root-directory-must-not-survive'
 
   $backupScript = Join-Path $repositoryRoot 'server\scripts\backup-neon-recovery.ps1'
-  $backupArguments = @('-ExecuteApprovedRecoveryBackup','-SelfTestPostgresBin',$toolsDirectory,'-SelfTestBackupDirectory',$backupDirectory,'-SelfTestPassword','synthetic-password-only')
+  $backupArguments = @('-ExecuteApprovedRecoveryBackup','-CaBundlePath',$fixtureCaBundle,'-SelfTestPostgresBin',$toolsDirectory,'-SelfTestBackupDirectory',$backupDirectory,'-SelfTestPassword','synthetic-password-only')
   $validInputs = @(
     'backup-pre-final-deployment',
     'ep-medreach-recovery',
@@ -162,8 +177,8 @@ try {
   )
   $backupResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $validInputs
   if ($backupResult.ExitCode -ne 0) { throw "Synthetic backup success path failed: $($backupResult.Stderr)" }
-  $verificationFile = @(Get-ChildItem -LiteralPath $backupDirectory -Filter '*.verification.json')
-  $archiveFile = @(Get-ChildItem -LiteralPath $backupDirectory -Filter '*.dump')
+  $verificationFile = @(Get-ChildItem -LiteralPath $backupDirectory -Filter 'neon_recovery_pre_final_*.verification.json')
+  $archiveFile = @(Get-ChildItem -LiteralPath $backupDirectory -Filter 'neon_recovery_pre_final_*.dump')
   if ($verificationFile.Count -ne 1 -or $archiveFile.Count -ne 1) { throw 'Synthetic backup did not create exactly one verified archive pair.' }
   $verificationBytes = [IO.File]::ReadAllBytes($verificationFile[0].FullName)
   if ($verificationBytes.Length -ge 3 -and $verificationBytes[0] -eq 0xEF -and $verificationBytes[1] -eq 0xBB -and $verificationBytes[2] -eq 0xBF) { throw 'Verification JSON unexpectedly contains a UTF-8 BOM.' }
@@ -176,6 +191,13 @@ try {
   )
   $endpointResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $badEndpointInputs
   if ($endpointResult.ExitCode -eq 0 -or (Test-Path -LiteralPath $callLog)) { throw 'Mismatched endpoint ID was not refused before tool execution.' }
+
+  $env:MEDREACH_SELF_TEST_TLS_FAILURE = '1'
+  $tlsFailureResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $validInputs
+  $env:MEDREACH_SELF_TEST_TLS_FAILURE = $null
+  if ($tlsFailureResult.ExitCode -eq 0 -or $tlsFailureResult.Stderr -notmatch 'TLS certificate verification failed' -or $tlsFailureResult.Stderr -match 'synthetic endpoint detail') {
+    throw "TLS failure was not reported through the sanitized diagnostic. Exit=$($tlsFailureResult.ExitCode) Stderr=$($tlsFailureResult.Stderr)"
+  }
 
   $env:MEDREACH_SELF_TEST_BAD_MIGRATIONS = '1'
   $emptyMigrationResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $validInputs
@@ -226,7 +248,7 @@ try {
   if ($outsideBackupResult.ExitCode -eq 0 -or (Test-Path -LiteralPath $callLog)) { throw 'An archive outside the private rehearsal directory was not refused before tool execution.' }
 
   Write-Host 'Windows PowerShell 5.1 synthetic backup/rehearsal paths passed.'
-  Write-Host 'Verified: endpoint/path refusal before tools, verify-full/system-root environment isolation, empty migration handling, UTF-8 without BOM, SHA/archive metadata, original/restored ownership separation, inherited development/production target override, isolated migration target and cleanup.'
+  Write-Host 'Verified: endpoint/path refusal before tools, verify-full/pinned-CA/channel-binding environment, sanitized TLS diagnostics, empty migration handling, UTF-8 without BOM, SHA/archive metadata, original/restored ownership separation, inherited development/production target override, isolated migration target and cleanup.'
 } finally {
   $env:MEDREACH_DATABASE_SCRIPT_SELF_TEST = $previousSelfTestGate
   $env:MEDREACH_SELF_TEST_CALL_LOG = $previousCallLog
@@ -235,6 +257,7 @@ try {
   $env:DATABASE_URL = $previousDatabaseUrl
   $env:TEST_DATABASE_URL = $previousTestDatabaseUrl
   $env:NODE_OPTIONS = $previousNodeOptions
+  $env:MEDREACH_SELF_TEST_TLS_FAILURE = $previousTlsFailure
   $env:PGHOST = $previousPgHost
   $env:PGDATABASE = $previousPgDatabase
   $env:PGSERVICE = $previousPgService
