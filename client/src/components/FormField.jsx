@@ -1,9 +1,12 @@
 export const inputClassName = 'min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-[15px] text-slate-950 outline-none placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-600 focus:ring-3 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50'
 
-export function FormField({ id, label, error, hint, children }) {
+export function FormField({ id, label, error, hint, required = false, children }) {
   return (
     <div>
-      <label className="mb-2 block text-sm font-semibold text-slate-800" htmlFor={id}>{label}</label>
+      <label className="mb-1.5 block text-sm font-semibold text-[#0F2747]" htmlFor={id}>
+        {label}
+        {required && <span aria-hidden="true" className="ml-0.5 text-[#9E2A2B]">*</span>}
+      </label>
       {children}
       <div aria-live="polite" aria-atomic="true">
         {hint && !error && <p className="mt-1.5 text-xs leading-5 text-slate-500" id={`${id}-hint`}>{hint}</p>}
@@ -28,7 +31,7 @@ export function PasswordField({
   toggleLabels = { show: 'Show', hide: 'Hide' },
 }) {
   return (
-    <FormField error={error} hint={hint} id={id} label={label}>
+    <FormField error={error} hint={hint} id={id} label={label} required>
       <div className="relative">
         <input
           aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}

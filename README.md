@@ -1,178 +1,97 @@
 # MedReach
 
-MedReach is a full-stack healthcare discovery and remote-consultation project. Patients can find doctors, book appointments, and use supported consultation and follow-up features. Doctors manage availability, appointments, verification submissions, and consultation records. Admin functionality is currently focused on doctor verification.
+MedReach is a college-project telehealth demonstration connecting Doctor discovery, appointments, consultation records, private document sharing, a fictional medicine Marketplace and a moderated Health Hub. It preserves a cream, navy and teal design with broad English/Hindi Patient-facing localization.
 
-This repository contains a React frontend and an Express API backed by PostgreSQL. The application is designed to serve the built frontend and API from one Node.js process in production.
+**Local integration is implemented and tested. Render + Neon deployment is prepared, not verified live.** Use fictional information only. Demonstration Doctors, qualifications, clinics, medicines and clinical examples are not a real medical/pharmacy service. MedReach is not for emergencies.
 
-## Project structure and technology
+## Features by role
 
-- `client/` — React 19, Vite, React Router 7, and Tailwind CSS 4 frontend.
-- `server/` — Node.js ES modules, Express 5 API, PostgreSQL access through `pg`, and migrations managed by `node-pg-migrate`.
-- `server/migrations/` — ordered PostgreSQL schema migrations.
-- `server/scripts/` — migration, bootstrap, seed, and schema verification commands.
-- `docs/doctor-verification.md` — doctor verification design, API, migration, local validation guidance, and explicit Admin bootstrap procedure.
+| Role | Implemented workflows |
+| --- | --- |
+| Patient | Authentication/recovery, Google onboarding, profile, approved Doctor discovery, availability, free booking or verified Test Mode appointment payment, cancellation, private documents/sharing, consultation/prescription history, medicine cart/entitlement/checkout/order recovery, Health Hub and notifications |
+| Doctor | Onboarding/profile, credential submission, availability/rules/exceptions, appointment/consultation lifecycle, JaaS token eligibility, clinical notes/prescriptions, article drafts/covers/submission/revisions |
+| Admin | Doctor credential review/audits, article moderation/history, medicine inventory and simulated fulfillment, appointment/medicine refund queues |
 
-Authentication uses `express-session` with PostgreSQL-backed sessions and Argon2id password hashing. The API uses role and ownership checks. Video consultation is integrated with JaaS through server-issued short-lived tokens; it requires JaaS credentials and has not been verified against a live provider as part of this documentation update.
+See the [feature-status matrix](docs/FEATURE-STATUS.md) for verified, partial and deferred boundaries. Real SMS and mandatory DocSentry scanning remain deferred. Doctor/Admin workspaces retain some English text. Normal paid execution requires Razorpay Test Mode; live-money operations are outside this checkpoint.
 
-## Project documentation
+## Stack and architecture
 
-- [Architecture](docs/ARCHITECTURE.md) — frontend/API/database flow, authentication, and lifecycle overview.
-- [Database and migrations](docs/DATABASE.md) — schema relationships, migration order, and database safety notes.
-- [API reference](docs/API.md) — route inventory, access rules, and validation notes.
-- [Testing](docs/TESTING.md) — package commands, test organization, and safe database-test guidance.
-- [Doctor verification](docs/doctor-verification.md) — verification workflow, Admin bootstrap, and its historical validation notes.
+React 19, React Router, Vite, Tailwind CSS; Node.js 24.20.0, Express 5, Zod; PostgreSQL 17, pg, ordered node-pg-migrate migrations and database sessions; Argon2id; Sharp; Google Identity/Gmail, Razorpay Test Mode, JaaS and bounded CDC RSS adapters.
 
-## Prerequisites
+```mermaid
+flowchart LR
+  UI[React browser] --> API[Express routes/controllers]
+  API --> S[Services / validation / authorization]
+  S --> R[Repositories and transactions]
+  R --> DB[(PostgreSQL records / sessions / documents / covers)]
+  S -. configured adapters .-> P[Google / Gmail / Razorpay Test Mode / JaaS]
+```
 
-- Node.js 22.12 or later in the 22.x line, or Node.js 24.0 or later. These versions are named in the existing deployment guidance; package manifests do not declare an `engines` field.
-- npm compatible with the installed Node.js version.
-- A local PostgreSQL database for migrations and database-backed application features.
-- Git, if obtaining or updating the source checkout.
+`client/` contains pages, components, contexts/hooks, API helpers, translations, assets and tests. `server/src/` separates routes, controllers, services, validation, security, data access, storage and jobs. `server/migrations/` holds 23 ordered changes. `server/scripts/` holds explicit operator commands. `docs/` contains current guides and preserved dated evidence. See [architecture](docs/ARCHITECTURE.md), [schema](docs/DATABASE.md), [API](docs/API.md) and [ten diagrams](docs/DIAGRAMS.md).
 
-## Local setup
+## Local installation and startup
 
-From the repository root:
+Use Node 24.20.0 (`.node-version`), npm and the owner-provisioned PostgreSQL installation. Never initialize a replacement cluster or restore over existing development. The established Windows environment is `C:\dev\MedReach`, PostgreSQL `127.0.0.1:55459`, development database `postgres`, role `medreach_dev`.
 
-1. Install the locked client and server dependencies:
+```powershell
+npm run install:deps
+# Configure server/.env privately using server/.env.example as a reference.
+# Preserve an existing .env; never copy the example over its credentials.
+```
 
-   ```bash
-   npm run install:deps
-   ```
+Keep connection/provider secrets server-side. Keep TEST_DATABASE_URL in a separate test shell. Use PAYMENT_ENFORCEMENT=required normally and verified TLS externally. See [environment configuration](docs/ENVIRONMENT.md).
 
-2. Copy `server/.env.example` to `server/.env`. Configure the local database connection and a `SESSION_SECRET` of at least 32 characters. Keep real credentials out of source control and chat. The server reads this file for local start and migration commands.
+For a **new approved local installation**, inspect migration SQL, target, effects, backup and recovery first; then use `npm --prefix server run migrate:up`. Existing verified development already has all 23 migrations. Do not repeat migrations/seeds unnecessarily or use down/reset to repair a mismatch. Production migrations require specific owner approval.
 
-3. Apply local development migrations:
-
-   ```bash
-   npm --prefix server run migrate:up
-   ```
-
-   This uses the local server environment and applies pending upward migrations. The current repository contains ten migration files. Never point local setup commands at a production database.
-
-4. Optional: add fictional public discovery data to a disposable development database:
-
-   ```bash
-   npm run seed
-   ```
-
-   The seed is prohibited in production. Seeded doctors have non-login placeholder hashes; they are discovery fixtures, not usable Doctor accounts. The script also creates a development Admin row with a non-login placeholder hash.
-
-5. Start the API and frontend in separate terminals from the repository root:
-
-   ```bash
-   npm run dev:server
-   ```
-
-   ```bash
-   npm run dev:client
-   ```
-
-   Vite proxies `/api` requests to the local API at `127.0.0.1:3000` (`client/vite.config.js`). The server port can be set with `PORT`.
-
-## Environment variable names
-
-The server recognizes these names; values belong in the local environment or deployment secret store, never in this document or client bundle:
-
-- `NODE_ENV`
-- `PORT`
-- `DATABASE_URL`
-- `DATABASE_SSL`
-- `DATABASE_SSL_CA` (optional custom CA certificate)
-- `SESSION_SECRET`
-- `JAAS_APP_ID`
-- `JAAS_API_KEY_ID`
-- `JAAS_PRIVATE_KEY_BASE64`
-- `JAAS_TOKEN_TTL_SECONDS` (optional)
-
-`DATABASE_URL` is needed for database operations. The application requires `SESSION_SECRET` outside tests. External production PostgreSQL connections require verified TLS using `DATABASE_SSL`; `DATABASE_SSL_CA` is optional when a custom CA is required. JaaS variables are needed only for video authorization. See `server/.env.example` and `server/src/config/env.js` for the current names and validation.
-
-`DATABASE_URL` must not include TLS/connection override query parameters. The database configuration rejects `ssl`, `sslmode`, `sslcert`, `sslkey`, `sslrootcert`, `sslnegotiation`, `uselibpqcompat`, and `host`. Configure TLS with `DATABASE_SSL` (`true` or `false`) and, when a private CA is needed, `DATABASE_SSL_CA`; a CA value is accepted only when TLS is enabled. External production database connections require verified TLS, so use `DATABASE_SSL` accordingly. Do not weaken certificate verification to work around connection errors.
-
-## Development commands
-
-These commands are defined by the root and package manifests:
-
-| Task | Command |
-|---|---|
-| Install client and server dependencies from lockfiles | `npm run install:deps` |
-| Run frontend development server | `npm run dev:client` |
-| Run API development server | `npm run dev:server` |
-| Build frontend | `npm run build` |
-| Lint frontend and server | `npm run lint` |
-| Run server and client test suites | `npm test` |
-| Apply local upward migrations | `npm --prefix server run migrate:up` |
-| Verify auth schema against configured database | `npm --prefix server run verify:auth-schema` |
-| Verify booking schema against configured database | `npm --prefix server run verify:booking-schema` |
-| Verify consultation schema against configured database | `npm --prefix server run verify:consultation-schema` |
-| Report clinical record counts from configured database | `npm --prefix server run report:clinical-counts` |
-
-Database integration tests require a disposable PostgreSQL database configured for the test run; without `DATABASE_URL`, some database tests are skipped. Do not use production data for development or test fixtures. These commands are available in the repository; their results are not asserted here.
-
-## Architecture overview
-
-The browser frontend calls JSON endpoints on the Express API. During local development Vite proxies `/api` to Express. In production, Express serves both the API and generated `client/dist` assets (`server/src/app.js`, `server/src/middleware/frontend.js`).
-
-The API is organized around routes, controllers, services, and PostgreSQL data-access modules under `server/src/`. PostgreSQL stores accounts, profiles, verification, availability, appointments, notifications, consultation records, and sessions. Migrations under `server/migrations/` define the schema. Authentication uses a `medreach.sid` HttpOnly cookie and PostgreSQL session storage. Authorization checks roles and record ownership or assignment.
-
-The main frontend routes are defined in `client/src/App.jsx`; API routers are mounted in `server/src/app.js`. Keep the production frontend page fallback in `server/src/middleware/frontend.js` aligned when routes change.
-
-## API overview
-
-All routes are under `/api`. The route definitions are the source of truth; this overview is not a complete request/response reference.
-
-- Health: `GET /api/health`
-- Public discovery: `GET /api/specializations`, `GET /api/doctors`, `GET /api/doctors/:doctorId`, `GET /api/doctors/:doctorId/slots`
-- Authentication: patient and doctor registration, login, logout, session identity, and CSRF token endpoints under `/api/auth`
-- Doctor verification: doctor submission/status under `/api/doctors/me/verification`; Admin review under `/api/admin/doctor-verifications`
-- Availability: Doctor-owned availability blocks, recurring rules, and exceptions under `/api/doctors/me/availability`
-- Appointments and consultations: booking, lists, details, cancellation, patient rescheduling, consultation lifecycle, clinical workspace, and video authorization under `/api/appointments`; Doctor appointment list under `/api/doctors/me/appointments`
-- Notifications: list and mark read under `/api/notifications`
-
-For verification states, review roles, migration details, and the documented Admin bootstrap procedure, see [Doctor verification](docs/doctor-verification.md).
-
-## Feature status
-
-These statuses describe code found in this repository, not production readiness. **No feature below is verified in a running deployed environment by this README.**
-
-| Status | Features |
-|---|---|
-| Implemented in code | Patient and Doctor registration/login; public doctor search; Doctor availability and recurring rules/exceptions; appointment booking, cancellation, and patient rescheduling; Admin doctor verification; in-app notifications; consultation lifecycle; Doctor notes and structured prescriptions; optional follow-up recommendation and patient view of a finished consultation record. |
-| Partial | JaaS video integration (requires configured credentials and live-provider validation); medical records (limited to finished MedReach consultation notes, prescriptions, and follow-up details); administration (currently focused on doctor verification and Admin account bootstrap). |
-| Not implemented | Email/SMS notifications; patient uploads; polished history-sharing/consent UI; follow-up progress notes; payments; reviews; marketplace/content extras; AI medical functionality; automated medical-license verification or registry integration. |
-| Not verified in a running environment | Deployment behavior, live video calls, production database state, and end-to-end feature behavior. Passing tests alone does not establish production functionality. |
-
-Doctor verification approval is a human decision; submitted credentials are not independently validated by an external registry. The Admin review UI does not grant access to clinical records. The bootstrap command and local validation instructions are documented in [docs/doctor-verification.md](docs/doctor-verification.md).
-
-### Important behavior and limits
-
-- Public discovery exposes only enabled Doctors with approved verification. Search supports name, specialization, problem, date, fee, and experience filters. Booked slots are excluded from public availability.
-- Booking and patient rescheduling use database transactions and slot locks to prevent competing active bookings from taking the same slot. Patient check-in opens 15 minutes before a slot; a Doctor can open the room from five minutes before the slot. No-show is a manual Doctor action from 15 minutes after the start, with no upper time limit. Patient cancellation and rescheduling close at that 15-minute-after-start boundary and are unavailable after a consultation begins.
-- A consultation begins only through the Doctor workflow and may continue after the scheduled slot ends until the Doctor explicitly finishes it. Finishing marks the appointment completed.
-- The Doctor's clinical draft contains plain-text notes, structured prescription items, and an optional follow-up interval. Drafts are explicitly saved, not autosaved. Patients can read the record only after the consultation is finished; the Admin verification workflow has no clinical-record access.
-- Video uses JaaS at `8x8.vc`. The server authorizes the assigned Doctor or owning Patient and signs a short-lived token; the browser does not receive the private signing key. Valid JaaS environment variables are required for live video. Leaving the video room does not finish the MedReach consultation.
-- Notifications are in-app stored messages. Email and SMS delivery are not implemented.
-
-## Production serving
-
-The production server serves the API and built frontend from one Express process. The package scripts provide:
-
-```bash
-npm run install:deps && npm run build
+```powershell
+# Separate development terminals:
+npm run dev:server
+npm run dev:client
+# Build frontend; ordinary backend startup:
+npm run build
 npm start
 ```
 
-Configure production environment variables in the hosting provider. Keep `server/migrations/`, `server/scripts/`, server production dependencies, and generated `client/dist` available to the service. Do not run migrations during the frontend build or on every web-process startup. The production migration command is `npm run migrate:production`; it uses injected environment variables, applies pending upward migrations, and refuses production down migrations. Review the migration files and deployment plan before running it.
+Vite serves port 5173 and proxies /api to port 3000. A deliberately configured production process serves client/dist and SPA history fallback through Express. `/api/health` reports liveness, not database/provider readiness.
 
-## Planned Render + Neon deployment
+## Synthetic demonstration data
 
-**Planned, not live or verified:** the intended deployment is a Render web service at `medreach.onrender.com` backed by Neon PostgreSQL. This repository contains no Render service configuration and does not confirm that the hostname is reserved, the service is created, or the database is provisioned.
+The coordinated workflow preserves fourteen fictional bookable Doctors and verification examples, thirteen medicine fixtures/photos and ten English/Hindi article fixtures/covers. It prepares synthetic Patients, free clinical records, documents/shares and simulated historical orders without fabricated captured payments. Fourteen bundled AI-generated fictional portraits are explicitly labelled in discovery.
 
-The repository provides candidate commands, not verified Render settings:
+`npm run seed -- --dry-run` requires a reviewed non-secret target manifest and defaults to read-only planning. Writes require --apply, actual target checks and fresh backup confirmation. Production demo provisioning is a **separate** explicitly authorized TLS-only command. Legacy local-only guards remain intact. The current development role has elevated privileges and is deliberately refused by the new provisioner; owner privilege/ownership review is required before local write provisioning. Do not weaken this guard.
 
-- Build: `npm run install:deps && npm run build`
-- Start: `npm start`
-- Upward migration command: `npm run migrate:production`, run as a separately reviewed deployment step before serving code that depends on the new schema.
+A secure stdin helper prepares one dedicated Patient, one additional approved fictional evaluation Doctor and one private Admin account. It hashes passwords with Argon2id, preserves existing accounts/passwords and never enables every seed account. No passwords are published. See [provisioning and role workflows](docs/SYNTHETIC-DATA.md).
 
-Before deployment, confirm Render's supported migration/pre-deploy workflow for the selected service, Node runtime, health check, and environment configuration. These settings are not established by repository files. Neon connection details must be supplied securely through the hosting environment; external production connections require verified TLS (`DATABASE_SSL`). Do not paste connection strings or secrets into documentation, commits, logs, or the frontend. Never run development seeds against Neon production.
+## Testing and security
 
-The older Railway-specific guidance has been removed because it does not describe the planned Render + Neon target. Actual deployment settings, successful migrations, and the live status of `medreach.onrender.com` remain unverified.
+```powershell
+# Securely configure TEST_DATABASE_URL for local medreach_test / medreach_tester.
+# Verify actual identity and restricted role before destructive tests.
+npm --prefix server test -- --testTimeout=15000
+npm --prefix client test -- --testTimeout=15000 --maxWorkers=2
+npm run lint
+npm run build
+git diff --check
+```
+
+Server tests do not load normal .env, strip provider credentials and never fall back to development. See [testing](docs/TESTING.md), [actual final evidence](docs/FINAL-RELEASE-READINESS.md) and [mandatory engineering safeguards](AGENTS.md). Passing tests do not certify production readiness.
+
+Private uploads have bounded deterministic validation, ownership/sharing controls and safe download headers. Validated is not guaranteed malware-free. Three moderate migration-tool advisories remain without a compatible upstream fix. See [security](docs/SECURITY.md), [upload review](docs/UPLOAD-SECURITY-REVIEW.md) and [measured disabled DocSentry assessment](docs/docsentry-feasibility.md).
+
+## Synthetic screenshots
+
+Captured from an isolated loopback acceptance server using disposable test data, without personal medical records or external payments.
+
+![Fictional Doctor directory](docs/screenshots/fictional-doctors.jpg)
+![Synthetic article moderation](docs/screenshots/synthetic-article-moderation.jpg)
+![Synthetic Marketplace order](docs/screenshots/synthetic-marketplace-order.jpg)
+
+## Deployment, handover and team
+
+The [offline deployment runbook](docs/deployment-readiness.md) covers build/start, health, TLS/cookies, owner-approved backup/migration/provisioning and rollback. No deployed hostname is asserted. Never push, access production or deploy without authorization. See [integrations](docs/INTEGRATIONS.md), [maintenance](docs/MAINTENANCE.md), [technical handover/viva](docs/HANDOVER-AND-VIVA.md) and [documentation index](docs/INDEX.md).
+
+Verified Git identities and handoffs support this contribution summary: **Pragun** — central authentication/Doctor discovery, booking/consultations, provider/payment/security work and final integration; **prekshitsharma** — Marketplace catalog/cart/prescription synchronization, inventory and order workflows; **krish bhasin** — Health Hub articles/news/editorial/media workflows. Earlier v0 commits are prototype history, not an invented human contributor. This is a feature-level summary, not attribution of every line or generated asset.
+
+## Limitations and next priorities
+
+Owner work remains for least-privilege database roles, production privacy/clinical/pharmacy policies, real OAuth/mail/video/payment-webhook acceptance, backup restoration drills, monitoring and scheduler behavior on sleeping free instances. A settled retry verified all six requested widths, including actual 1440px, across the recorded role pages. Full assistive-technology and all-role Hindi acceptance are incomplete. The production build warns about a large initial JavaScript chunk. Prioritize these measured gaps and compatible security updates; optional SMS or an advisory ML worker requires deliberate privacy/scope approval.

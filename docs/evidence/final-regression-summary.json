@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-30",
+  "runtime": "Node24.20.0",
+  "reports": {
+    "client": {
+      "tests": 850,
+      "passed": 850,
+      "failed": 0,
+      "skipped": 0,
+      "success": true,
+      "testFiles": 62
+    },
+    "server": {
+      "success": true,
+      "tests": 1279,
+      "passed": 1279,
+      "failed": 0,
+      "skipped": 0,
+      "testFiles": 87
+    }
+  },
+  "audits": {
+    "client": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "server": {
+      "info": 0,
+      "low": 0,
+      "moderate": 3,
+      "high": 0,
+      "critical": 0,
+      "total": 3
+    }
+  },
+  "lint": "passed",
+  "productionBuild": "passed with existing initial-chunk warning",
+  "diffCheck": "passed",
+  "databaseTarget": "restricted local medreach_test",
+  "externalProviders": "stripped/disabled or mocked",
+  "additionalFocusedRuns": "Focused stdin/guard runs overlap the final full server suite; not counted as extra unique passes"
+}

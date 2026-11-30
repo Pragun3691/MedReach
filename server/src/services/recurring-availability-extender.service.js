@@ -1,3 +1,4 @@
+import { parseBigintId } from '../lib/marketplace-ids.js'
 import { AvailabilityDataError, availabilityRepository } from '../data-access/availability.repository.js'
 
 export function createRecurringAvailabilityExtenderService({
@@ -24,7 +25,7 @@ export function createRecurringAvailabilityExtenderService({
 
         try {
           await repository.materializeRecurring({
-            doctorId: Number(rule.doctor_id),
+            doctorId: parseBigintId(rule.doctor_id),
             ruleId: Number(rule.rule_id),
           }, now)
           summary.extended += 1
@@ -37,7 +38,7 @@ export function createRecurringAvailabilityExtenderService({
 
           summary.failed += 1
           logger.error('Recurring availability extension failed', {
-            doctorId: Number(rule.doctor_id),
+            doctorId: parseBigintId(rule.doctor_id),
             ruleId: Number(rule.rule_id),
             error,
           })

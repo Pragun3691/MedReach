@@ -1,70 +1,62 @@
 import { PublicFooter } from './PublicFooter.jsx'
 import { PublicHeader } from './PublicHeader.jsx'
-import careContinuityImage from '../assets/care-continuity.jpg'
-import doctorInsightsImage from '../assets/doctor-insights.jpg'
 import { useLanguage } from '../hooks/useLanguage.js'
 
-export function AuthPageFrame({ eyebrow, title, description, children, aside, variant }) {
-  const { t } = useLanguage()
-  if (variant === 'editorial') {
+export function AuthPageFrame({ eyebrow, title, description, children, aside, sidebar, variant }) {
+  const { language, t } = useLanguage()
+
+  if (variant === 'editorial' || variant === 'professional') {
+    const resolvedSidebar = sidebar ?? {
+      eyebrow: t('auth.visualEyebrow'),
+      title: t('auth.visualTitle'),
+      copy: t('auth.visualCopy'),
+      items: [],
+      lang: language,
+    }
+
     return (
-      <div className="auth-page min-h-screen">
-        <PublicHeader />
-        <main className="auth-shell">
-          <section className="auth-visual" aria-labelledby="auth-visual-heading">
-            <img alt="" src={careContinuityImage} />
-            <div className="auth-visual__overlay" />
-            <div className="auth-visual__copy">
-              <p>{t('auth.visualEyebrow')}</p>
-              <h2 id="auth-visual-heading">{t('auth.visualTitle')}</h2>
-              <span>{t('auth.visualCopy')}</span>
-            </div>
-          </section>
-          <div className="auth-form-stage">{children}</div>
+      <div className="auth-page flex min-h-screen flex-col bg-[#F5F0E7] text-[#0F2747]">
+        <PublicHeader editorial />
+        <main className="mx-auto grid w-full max-w-5xl flex-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-8 lg:px-8 lg:py-10">
+          <aside
+            aria-labelledby="auth-sidebar-heading"
+            className="order-2 rounded-2xl border border-[#D9D1C5] bg-white p-5 shadow-xs lg:order-1 lg:sticky lg:top-24"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2C7A68]">
+              {resolvedSidebar.eyebrow}
+            </p>
+            <h2 className="mt-1.5 text-lg font-semibold leading-snug text-[#0F2747]" id="auth-sidebar-heading">
+              {resolvedSidebar.title}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#43545F]">
+              {resolvedSidebar.copy}
+            </p>
+            {Array.isArray(resolvedSidebar.items) && resolvedSidebar.items.length > 0 && (
+              <ul className="mt-4 space-y-2 border-t border-[#EAE5DA] pt-4 text-xs leading-relaxed text-[#43545F]">
+                {resolvedSidebar.items.map(item => (
+                  <li className="flex items-start gap-2" key={item}>
+                    <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#2C7A68]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+          <div className="order-1 min-w-0 lg:order-2">{children}</div>
         </main>
         <PublicFooter />
       </div>
     )
   }
 
-  if (variant === 'professional') {
-    return (
-      <div className="doctor-register-page min-h-screen">
-        <PublicHeader forceEnglish />
-        <main className="doctor-register-shell">
-          <aside className="doctor-register-context" aria-labelledby="doctor-register-context-heading">
-            <div className="doctor-register-context__image">
-              <img alt="" src={doctorInsightsImage} />
-            </div>
-            <div className="doctor-register-context__copy">
-              <p>Join MedReach as a doctor</p>
-              <h1 id="doctor-register-context-heading">Build your professional profile.</h1>
-              <span>Submit your professional details for review before your profile can appear publicly.</span>
-              <div className="doctor-register-review">
-                <strong>What happens next</strong>
-                <ul>
-                  <li>Your profile begins as Pending.</li>
-                  <li>You can sign in while MedReach reviews your details.</li>
-                  <li>Public and restricted features unlock after approval.</li>
-                </ul>
-              </div>
-            </div>
-          </aside>
-          <div className="doctor-register-stage">{children}</div>
-        </main>
-        <PublicFooter forceEnglish />
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
-      <PublicHeader />
-      <main className="mx-auto grid max-w-6xl items-start gap-8 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)] lg:px-10 lg:py-18">
-        <section className="max-w-xl lg:sticky lg:top-8">
-          <p className="text-sm font-semibold text-blue-700">{eyebrow}</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-[-0.035em] text-slate-950 sm:text-4xl">{title}</h1>
-          <p className="mt-4 max-w-lg text-base leading-7 text-slate-600">{description}</p>
+    <div className="min-h-screen bg-[#F5F0E7] text-[#0F2747]">
+      <PublicHeader editorial />
+      <main className="mx-auto grid max-w-6xl items-start gap-8 px-5 py-10 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)] lg:px-10">
+        <section className="max-w-xl lg:sticky lg:top-24">
+          <p className="text-sm font-semibold text-[#2C7A68]">{eyebrow}</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#0F2747] sm:text-3xl">{title}</h1>
+          <p className="mt-3 max-w-lg text-sm leading-6 text-[#43545F]">{description}</p>
           {aside}
         </section>
         {children}

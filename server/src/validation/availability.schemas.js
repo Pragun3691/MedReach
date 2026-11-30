@@ -41,7 +41,7 @@ export const createAvailabilitySchema = z.object({
 })
 
 export const createRecurringAvailabilitySchema = z.object({
-  weekdays: z.array(z.number().int().min(1).max(7)).min(1),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
   startTime: halfHourTimeSchema,
   endTime: halfHourTimeSchema,
   startsOn: calendarDateSchema,

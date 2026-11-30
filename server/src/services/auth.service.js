@@ -1,6 +1,8 @@
 import { authRepository } from '../data-access/auth.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { parseBigintId } from '../lib/marketplace-ids.js'
 import { hashPassword, verifyPassword } from '../security/password.js'
+import { isNonLoginDemoAccount } from '../security/demo-accounts.js'
 
 const invalidCredentials = () => new AppError(
   401,
@@ -20,11 +22,14 @@ async function getDummyPasswordHash() {
 
 function mapPublicUser(row) {
   return {
-    id: Number(row.id),
+    id: parseBigintId(row.id),
     fullName: row.full_name,
     email: row.email,
     role: row.role,
     isEnabled: row.is_enabled,
+    onboardingRequired: Boolean(row.onboarding_required),
+    emailVerified: Boolean(row.email_verified_at),
+    mobileVerified: Boolean(row.mobile_verified_at),
   }
 }
 
@@ -32,6 +37,9 @@ function translateRegistrationError(error) {
   if (error?.code === '23505') {
     if (error.constraint?.startsWith('doctor_verifications')) {
       throw new AppError(409, 'CREDENTIALS_IN_USE', 'These registration credentials cannot be submitted. Please check them or contact support.')
+    }
+    if (error.constraint === 'users_mobile_number_unique_idx') {
+      throw new AppError(409, 'MOBILE_IN_USE', 'This mobile number is already associated with another account')
     }
     throw new AppError(409, 'EMAIL_IN_USE', 'An account with this email already exists')
   }
@@ -46,6 +54,7 @@ function translateRegistrationError(error) {
 export function createAuthService(repository = authRepository) {
   return {
     async registerPatient(input) {
+      if (isNonLoginDemoAccount(input.email)) throw invalidCredentials()
       const passwordHash = await hashPassword(input.password)
 
       try {
@@ -57,6 +66,7 @@ export function createAuthService(repository = authRepository) {
     },
 
     async registerDoctor(input) {
+      if (isNonLoginDemoAccount(input.email)) throw invalidCredentials()
       const passwordHash = await hashPassword(input.password)
 
       try {
@@ -80,7 +90,7 @@ export function createAuthService(repository = authRepository) {
         : await getDummyPasswordHash()
       const passwordMatches = await verifyPassword(usableHash, password)
 
-      if (!user || !passwordMatches) {
+      if (!user || !passwordMatches || isNonLoginDemoAccount(user.email)) {
         throw invalidCredentials()
       }
 
@@ -94,7 +104,7 @@ export function createAuthService(repository = authRepository) {
     async getSessionUser(userId) {
       const user = await repository.findSafeUserById(userId)
 
-      if (!user) return null
+      if (!user || isNonLoginDemoAccount(user.email)) return null
       return mapPublicUser(user)
     },
   }

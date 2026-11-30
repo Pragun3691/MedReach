@@ -189,7 +189,7 @@ function createTestContext() {
       return user
     },
     async getSessionUser(userId) {
-      return users.find(item => item.id === userId) ?? null
+      return users.find(item => String(item.id) === userId) ?? null
     },
   }
 
@@ -209,6 +209,8 @@ async function login(app, email) {
   const agent = request.agent(app)
   const response = await agent.post('/api/auth/login').send({ email, password: 'test-password' })
   expect(response.status).toBe(200)
+  const csrf = await agent.get("/api/auth/csrf")
+  agent.set("X-CSRF-Token", csrf.body.csrfToken)
   return agent
 }
 

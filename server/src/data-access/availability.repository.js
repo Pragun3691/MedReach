@@ -1,3 +1,4 @@
+import { serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { randomUUID } from 'node:crypto'
 import { getPool } from '../db/pool.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
@@ -266,7 +267,7 @@ async function assertNoActiveExceptionConflict(client, doctorId, occurrence) {
 function recurringRuleFromRow(row) {
   return {
     id: Number(row.id),
-    doctorId: Number(row.doctor_id),
+    doctorId: serializeLegacyBigintId(row.doctor_id),
     weekdays: row.weekdays.map(Number),
     startTime: clockTime(row.start_time),
     endTime: clockTime(row.end_time),
@@ -286,7 +287,7 @@ function exceptionFromRow(row) {
   const rangeId = row.exception_group_id ?? null
   return {
     id: Number(row.id),
-    doctorId: Number(row.doctor_id),
+    doctorId: serializeLegacyBigintId(row.doctor_id),
     date: calendarDate(row.exception_date),
     allDay: row.all_day,
     startTime: row.start_time === null ? null : clockTime(row.start_time),

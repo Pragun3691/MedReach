@@ -1,6 +1,6 @@
 import { getPool } from '../db/pool.js'
 
-const safeUserColumns = 'id, full_name, email, role, is_enabled'
+const safeUserColumns = 'id, full_name, email, role, is_enabled, onboarding_required, email_verified_at, mobile_verified_at'
 
 async function withTransaction(databaseProvider, work) {
   const client = await databaseProvider().connect()
@@ -23,21 +23,22 @@ export function createAuthRepository(databaseProvider = getPool) {
     async createPatient(input) {
       return withTransaction(databaseProvider, async client => {
         const userResult = await client.query(
-          `INSERT INTO users (full_name, email, password_hash, role)
-           VALUES ($1, $2, $3, 'patient')
+          `INSERT INTO users (full_name, email, password_hash, role, mobile_number)
+           VALUES ($1, $2, $3, 'patient', $4)
            RETURNING ${safeUserColumns}`,
-          [input.fullName, input.email, input.passwordHash],
+          [input.fullName, input.email, input.passwordHash, input.mobileNumber ?? null],
         )
         const user = userResult.rows[0]
 
         await client.query(
           `INSERT INTO patient_profiles (
-             user_id, date_of_birth, gender, city, district, blood_group, allergies
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+             user_id, date_of_birth, gender, state, city, district, blood_group, allergies
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             user.id,
             input.dateOfBirth ?? null,
             input.gender ?? null,
+            input.state ?? null,
             input.city ?? null,
             input.district ?? null,
             input.bloodGroup ?? null,
@@ -61,24 +62,25 @@ export function createAuthRepository(databaseProvider = getPool) {
         }
 
         const userResult = await client.query(
-          `INSERT INTO users (full_name, email, password_hash, role)
-           VALUES ($1, $2, $3, 'doctor')
+          `INSERT INTO users (full_name, email, password_hash, role, mobile_number)
+           VALUES ($1, $2, $3, 'doctor', $4)
            RETURNING ${safeUserColumns}`,
-          [input.fullName, input.email, input.passwordHash],
+          [input.fullName, input.email, input.passwordHash, input.mobileNumber ?? null],
         )
         const user = userResult.rows[0]
 
         await client.query(
           `INSERT INTO doctor_profiles (
              user_id, qualification, experience_years, bio, clinic_name,
-             clinic_city, clinic_district, default_fee
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+             clinic_state, clinic_city, clinic_district, default_fee
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             user.id,
             input.qualification,
             input.experienceYears,
             input.bio ?? null,
             input.clinicName ?? null,
+            input.clinicState ?? null,
             input.clinicCity ?? null,
             input.clinicDistrict ?? null,
             input.defaultFee ?? null,

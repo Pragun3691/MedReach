@@ -37,7 +37,9 @@ describe('doctor verification migration SQL', () => {
   })
 })
 
-const databaseUrl = process.env.DATABASE_URL
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
 const withDatabase = databaseUrl ? describe : describe.skip
 const password = 'Local integration password 2026'
 const credentials = { registrationNumber: 'TEST/REG-123', issuingAuthority: 'Test Medical Council' }
@@ -58,13 +60,25 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     expect(token.status).toBe(200)
     return { agent, csrf: token.body.csrfToken }
   }
-  async function register(label) {
+  async function register(label, { withDocs = false } = {}) {
     const input = { ...doctorInput, email: `${label}@example.test`, registrationNumber: `TEST-${label}` }
     const response = await request(app).post('/api/auth/register/doctor').send(input)
     expect(response.status).toBe(201)
     const id = response.body.user.id
+    if (withDocs) {
+      await uploadRequiredDocs(id)
+    }
     const verification = (await pool.query('SELECT * FROM doctor_verifications WHERE doctor_id = $1', [id])).rows[0]
     return { id, verification, input }
+  }
+  async function uploadRequiredDocs(doctorId, types = ['registration_certificate', 'degree_certificate', 'specialization_certificate']) {
+    for (const type of types) {
+      await pool.query(
+        `INSERT INTO doctor_credential_documents (doctor_id, document_type, filename, mime_type, byte_size, content)
+         VALUES ($1, $2, $3, 'application/pdf', 12, '\\x255044462d312e340a'::bytea)`,
+        [doctorId, type, `${type}.pdf`],
+      )
+    }
   }
   async function review(admin, row, action, extra = {}) {
     return admin.agent.post(`/api/admin/doctor-verifications/${row.id}/${action}`)
@@ -78,6 +92,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
       throw new Error('Verification integration tests require a disposable localhost database')
     }
     basePool = new pg.Pool({ connectionString: databaseUrl, ssl: false })
+    await assertConnectedTestDatabase(basePool)
     schema = `verification_${randomUUID().replaceAll('-', '')}`
     await basePool.query(`CREATE SCHEMA "${schema}"`)
     pool = new pg.Pool({ connectionString: databaseUrl, ssl: false, options: `-c search_path=${schema}`, max: 8, statement_timeout: 5000 })
@@ -177,7 +192,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     const detail = await admin.agent.get(`/api/admin/doctor-verifications/${doctor.verification.id}`)
     expect(detail.body.verification).toMatchObject({ qualification: 'MBBS, MD', registrationNumber: doctor.input.registrationNumber, specializations: expect.any(Array) })
     expect(Object.keys(detail.body.verification).sort()).toEqual([
-      'id', 'doctorId', 'status', 'version', 'registrationNumber', 'issuingAuthority', 'rejectionReason', 'submittedAt', 'reviewedByUserId', 'reviewedAt', 'fullName', 'isEnabled', 'qualification', 'experienceYears', 'bio', 'clinicName', 'clinicCity', 'clinicDistrict', 'specializations',
+      'id', 'doctorId', 'status', 'version', 'registrationNumber', 'issuingAuthority', 'rejectionReason', 'submittedAt', 'reviewedByUserId', 'reviewedAt', 'fullName', 'isEnabled', 'qualification', 'experienceYears', 'bio', 'clinicName', 'clinicCity', 'clinicDistrict', 'specializations', 'requiredDocumentTypes', 'missingDocumentTypes',
     ].sort())
     for (const email of [doctor.input.email, 'patient@example.test']) {
       const other = await login(email)
@@ -244,7 +259,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
   })
 
   it('permits one of concurrent approve/reject actions and records exactly one decision', async () => {
-    const { verification } = await register('race')
+    const { verification } = await register('race', { withDocs: true })
     const admin = await login('reviewer@example.test')
     const other = await login('reviewer@example.test')
     const responses = await Promise.all([review(admin, verification, 'approve'), review(other, verification, 'reject', { reason: 'Conflicting decision' })])
@@ -253,7 +268,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
   })
 
   it('limits credential access to the owner, allows missing/rejected resubmission, and defeats stale reviews', async () => {
-    const doctor = await register('owner')
+    const doctor = await register('owner', { withDocs: true })
     const other = await register('other-owner')
     const owner = await login(doctor.input.email)
     const admin = await login('reviewer@example.test')
@@ -281,12 +296,13 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     expect((await pool.query('SELECT * FROM doctor_verification_reviews WHERE verification_id = $1 ORDER BY id', [pending.id])).rows.map(row => row.decision)).toEqual(['rejected', 'approved'])
     const legacy = (await pool.query('SELECT * FROM doctor_verifications WHERE doctor_id = $1', [legacyId])).rows[0]
     const legacySession = await login('legacy@example.test')
+    await uploadRequiredDocs(legacyId, ['registration_certificate', 'degree_certificate'])
     expect((await legacySession.agent.post('/api/doctors/me/verification').set('X-CSRF-Token', legacySession.csrf).send({ ...credentials, version: legacy.version })).status).toBe(200)
     expect((await repository.getMine(legacyId)).status).toBe('pending')
   })
 
   it('keeps pending/rejected/missing Doctors private and blocks availability; approval enables both', async () => {
-    const doctor = await register('discoverability')
+    const doctor = await register('discoverability', { withDocs: true })
     const owner = await login(doctor.input.email)
     const admin = await login('reviewer@example.test')
     const availability = { date: '2090-01-02', startTime: '09:00', endTime: '10:00' }
@@ -294,7 +310,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
       expect((await request(app).get(`/api/doctors/${doctor.id}`)).status).toBe(404)
       expect((await request(app).get(`/api/doctors?name=${encodeURIComponent(doctor.input.fullName)}`)).body.items.some(item => item.id === doctor.id)).toBe(false)
       expect((await owner.agent.get('/api/doctors/me/availability')).status).toBe(403)
-      expect((await owner.agent.post('/api/doctors/me/availability').send(availability)).status).toBe(403)
+      expect((await owner.agent.post('/api/doctors/me/availability').set("X-CSRF-Token", owner.csrf).send(availability)).status).toBe(403)
     }
     await assertPrivate()
     await review(admin, doctor.verification, 'reject', { reason: 'Needs correction' })
@@ -304,7 +320,7 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     const pending = await repository.getMine(doctor.id)
     expect((await review(admin, pending, 'approve')).status).toBe(200)
     expect((await request(app).get(`/api/doctors/${doctor.id}`)).status).toBe(200)
-    expect((await owner.agent.post('/api/doctors/me/availability').send(availability)).status).toBe(201)
+    expect((await owner.agent.post('/api/doctors/me/availability').set("X-CSRF-Token", owner.csrf).send(availability)).status).toBe(201)
     expect((await owner.agent.get('/api/doctors/me/availability')).status).toBe(200)
   })
 
@@ -315,5 +331,52 @@ withDatabase('doctor verification PostgreSQL and HTTP integration', () => {
     await expect(bootstrapAdmin({ fullName: 'Impostor', email: 'patient@example.test', password }, provider)).rejects.toMatchObject({ code: '23505' })
     expect((await pool.query("SELECT role FROM users WHERE email = 'patient@example.test'")).rows[0].role).toBe('patient')
     await expect(bootstrapAdmin({ fullName: 'Admin', email: 'bad@example.test', password: 'short' }, provider)).rejects.toBeDefined()
+  })
+
+  it('requires mandatory credential documents before submission/approval while preserving legacy approved doctors', async () => {
+    // Existing approved legacy doctor remains discoverable without retroactive document upload
+    expect((await request(app).get(`/api/doctors/${preserved.doctor_id}`)).status).toBe(200)
+
+    const incomplete = await register('missing-docs')
+    const admin = await login('reviewer@example.test')
+
+    // Admin cannot approve without mandatory documents, but can reject
+    const blockedApprove = await review(admin, incomplete.verification, 'approve')
+    expect(blockedApprove.status).toBe(409)
+    expect(blockedApprove.body.error.code).toBe('CREDENTIAL_DOCUMENTS_REQUIRED')
+
+    await uploadRequiredDocs(incomplete.id, ['registration_certificate', 'degree_certificate'])
+    // Still missing specialization_certificate because doctor has specializations [1, 2]
+    const missingSpecApprove = await review(admin, incomplete.verification, 'approve')
+    expect(missingSpecApprove.status).toBe(409)
+    expect(missingSpecApprove.body.error.code).toBe('CREDENTIAL_DOCUMENTS_REQUIRED')
+
+    expect((await review(admin, incomplete.verification, 'reject', { reason: 'Missing specialization certificate.' })).status).toBe(200)
+
+    const docSession = await login(incomplete.input.email)
+    const rejectedState = (await docSession.agent.get('/api/doctors/me/verification')).body.verification
+    expect(rejectedState.missingDocumentTypes).toEqual(['specialization_certificate'])
+
+    // Resubmission blocked until specialization_certificate is uploaded
+    const blockedResubmit = await docSession.agent.post('/api/doctors/me/verification')
+      .set('X-CSRF-Token', docSession.csrf)
+      .send({
+        registrationNumber: incomplete.input.registrationNumber,
+        issuingAuthority: incomplete.input.issuingAuthority,
+        version: rejectedState.version,
+      })
+    expect(blockedResubmit.status).toBe(409)
+    expect(blockedResubmit.body.error.code).toBe('CREDENTIAL_DOCUMENTS_REQUIRED')
+
+    await uploadRequiredDocs(incomplete.id, ['specialization_certificate'])
+    const okResubmit = await docSession.agent.post('/api/doctors/me/verification')
+      .set('X-CSRF-Token', docSession.csrf)
+      .send({
+        registrationNumber: incomplete.input.registrationNumber,
+        issuingAuthority: incomplete.input.issuingAuthority,
+        version: rejectedState.version,
+      })
+    expect(okResubmit.status).toBe(200)
+    expect((await review(admin, okResubmit.body.verification, 'approve')).status).toBe(200)
   })
 })

@@ -1,0 +1,63 @@
+{
+  "tool": "Built-in imagegen",
+  "generated": "2026-11-30",
+  "purpose": "Fictional demonstration identities; no real person references",
+  "assets": [
+    {
+      "file": "client/public/images/doctors/demo-aditi.webp",
+      "prompt": "Use case: photorealistic-natural. Create one square professional profile photograph of an entirely fictional Indian woman doctor in her late 30s, warm medium-brown skin, dark eyes, black shoulder-length hair tied back, small silver stud earrings, navy blouse beneath a white coat. Natural calm welcoming expression, head and shoulders with generous headroom, soft daylight and softly blurred cream/teal clinic background. For a fictional college-project medical directory, not based on any real person. No text, logo, watermark, medical insignia or credentials. Photographic realism, respectful natural skin texture."
+    },
+    {
+      "file": "client/public/images/doctors/demo-rohan.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Indian man aged 42, short wavy black hair, clean shaven, rectangular glasses, pale blue shirt, under a white doctor coat. Natural welcoming expression, centered framing with generous headroom, soft daylight, softly blurred cream and teal clinic background, realistic skin texture. For a clearly labelled fictional college-project Doctor directory. Unique fictional face, not based on a real person. No text, logo, watermark or medical insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-nandini.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Indian woman aged 46, dusky skin, oval face, black hair in a neat bun, teal blouse, under a white doctor coat. Natural welcoming expression, centered framing with generous headroom, soft daylight, softly blurred cream and teal clinic background, realistic skin texture. For a clearly labelled fictional college-project Doctor directory. Unique fictional face, not based on a real person. No text, logo, watermark or medical insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-arjun.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Indian man aged 36, warm medium skin, short cropped dark hair, neatly trimmed beard, round face, navy shirt, under a white doctor coat. Natural welcoming expression, centered framing with headroom, soft daylight, softly blurred cream and teal clinic background, realistic skin texture. For a clearly labelled fictional college-project Doctor directory. Unique invented face, not based on a real person. No text, logo, watermark or medical insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-meera.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Indian woman aged 50, dark brown skin, silver streaked short curly hair, thin spectacles, light green blouse, under a white doctor coat. Natural welcoming expression, centered framing with headroom, soft daylight, softly blurred cream and teal clinic background, realistic skin texture. For a clearly labelled fictional college-project Doctor directory. Unique invented face, not based on a real person. No text, logo, watermark or medical insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-priya.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Indian woman doctor aged 34, medium brown skin, long straight dark hair over one shoulder, slim oval face, navy blouse under white doctor coat. Warm confident expression, centered framing with headroom, soft natural light and blurred cream/teal clinic. Natural skin texture. Invented identity for a labelled college-project demo directory, not based on any real person. No text, logo, watermark or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-siddharth.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional photograph of an entirely fictional Indian male doctor aged 48, deep brown skin, salt-and-pepper neatly cropped hair, narrow rectangular face, clean shaven, rimless glasses, light blue shirt beneath white coat. Calm kind smile. Centered with headroom, soft daylight, blurred cream and teal clinic, natural skin texture. Invented identity for clearly labelled fictional college demo directory, no resemblance intended to any real person. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-ananya.webp",
+      "prompt": "Use case: photorealistic-natural. One square professional head-and-shoulders profile photo of an entirely fictional Bengali Indian woman doctor aged 39, warm brown skin, broad smiling face, dark wavy chin-length bob, small dark-framed glasses, cream blouse beneath white coat. Centered with generous headroom, natural skin texture, soft daylight and blurred cream/teal clinic. Fictional college demo directory, no real person reference. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-vikramjit.webp",
+      "prompt": "Use case: photorealistic-natural. One square head-and-shoulders professional profile photograph of an entirely fictional Punjabi Sikh Indian man doctor aged 44, deep warm brown skin, navy turban, well groomed full black beard with slight grey, broad face, sky-blue shirt under white coat. Calm warm smile, centered with headroom, soft daylight, blurred cream and teal clinic, natural skin. Invented fictional identity for labelled college demo directory, not a real person. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-sneha.webp",
+      "prompt": "Use case: photorealistic-natural. Square head-and-shoulders professional profile photograph of an entirely fictional South Indian woman doctor aged 41, deep brown skin, long black hair neatly tied behind, round face, small gold stud earrings, muted teal blouse under white doctor coat. Kind confident smile, centered framing with headroom, soft daylight, blurred cream/teal clinic, natural skin. Invented identity for clearly labelled college demo directory; no real person reference. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-rajeev.webp",
+      "prompt": "Use case: photorealistic-natural. Square head-and-shoulders professional photo of an entirely fictional North Indian male doctor aged 57, light brown skin, receding salt-and-pepper hair, well groomed grey moustache, rounded cheeks, no glasses, cream shirt under white doctor coat. Warm reassuring smile, centered framing with headroom, soft daylight, blurred cream/teal clinic, natural skin. Invented fictional college demo identity, not based on a real person. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-farah.webp",
+      "prompt": "Use case: photorealistic-natural. Square head-and-shoulders professional profile photograph of an entirely fictional Indian woman doctor aged 37, warm medium brown skin, dark brown eyes, softly angular face, neatly worn pale teal headscarf, navy blouse beneath white coat. Gentle confident smile, centered with headroom, soft daylight, blurred cream/teal clinic, natural skin. Unique invented face for labelled college demo directory, not based on any real person. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-harish.webp",
+      "prompt": "Use case: photorealistic-natural. Square head-and-shoulders professional profile photograph of an entirely fictional Indian male community doctor aged 54, deep brown skin, short silver-grey hair, neatly trimmed grey beard, oval face, pale khaki shirt under white coat, no glasses. Reassuring relaxed smile, centered with headroom, soft daylight and blurred cream/teal clinic, natural skin texture. Unique invented identity for clearly labelled fictional college demo directory, no real person reference. No text, watermark, logo or insignia."
+    },
+    {
+      "file": "client/public/images/doctors/demo-deepika.webp",
+      "prompt": "Use case: photorealistic-natural. Square head-and-shoulders professional profile photograph of an entirely fictional Indian woman doctor aged 35, light brown skin, dark almond-shaped eyes, shoulder-length wavy black hair, softly square face, navy blouse under white coat. Warm welcoming smile, centered with headroom, soft daylight and blurred cream/teal clinic, natural skin. Unique invented identity for clearly labelled fictional college demo directory, no real person reference. No text, watermark, logo or insignia."
+    }
+  ]
+}

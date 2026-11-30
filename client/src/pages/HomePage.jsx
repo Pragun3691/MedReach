@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import continuityImage from '../assets/care-continuity.jpg'
 import doctorDiscoveryImage from '../assets/doctor-discovery.jpg'
 import doctorInsightsImage from '../assets/doctor-insights.jpg'
@@ -8,6 +8,8 @@ import medicineImage from '../assets/medicine-access-v2.jpg'
 import { DiscoverySearch } from '../components/DiscoverySearch.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { RecentHealthArticlesSection } from '../components/RecentHealthArticlesSection.jsx'
 import { getHomeDiscovery } from '../lib/api.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { specializationDisplayName } from '../i18n/messages.js'
@@ -78,6 +80,7 @@ function SpecializationIcon({ name }) {
 }
 
 export function HomePage() {
+  const { status, currentUser } = useAuth()
   const { language, t } = useLanguage()
   const [discovery, setDiscovery] = useState({ specializations: [], doctors: [] })
   const [loading, setLoading] = useState(true)
@@ -91,6 +94,7 @@ export function HomePage() {
   }, [])
 
   useEffect(() => {
+    if (status === 'authenticated' && currentUser?.role === 'admin') return undefined
     const controller = new AbortController()
     getHomeDiscovery(controller.signal)
       .then(data => setDiscovery(data))
@@ -101,7 +105,7 @@ export function HomePage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [requestVersion])
+  }, [currentUser?.role, requestVersion, status])
 
   useEffect(() => {
     const revealItems = document.querySelectorAll('[data-home-reveal]')
@@ -122,6 +126,10 @@ export function HomePage() {
     revealItems.forEach(item => observer.observe(item))
     return () => observer.disconnect()
   }, [loading, error])
+
+  if (status === 'authenticated' && currentUser?.role === 'admin') {
+    return <Navigate replace to="/admin/doctor-verifications" />
+  }
 
   const specializations = specializationOrder.map(name => (
     discovery.specializations.find(item => item.name === name) ?? { id: name, name }
@@ -248,8 +256,8 @@ export function HomePage() {
               <p className="max-w-xl text-base leading-7 text-[#53616D] lg:justify-self-end lg:text-lg lg:leading-8">{t('home.beyondCopy')}</p>
             </div>
 
-            <div className="mt-12 grid gap-5 lg:grid-cols-[1.18fr_0.82fr] lg:grid-rows-2">
-              <article className="feature-teaser group relative min-h-[35rem] overflow-hidden bg-[#0F2747] text-white lg:row-span-2" data-home-reveal="image">
+            <div className="mt-12 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+              <article className="feature-teaser group relative min-h-[28rem] overflow-hidden bg-[#0F2747] text-white" data-home-reveal="image">
                 <img alt={t('home.medicinesAlt')} className="feature-teaser__image absolute inset-0 size-full object-cover object-[48%_center]" decoding="async" loading="lazy" src={medicineImage} />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#07182c]/96 via-[#07182c]/48 to-[#07182c]/5" aria-hidden="true" />
                 <div className="absolute inset-x-0 bottom-0 p-7 sm:p-10">
@@ -260,7 +268,7 @@ export function HomePage() {
                 </div>
               </article>
 
-              <article className="feature-teaser group grid min-h-72 overflow-hidden bg-[#EEE8DE] sm:grid-cols-[0.92fr_1.08fr] lg:min-h-0" data-home-reveal>
+              <article className="feature-teaser group grid min-h-[28rem] overflow-hidden bg-[#EEE8DE] sm:grid-cols-[0.92fr_1.08fr]" data-home-reveal>
                 <div className="overflow-hidden">
                   <img alt={t('home.insightsAlt')} className="feature-teaser__image h-56 w-full object-cover object-[70%_center] sm:h-full" decoding="async" loading="lazy" src={doctorInsightsImage} />
                 </div>
@@ -273,18 +281,11 @@ export function HomePage() {
                   </div>
                 </div>
               </article>
-
-              <article className="feature-teaser group flex min-h-64 flex-col justify-between bg-[#D8ECE3] p-7 sm:p-8" data-home-reveal>
-                <p className="text-xs font-bold tracking-[0.18em] text-[#245F54]">{t('home.healthArticles')}</p>
-                <div className="mt-12 max-w-md">
-                  <h3 className="text-2xl font-medium tracking-[-0.025em] text-[#0F2747]">{t('home.articlesTitle')}</h3>
-                  <p className="mt-3 text-sm leading-6 text-[#45645D]">{t('home.articlesCopy')}</p>
-                  <span className="mt-6 block h-px w-10 bg-[#2C7A68]/45" aria-hidden="true" />
-                </div>
-              </article>
             </div>
           </div>
         </section>
+
+        <RecentHealthArticlesSection />
 
         <section className="trust-section" id="trust" aria-labelledby="trust-heading">
           <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-18 lg:px-10 lg:py-20">

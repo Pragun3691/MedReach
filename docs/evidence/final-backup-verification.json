@@ -1,0 +1,11 @@
+{
+  "createdAt": "2026-11-30T03:20:57.753Z",
+  "filename": "postgres_dev_final_local_20261130_1b544ce5.dump",
+  "bytes": 1484812,
+  "sha256": "635d026073fc90eff5717bb0accd0a98ee98ce8de660c1eddb4775d4aa8b0f7f",
+  "target": "127.0.0.1:55459/postgres",
+  "restoreListVerified": true,
+  "restorationDrillPerformed": false,
+  "migrations": 23,
+  "provisioningBackupVerifierPassed": true
+}

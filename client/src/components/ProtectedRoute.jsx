@@ -5,11 +5,11 @@ import { translateMessage } from '../i18n/messages.js'
 import { safeInternalReturnTo } from '../lib/navigation.js'
 import { PublicHeader } from './PublicHeader.jsx'
 
-export function ProtectedRoute({ allowedRoles, children }) {
+export function ProtectedRoute({ allowedRoles, allowIncompleteOnboarding = false, children }) {
   const { status, currentUser, sessionError, refresh } = useAuth()
   const languageState = useLanguage()
   const location = useLocation()
-  const t = currentUser && currentUser.role !== 'patient'
+  const t = currentUser && currentUser.role !== 'patient' && !location.pathname.startsWith('/medicines') && !location.pathname.startsWith('/admin/medicines') && !location.pathname.startsWith('/admin/medicine-orders')
     ? (key, values) => translateMessage('en', key, values)
     : languageState.t
 
@@ -55,6 +55,15 @@ export function ProtectedRoute({ allowedRoles, children }) {
         </main>
       </div>
     )
+  }
+
+  if (currentUser?.role === 'patient' && currentUser?.onboardingRequired && !allowIncompleteOnboarding) {
+    const returnTo = safeInternalReturnTo(`${location.pathname}${location.search}`, '/')
+    return <Navigate replace to={`/google/onboarding?${new URLSearchParams({ returnTo }).toString()}`} />
+  }
+
+  if (currentUser?.role === 'doctor' && currentUser?.onboardingRequired && !allowIncompleteOnboarding) {
+    return <Navigate replace to="/doctor/google/onboarding" />
   }
 
   return children

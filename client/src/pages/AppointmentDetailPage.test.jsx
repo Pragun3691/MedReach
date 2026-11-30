@@ -9,8 +9,10 @@ import { LanguageProvider } from '../context/LanguageProvider.jsx'
 import { AppointmentDetailPage } from './AppointmentDetailPage.jsx'
 
 const api = vi.hoisted(() => ({
-  beginAppointmentConsultation: vi.fn(), cancelAppointment: vi.fn(), getAppointment: vi.fn(),
-  finishAppointmentConsultation: vi.fn(), getAppointmentConsultation: vi.fn(), getAppointmentVideoSession: vi.fn(), markAppointmentNoShow: vi.fn(), markAppointmentReady: vi.fn(), openAppointmentRoom: vi.fn(), saveAppointmentConsultation: vi.fn(),
+  beginAppointmentConsultation: vi.fn(), cancelAppointment: vi.fn(), downloadAppointmentDocument: vi.fn(), getAppointment: vi.fn(),
+  finishAppointmentConsultation: vi.fn(), getAppointmentConsultation: vi.fn(), getAppointmentVideoSession: vi.fn(),
+  listAppointmentDocuments: vi.fn(), listMyDocuments: vi.fn(), markAppointmentNoShow: vi.fn(), markAppointmentReady: vi.fn(),
+  openAppointmentRoom: vi.fn(), revokeAppointmentDocument: vi.fn(), saveAppointmentConsultation: vi.fn(), shareAppointmentDocument: vi.fn(),
 }))
 const meetingLifecycle = vi.hoisted(() => ({ mount: vi.fn(), unmount: vi.fn() }))
 vi.mock('../lib/api.js', () => api)
@@ -67,6 +69,7 @@ beforeEach(() => {
   meetingLifecycle.mount.mockReset(); meetingLifecycle.unmount.mockReset()
   api.markAppointmentReady.mockResolvedValue({}); api.openAppointmentRoom.mockResolvedValue({}); api.beginAppointmentConsultation.mockResolvedValue({}); api.markAppointmentNoShow.mockResolvedValue({})
   api.finishAppointmentConsultation.mockResolvedValue({}); api.saveAppointmentConsultation.mockResolvedValue({})
+  api.listAppointmentDocuments.mockResolvedValue({ documents: [] }); api.listMyDocuments.mockResolvedValue({ documents: [] })
   api.getAppointmentVideoSession.mockResolvedValue({ domain: '8x8.vc', roomName: 'test-app/medreach-appointment-42', jwt: 'memory-only-token', role: 'doctor' })
 })
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren() })

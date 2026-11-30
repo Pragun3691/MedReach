@@ -1323,7 +1323,7 @@ export function DoctorAvailabilityPage() {
 
   return (
     <div className="doctor-availability-page min-h-screen">
-      <PublicHeader editorial forceEnglish />
+      <PublicHeader editorial />
       <main className="doctor-availability-shell">
         <div className="doctor-availability__intro">
           <div><p>Consultation schedule</p><h1>Availability</h1><span>Manage when patients can book consultations.</span></div>

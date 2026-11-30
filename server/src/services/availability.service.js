@@ -1,3 +1,4 @@
+import { serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import {
   AvailabilityDataError,
   availabilityRepository,
@@ -201,7 +202,7 @@ export function createAvailabilityService(repository = availabilityRepository, c
 
         return {
           id: Number(result.block.id),
-          doctorId: Number(result.block.doctor_id),
+          doctorId: serializeLegacyBigintId(result.block.doctor_id),
           date: input.date,
           startAt: result.block.start_at,
           endAt: result.block.end_at,

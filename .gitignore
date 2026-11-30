@@ -7,3 +7,4 @@ build/
 *.log
 *.zip
 *.patch
+server/storage/

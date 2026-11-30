@@ -38,7 +38,7 @@ describe('production migration command (mock runner, no database)', () => {
     expect(invocation).toMatchObject({
       databaseUrl: createDatabaseConfig({ ...environment, NODE_ENV: 'production' }),
       schema: 'public', migrationsTable: 'pgmigrations', direction: 'up',
-      checkOrder: true, singleTransaction: true, noLock: false, fake: false, dryRun: false,
+      checkOrder: true, useGlob: false, singleTransaction: true, noLock: false, fake: false, dryRun: false,
     })
     expect(invocation.dir.replaceAll('\\', '/')).toMatch(/\/server\/migrations\/$/)
     expect(invocation.count).toBeUndefined()

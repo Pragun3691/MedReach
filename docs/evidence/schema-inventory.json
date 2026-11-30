@@ -1,0 +1,3454 @@
+{
+  "date": "2026-11-30",
+  "source": "Read-only local PostgreSQL public schema metadata; no row values",
+  "columns": [
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "channel",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "target_value",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "token_digest",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "token_salt",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "attempts",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "max_attempts",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "consumed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "account_verification_challenges",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "document_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "appointment_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "shared_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "column_name": "revoked_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "slot_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "rescheduled_from_appointment_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "fee_snapshot",
+      "data_type": "numeric",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "cancelled_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "cancellation_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "cancelled_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "ready_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "no_show_marked_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "appointments",
+      "column_name": "room_opened_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "slug",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "name_en",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "name_hi",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "display_order",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_categories",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_cover_objects",
+      "column_name": "key",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_cover_objects",
+      "column_name": "content_type",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_cover_objects",
+      "column_name": "size_bytes",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_cover_objects",
+      "column_name": "data",
+      "data_type": "bytea",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_cover_objects",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "article_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "revision_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "article_version",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "action",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "from_status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "to_status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "actor_user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_moderation_events",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "article_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "revision_number",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "article_version",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "category_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "language",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "title",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "summary",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "body_markdown",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "cover_image_key",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "cover_image_mime",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "cover_image_size_bytes",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "cover_image_alt",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "change_type",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "created_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "start_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "end_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "effective_fee",
+      "data_type": "numeric",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_blocks",
+      "column_name": "recurring_rule_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "exception_date",
+      "data_type": "date",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "all_day",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "start_time",
+      "data_type": "time without time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "end_time",
+      "data_type": "time without time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "removed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "availability_exceptions",
+      "column_name": "exception_group_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "slot_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "appointment_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "idempotency_key",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "provider",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "mode",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refund_status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "amount_paise",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "fee_snapshot_inr",
+      "data_type": "numeric",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "currency",
+      "data_type": "character",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "razorpay_order_id",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "razorpay_payment_id",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "razorpay_refund_id",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "failure_code",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "failure_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "reservation_expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "captured_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refund_requested_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refunded_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refunded_paise",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refund_failure_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refund_initiated_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "booking_payments",
+      "column_name": "refund_initiated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "consultation_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "position",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "medicine_name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "dosage",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "frequency",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "duration",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "instructions",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "medicine_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "column_name": "authorized_quantity",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "appointment_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "started_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "finished_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "notes",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "follow_up_interval",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "follow_up_unit",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "consultations",
+      "column_name": "follow_up_target_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "actor_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "document_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "document_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "event_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "document_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "filename",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "mime_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "byte_size",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "content",
+      "data_type": "bytea",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "qualification",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "experience_years",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "bio",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "clinic_name",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "clinic_city",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "clinic_district",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "default_fee",
+      "data_type": "numeric",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_profiles",
+      "column_name": "clinic_state",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_specializations",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_specializations",
+      "column_name": "specialization_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "verification_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "submission_version",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "decision",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "registration_number",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "issuing_authority",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "reviewed_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "column_name": "reviewed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "registration_number",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "issuing_authority",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "rejection_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "submitted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "reviewed_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "reviewed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "doctor_verifications",
+      "column_name": "version",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "actor_user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "actor_role",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "action",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "document_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "appointment_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "document_audit_logs",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "column_name": "nonce_hash",
+      "data_type": "character",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "column_name": "session_id",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "column_name": "expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "column_name": "consumed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "author_doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "category_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "language",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "title",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "summary",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "body_markdown",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "cover_image_key",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "cover_image_mime",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "cover_image_size_bytes",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "cover_image_alt",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "version",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "published_revision_number",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "rejection_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "archive_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "submitted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "reviewed_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "reviewed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "published_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "last_edited_after_publish_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "archived_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "archived_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "health_articles",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "source_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "external_guid",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "canonical_url",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "title",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "summary",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "category",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "language",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "published_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "fetched_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_items",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "source_key",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "attribution_label",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "feed_url",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "homepage_url",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "default_category",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "language",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "is_active",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "etag",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "last_modified_header",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "last_fetched_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "last_success_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "consecutive_failures",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "last_error_code",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medical_news_sources",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_entitlement_reservations",
+      "column_name": "payment_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_entitlement_reservations",
+      "column_name": "prescription_item_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_entitlement_reservations",
+      "column_name": "quantity",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_inventory_reservations",
+      "column_name": "payment_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_inventory_reservations",
+      "column_name": "medicine_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_inventory_reservations",
+      "column_name": "quantity",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "order_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "medicine_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "quantity",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "medicine_name_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "medicine_name_hi_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "manufacturer_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "strength_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "dosage_form_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "selling_unit_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "unit_price_snapshot",
+      "data_type": "numeric",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "line_total",
+      "data_type": "numeric",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "prescription_classification_snapshot",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_order_items",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "idempotency_key",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "checkout_payload_hash",
+      "data_type": "character",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "total_amount",
+      "data_type": "numeric",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "confirmed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "processing_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "shipped_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "delivered_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "cancelled_by_user_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "cancellation_reason",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "cancelled_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_orders",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payment_webhook_events",
+      "column_name": "event_id",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payment_webhook_events",
+      "column_name": "event_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payment_webhook_events",
+      "column_name": "processed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "idempotency_key",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "payload_hash",
+      "data_type": "character",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "payload",
+      "data_type": "jsonb",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "amount_paise",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "currency",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "mode",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "provider_order_id",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "provider_payment_id",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "order_id",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "captured_currency",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "captured_amount_paise",
+      "data_type": "bigint",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "failure_code",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "refund_status",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "provider_refund_id",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "refund_failure_code",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_payments",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "order_item_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "prescription_item_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "allocated_quantity",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "released_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "name_hi",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "manufacturer",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "strength",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "dosage_form",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "category",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "description",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "description_hi",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "prescription_classification",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "selling_unit",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "price",
+      "data_type": "numeric",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "stock_quantity",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "image_path",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "is_active",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "medicines",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "recipient_user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "type",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "message",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "is_read",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "action_path",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "notifications",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "token_digest",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "expires_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "consumed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "patient_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "filename",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "mime_type",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "byte_size",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "content",
+      "data_type": "bytea",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_documents",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "date_of_birth",
+      "data_type": "date",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "gender",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "city",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "district",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "blood_group",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "allergies",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "patient_profiles",
+      "column_name": "state",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "provider",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "event_id",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "event_type",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "razorpay_order_id",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "razorpay_payment_id",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "column_name": "processed_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "pgmigrations",
+      "column_name": "id",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "pgmigrations",
+      "column_name": "name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "pgmigrations",
+      "column_name": "run_on",
+      "data_type": "timestamp without time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "doctor_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "weekdays",
+      "data_type": "ARRAY",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "start_time",
+      "data_type": "time without time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "end_time",
+      "data_type": "time without time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "starts_on",
+      "data_type": "date",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "ends_on",
+      "data_type": "date",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "effective_fee",
+      "data_type": "numeric",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "status",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "materialized_through",
+      "data_type": "date",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "availability_block_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "start_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "end_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "is_active",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "slots",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "specialization_search_terms",
+      "column_name": "specialization_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "specialization_search_terms",
+      "column_name": "term",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "specializations",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "specializations",
+      "column_name": "name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "specializations",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "user_id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "provider",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "provider_subject",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "provider_email",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_external_identities",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_sessions",
+      "column_name": "sid",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_sessions",
+      "column_name": "sess",
+      "data_type": "json",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_sessions",
+      "column_name": "expire",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "full_name",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "email",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "password_hash",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "role",
+      "data_type": "character varying",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "is_enabled",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "email_verified_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "mobile_number",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "mobile_verified_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "onboarding_required",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    }
+  ],
+  "foreignKeys": [
+    {
+      "child": "account_verification_challenges",
+      "parent": "users",
+      "constraint_name": "account_verification_challenges_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "appointment_document_shares",
+      "parent": "appointments",
+      "constraint_name": "appointment_document_shares_appointment_fk",
+      "definition": "FOREIGN KEY (appointment_id, patient_id) REFERENCES appointments(id, patient_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "appointment_id",
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "appointment_document_shares",
+      "parent": "patient_documents",
+      "constraint_name": "appointment_document_shares_document_fk",
+      "definition": "FOREIGN KEY (document_id, patient_id) REFERENCES patient_documents(id, patient_id) ON DELETE CASCADE",
+      "child_columns": [
+        "document_id",
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "appointments",
+      "parent": "users",
+      "constraint_name": "appointments_cancelled_by_user_id_fkey",
+      "definition": "FOREIGN KEY (cancelled_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "cancelled_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "appointments",
+      "parent": "patient_profiles",
+      "constraint_name": "appointments_patient_id_fkey",
+      "definition": "FOREIGN KEY (patient_id) REFERENCES patient_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "appointments",
+      "parent": "appointments",
+      "constraint_name": "appointments_rescheduled_from_appointment_id_fkey",
+      "definition": "FOREIGN KEY (rescheduled_from_appointment_id) REFERENCES appointments(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "rescheduled_from_appointment_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "appointments",
+      "parent": "slots",
+      "constraint_name": "appointments_slot_id_fkey",
+      "definition": "FOREIGN KEY (slot_id) REFERENCES slots(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "slot_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_moderation_events",
+      "parent": "users",
+      "constraint_name": "article_moderation_events_actor_user_id_fkey",
+      "definition": "FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "actor_user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_moderation_events",
+      "parent": "health_articles",
+      "constraint_name": "article_moderation_events_article_id_fkey",
+      "definition": "FOREIGN KEY (article_id) REFERENCES health_articles(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "article_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_moderation_events",
+      "parent": "article_revisions",
+      "constraint_name": "article_moderation_events_same_article_revision_fk",
+      "definition": "FOREIGN KEY (article_id, revision_id) REFERENCES article_revisions(article_id, id) ON DELETE RESTRICT",
+      "child_columns": [
+        "article_id",
+        "revision_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_revisions",
+      "parent": "health_articles",
+      "constraint_name": "article_revisions_article_id_fkey",
+      "definition": "FOREIGN KEY (article_id) REFERENCES health_articles(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "article_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_revisions",
+      "parent": "article_categories",
+      "constraint_name": "article_revisions_category_id_fkey",
+      "definition": "FOREIGN KEY (category_id) REFERENCES article_categories(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "category_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "article_revisions",
+      "parent": "users",
+      "constraint_name": "article_revisions_created_by_user_id_fkey",
+      "definition": "FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "created_by_user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "availability_blocks",
+      "parent": "doctor_profiles",
+      "constraint_name": "availability_blocks_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "availability_blocks",
+      "parent": "recurring_availability_rules",
+      "constraint_name": "availability_blocks_recurring_rule_fk",
+      "definition": "FOREIGN KEY (recurring_rule_id) REFERENCES recurring_availability_rules(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "recurring_rule_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "availability_exceptions",
+      "parent": "doctor_profiles",
+      "constraint_name": "availability_exceptions_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "booking_payments",
+      "parent": "appointments",
+      "constraint_name": "booking_payments_appointment_id_fkey",
+      "definition": "FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "appointment_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "booking_payments",
+      "parent": "doctor_profiles",
+      "constraint_name": "booking_payments_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "booking_payments",
+      "parent": "patient_profiles",
+      "constraint_name": "booking_payments_patient_id_fkey",
+      "definition": "FOREIGN KEY (patient_id) REFERENCES patient_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "booking_payments",
+      "parent": "users",
+      "constraint_name": "booking_payments_refund_initiated_by_user_id_fkey",
+      "definition": "FOREIGN KEY (refund_initiated_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "refund_initiated_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "booking_payments",
+      "parent": "slots",
+      "constraint_name": "booking_payments_slot_id_fkey",
+      "definition": "FOREIGN KEY (slot_id) REFERENCES slots(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "slot_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "consultation_prescription_items",
+      "parent": "consultations",
+      "constraint_name": "consultation_prescription_items_consultation_id_fkey",
+      "definition": "FOREIGN KEY (consultation_id) REFERENCES consultations(id) ON DELETE CASCADE",
+      "child_columns": [
+        "consultation_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "consultation_prescription_items",
+      "parent": "medicines",
+      "constraint_name": "consultation_prescription_items_medicine_id_fkey",
+      "definition": "FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "medicine_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "consultations",
+      "parent": "appointments",
+      "constraint_name": "consultations_appointment_id_fkey",
+      "definition": "FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "appointment_id"
+      ],
+      "nullable": false,
+      "unique_child": true
+    },
+    {
+      "child": "doctor_credential_audit_events",
+      "parent": "users",
+      "constraint_name": "doctor_credential_audit_events_actor_user_id_fkey",
+      "definition": "FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL",
+      "child_columns": [
+        "actor_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_credential_audit_events",
+      "parent": "users",
+      "constraint_name": "doctor_credential_audit_events_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_credential_documents",
+      "parent": "doctor_profiles",
+      "constraint_name": "doctor_credential_documents_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE CASCADE",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_profiles",
+      "parent": "users",
+      "constraint_name": "doctor_profiles_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "user_id"
+      ],
+      "nullable": false,
+      "unique_child": true
+    },
+    {
+      "child": "doctor_specializations",
+      "parent": "doctor_profiles",
+      "constraint_name": "doctor_specializations_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE CASCADE",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_specializations",
+      "parent": "specializations",
+      "constraint_name": "doctor_specializations_specialization_id_fkey",
+      "definition": "FOREIGN KEY (specialization_id) REFERENCES specializations(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "specialization_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_verification_reviews",
+      "parent": "users",
+      "constraint_name": "doctor_verification_reviews_reviewed_by_user_id_fkey",
+      "definition": "FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "reviewed_by_user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_verification_reviews",
+      "parent": "doctor_verifications",
+      "constraint_name": "doctor_verification_reviews_verification_id_fkey",
+      "definition": "FOREIGN KEY (verification_id) REFERENCES doctor_verifications(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "verification_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "doctor_verifications",
+      "parent": "doctor_profiles",
+      "constraint_name": "doctor_verifications_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE CASCADE",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": true
+    },
+    {
+      "child": "doctor_verifications",
+      "parent": "users",
+      "constraint_name": "doctor_verifications_reviewed_by_user_id_fkey",
+      "definition": "FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "reviewed_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "document_audit_logs",
+      "parent": "users",
+      "constraint_name": "document_audit_logs_actor_user_id_fkey",
+      "definition": "FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "actor_user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "document_audit_logs",
+      "parent": "appointments",
+      "constraint_name": "document_audit_logs_appointment_id_fkey",
+      "definition": "FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "appointment_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "health_articles",
+      "parent": "users",
+      "constraint_name": "health_articles_archived_by_user_id_fkey",
+      "definition": "FOREIGN KEY (archived_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "archived_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "health_articles",
+      "parent": "doctor_profiles",
+      "constraint_name": "health_articles_author_doctor_id_fkey",
+      "definition": "FOREIGN KEY (author_doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "author_doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "health_articles",
+      "parent": "article_categories",
+      "constraint_name": "health_articles_category_id_fkey",
+      "definition": "FOREIGN KEY (category_id) REFERENCES article_categories(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "category_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "health_articles",
+      "parent": "article_revisions",
+      "constraint_name": "health_articles_published_revision_same_article_fk",
+      "definition": "FOREIGN KEY (id, published_revision_number) REFERENCES article_revisions(article_id, revision_number) ON DELETE RESTRICT",
+      "child_columns": [
+        "id",
+        "published_revision_number"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "health_articles",
+      "parent": "users",
+      "constraint_name": "health_articles_reviewed_by_user_id_fkey",
+      "definition": "FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "reviewed_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "medical_news_items",
+      "parent": "medical_news_sources",
+      "constraint_name": "medical_news_items_source_id_fkey",
+      "definition": "FOREIGN KEY (source_id) REFERENCES medical_news_sources(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "source_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_entitlement_reservations",
+      "parent": "medicine_payments",
+      "constraint_name": "medicine_entitlement_reservations_payment_id_fkey",
+      "definition": "FOREIGN KEY (payment_id) REFERENCES medicine_payments(id)",
+      "child_columns": [
+        "payment_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_entitlement_reservations",
+      "parent": "consultation_prescription_items",
+      "constraint_name": "medicine_entitlement_reservations_prescription_item_id_fkey",
+      "definition": "FOREIGN KEY (prescription_item_id) REFERENCES consultation_prescription_items(id)",
+      "child_columns": [
+        "prescription_item_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_inventory_reservations",
+      "parent": "medicines",
+      "constraint_name": "medicine_inventory_reservations_medicine_id_fkey",
+      "definition": "FOREIGN KEY (medicine_id) REFERENCES medicines(id)",
+      "child_columns": [
+        "medicine_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_inventory_reservations",
+      "parent": "medicine_payments",
+      "constraint_name": "medicine_inventory_reservations_payment_id_fkey",
+      "definition": "FOREIGN KEY (payment_id) REFERENCES medicine_payments(id)",
+      "child_columns": [
+        "payment_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_order_items",
+      "parent": "medicines",
+      "constraint_name": "medicine_order_items_medicine_id_fkey",
+      "definition": "FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "medicine_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_order_items",
+      "parent": "medicine_orders",
+      "constraint_name": "medicine_order_items_order_id_fkey",
+      "definition": "FOREIGN KEY (order_id) REFERENCES medicine_orders(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "order_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_orders",
+      "parent": "users",
+      "constraint_name": "medicine_orders_cancelled_by_user_id_fkey",
+      "definition": "FOREIGN KEY (cancelled_by_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "cancelled_by_user_id"
+      ],
+      "nullable": true,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_orders",
+      "parent": "patient_profiles",
+      "constraint_name": "medicine_orders_patient_id_fkey",
+      "definition": "FOREIGN KEY (patient_id) REFERENCES patient_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_payments",
+      "parent": "medicine_orders",
+      "constraint_name": "medicine_payments_order_id_fkey",
+      "definition": "FOREIGN KEY (order_id) REFERENCES medicine_orders(id)",
+      "child_columns": [
+        "order_id"
+      ],
+      "nullable": true,
+      "unique_child": true
+    },
+    {
+      "child": "medicine_payments",
+      "parent": "patient_profiles",
+      "constraint_name": "medicine_payments_patient_id_fkey",
+      "definition": "FOREIGN KEY (patient_id) REFERENCES patient_profiles(user_id)",
+      "child_columns": [
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_prescription_allocations",
+      "parent": "medicine_order_items",
+      "constraint_name": "medicine_prescription_allocations_order_item_id_fkey",
+      "definition": "FOREIGN KEY (order_item_id) REFERENCES medicine_order_items(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "order_item_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "medicine_prescription_allocations",
+      "parent": "consultation_prescription_items",
+      "constraint_name": "medicine_prescription_allocations_prescription_item_id_fkey",
+      "definition": "FOREIGN KEY (prescription_item_id) REFERENCES consultation_prescription_items(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "prescription_item_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "notifications",
+      "parent": "users",
+      "constraint_name": "notifications_recipient_user_id_fkey",
+      "definition": "FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "recipient_user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "password_reset_tokens",
+      "parent": "users",
+      "constraint_name": "password_reset_tokens_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "patient_documents",
+      "parent": "patient_profiles",
+      "constraint_name": "patient_documents_patient_id_fkey",
+      "definition": "FOREIGN KEY (patient_id) REFERENCES patient_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "patient_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "patient_profiles",
+      "parent": "users",
+      "constraint_name": "patient_profiles_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "user_id"
+      ],
+      "nullable": false,
+      "unique_child": true
+    },
+    {
+      "child": "recurring_availability_rules",
+      "parent": "doctor_profiles",
+      "constraint_name": "recurring_availability_rules_doctor_id_fkey",
+      "definition": "FOREIGN KEY (doctor_id) REFERENCES doctor_profiles(user_id) ON DELETE RESTRICT",
+      "child_columns": [
+        "doctor_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "slots",
+      "parent": "availability_blocks",
+      "constraint_name": "slots_availability_block_id_fkey",
+      "definition": "FOREIGN KEY (availability_block_id) REFERENCES availability_blocks(id) ON DELETE RESTRICT",
+      "child_columns": [
+        "availability_block_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "specialization_search_terms",
+      "parent": "specializations",
+      "constraint_name": "specialization_search_terms_specialization_id_fkey",
+      "definition": "FOREIGN KEY (specialization_id) REFERENCES specializations(id) ON DELETE CASCADE",
+      "child_columns": [
+        "specialization_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    },
+    {
+      "child": "user_external_identities",
+      "parent": "users",
+      "constraint_name": "user_external_identities_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+      "child_columns": [
+        "user_id"
+      ],
+      "nullable": false,
+      "unique_child": false
+    }
+  ],
+  "primaryKeys": [
+    {
+      "table_name": "account_verification_challenges",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "appointments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_categories",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_cover_objects",
+      "columns": [
+        "key"
+      ]
+    },
+    {
+      "table_name": "article_moderation_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_revisions",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "availability_blocks",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "availability_exceptions",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "booking_payments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "consultations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_profiles",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table_name": "doctor_specializations",
+      "columns": [
+        "doctor_id",
+        "specialization_id"
+      ]
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_verifications",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "document_audit_logs",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "columns": [
+        "nonce_hash"
+      ]
+    },
+    {
+      "table_name": "health_articles",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medical_news_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medical_news_sources",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_entitlement_reservations",
+      "columns": [
+        "payment_id",
+        "prescription_item_id"
+      ]
+    },
+    {
+      "table_name": "medicine_inventory_reservations",
+      "columns": [
+        "payment_id",
+        "medicine_id"
+      ]
+    },
+    {
+      "table_name": "medicine_order_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_orders",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_payment_webhook_events",
+      "columns": [
+        "event_id"
+      ]
+    },
+    {
+      "table_name": "medicine_payments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicines",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "notifications",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "patient_documents",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "patient_profiles",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "pgmigrations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "slots",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "specialization_search_terms",
+      "columns": [
+        "specialization_id",
+        "term"
+      ]
+    },
+    {
+      "table_name": "specializations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "user_external_identities",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "user_sessions",
+      "columns": [
+        "sid"
+      ]
+    },
+    {
+      "table_name": "users",
+      "columns": [
+        "id"
+      ]
+    }
+  ]
+}

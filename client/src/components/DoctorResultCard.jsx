@@ -59,9 +59,10 @@ export function DoctorResultCard({ doctor, selectedDate }) {
               <path d="M10 2.5 16 5v4.4c0 3.7-2.4 6.5-6 8.1-3.6-1.6-6-4.4-6-8.1V5l6-2.5Z" strokeLinejoin="round" />
               <path d="m7 10 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            {t('doctorCard.verified')}
+            {doctor.isDemonstration ? t('doctorCard.demonstration') : t('doctorCard.verified')}
           </span>
         </div>
+        {doctor.isDemonstration && <p className="mt-2 text-sm text-[#246B59]">{t('doctorCard.fictionalNotice')}</p>}
         <p className="doctor-result__specialization">
           {doctor.specializations.map(specialization => specializationDisplayName(language, specialization.name)).join(' · ')}
         </p>

@@ -1,0 +1,12 @@
+{
+  "target": "restricted local medreach_test",
+  "schema": "mr_provision_browser_1983d17036f44c189ea0a09e46528671",
+  "recordsBeforeCleanup": {
+    "synthetic_users": 32,
+    "articles": 11,
+    "simulated_orders": 3,
+    "mock_payment_attempts": 2
+  },
+  "schemaAbsentAfterCleanup": true,
+  "allExternalProviders": "disabled or local fakes"
+}

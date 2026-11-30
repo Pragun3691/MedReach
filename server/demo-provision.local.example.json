@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "mode": "local",
+  "host": "127.0.0.1",
+  "port": 55459,
+  "database": "postgres",
+  "role": "medreach_dev",
+  "schema": "public",
+  "backup": {
+    "path": "REPLACE_WITH_PRIVATE_CUSTOM_FORMAT_BACKUP_PATH",
+    "sha256": "REPLACE_WITH_VERIFIED_SHA256",
+    "createdAt": "REPLACE_WITH_BACKUP_UTC_TIMESTAMP",
+    "confirmedTarget": "127.0.0.1:55459/postgres",
+    "restoreListVerified": false
+  }
+}

@@ -1,0 +1,7 @@
+# Gmail API configuration and acceptance
+
+The integrated server has a Gmail OAuth mail adapter for account verification, password recovery and booking confirmations. Preserve existing credentials. Select EMAIL_PROVIDER=gmail and configure GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER_EMAIL and optional GMAIL_SENDER_NAME privately, plus exact APP_BASE_URL. Brevo remains an optional alternative; the example template defaults disabled to prevent accidental mail.
+
+Authorize the intended sender with minimum required gmail.send scope only through an owner-controlled private workflow. Review consent publication/test users, quotas, token expiry/revocation and invalid_grant recovery against the chosen provider configuration; no current production authorization or token lifetime was verified in this task. Never print OAuth tokens, run a real smoke-email command during isolated acceptance or copy credentials to the browser.
+
+Recovery/verification use hashed expiring single-use tokens and sanitized delivery errors. Booking mail is post-commit: delivery failure must not erase a verified booking/payment. Enable REQUIRE_VERIFIED_EMAIL only after real owner-authorized delivery/recovery acceptance. See [integrations](INTEGRATIONS.md), [environment](ENVIRONMENT.md) and server/src/services/delivery-provider.js. Earlier handoffs contain dated manual acceptance; final stabilization used disabled/mocked delivery and sent no real messages.

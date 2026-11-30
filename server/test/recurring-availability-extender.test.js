@@ -34,8 +34,8 @@ describe('recurring availability extender service', () => {
 
     await expect(service.extend()).resolves.toEqual({ scanned: 3, extended: 2, skipped: 1, failed: 0 })
     expect(calls).toEqual([
-      { input: { doctorId: 10, ruleId: 1 }, currentTime: now },
-      { input: { doctorId: 20, ruleId: 3 }, currentTime: now },
+      { input: { doctorId: "10", ruleId: 1 }, currentTime: now },
+      { input: { doctorId: "20", ruleId: 3 }, currentTime: now },
     ])
     expect(maximumActive).toBe(1)
   })
@@ -61,7 +61,7 @@ describe('recurring availability extender service', () => {
     expect(materialized).toEqual([2])
     expect(logger.error).toHaveBeenCalledWith(
       'Recurring availability extension failed',
-      expect.objectContaining({ doctorId: 10, ruleId: 1, error: expect.any(Error) }),
+      expect.objectContaining({ doctorId: "10", ruleId: 1, error: expect.any(Error) }),
     )
   })
 

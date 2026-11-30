@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 const focusableSelector = [
   'a[href]',
@@ -10,6 +10,8 @@ const focusableSelector = [
 ].join(',')
 
 export function useModalDialog({ open, onClose, dialogRef, initialFocusRef }) {
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose }, [onClose])
   useEffect(() => {
     if (!open) return undefined
 
@@ -20,20 +22,21 @@ export function useModalDialog({ open, onClose, dialogRef, initialFocusRef }) {
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
-        onClose()
+        event.preventDefault()
+        closeRef.current()
         return
       }
 
       if (event.key !== 'Tab') return
       const focusableElements = [...(dialogRef.current?.querySelectorAll(focusableSelector) ?? [])]
-      if (focusableElements.length === 0) return
+      if (focusableElements.length === 0) { event.preventDefault(); dialogRef.current?.focus(); return }
 
       const firstElement = focusableElements[0]
       const lastElement = focusableElements.at(-1)
-      if (event.shiftKey && document.activeElement === firstElement) {
+      if (event.shiftKey && (document.activeElement === firstElement || !dialogRef.current?.contains(document.activeElement))) {
         event.preventDefault()
         lastElement.focus()
-      } else if (!event.shiftKey && document.activeElement === lastElement) {
+      } else if (!event.shiftKey && (document.activeElement === lastElement || !dialogRef.current?.contains(document.activeElement))) {
         event.preventDefault()
         firstElement.focus()
       }
@@ -43,7 +46,7 @@ export function useModalDialog({ open, onClose, dialogRef, initialFocusRef }) {
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = previousOverflow
-      previousActiveElement?.focus()
+      if (previousActiveElement?.isConnected) previousActiveElement.focus()
     }
-  }, [dialogRef, initialFocusRef, onClose, open])
+  }, [dialogRef, initialFocusRef, open])
 }

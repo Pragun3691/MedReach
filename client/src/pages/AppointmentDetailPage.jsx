@@ -1,11 +1,14 @@
+import { useModalDialog } from '../hooks/useModalDialog.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { AppointmentDocumentsPanel } from '../components/AppointmentDocumentsPanel.jsx'
 import { CancellationDialog } from '../components/CancellationDialog.jsx'
 import { DeviceCheck } from '../components/DeviceCheck.jsx'
 import { DeviceCheckDialog } from '../components/DeviceCheckDialog.jsx'
 import { JaasMeeting } from '../components/JaasMeeting.jsx'
 import { ClinicalWorkspace } from '../components/ClinicalWorkspace.jsx'
 import { PatientConsultationRecord } from '../components/PatientConsultationRecord.jsx'
+import { PaymentSummary } from '../components/PaymentSummary.jsx'
 import { PublicFooter } from '../components/PublicFooter.jsx'
 import { PublicHeader } from '../components/PublicHeader.jsx'
 import { useAuth } from '../hooks/useAuth.js'
@@ -28,18 +31,25 @@ function DisplayStatus({ appointment, t }) {
 }
 
 function ConfirmDialog({ heading, message, confirmLabel, pending, onCancel, onConfirm }) {
-  return <div className="consultation-dialog-backdrop" role="presentation"><section aria-labelledby="confirm-heading" aria-modal="true" className="consultation-dialog consultation-dialog--confirm" role="dialog">
-    <p className="consultation-dialog__eyebrow">Confirm action</p><h2 id="confirm-heading">{heading}</h2><p className="consultation-dialog__intro">{message}</p>
-    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={pending} onClick={onCancel} type="button">Cancel</button><button className="consultation-primary-button" disabled={pending} onClick={onConfirm} type="button">{pending ? 'Please wait…' : confirmLabel}</button></div>
+  const { t } = useLanguage()
+  const dialogRef = useRef(null), cancelRef = useRef(null)
+  const close = useCallback(() => { if (!pending) onCancel() }, [pending, onCancel])
+  useModalDialog({ open: true, onClose: close, dialogRef, initialFocusRef: cancelRef })
+  return <div className="consultation-dialog-backdrop" role="presentation"><section ref={dialogRef} tabIndex={-1} aria-labelledby="confirm-heading" aria-modal="true" className="consultation-dialog consultation-dialog--confirm" role="dialog">
+    <p className="consultation-dialog__eyebrow">{t('dialog.confirmAction')}</p><h2 id="confirm-heading">{heading}</h2><p className="consultation-dialog__intro">{message}</p>
+    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" ref={cancelRef} disabled={pending} onClick={onCancel} type="button">{t('dialog.cancel')}</button><button className="consultation-primary-button" disabled={pending} onClick={onConfirm} type="button">{pending ? t('dialog.wait') : confirmLabel}</button></div>
   </section></div>
 }
 
 function PreCallDialog({ appointment, pending, error, forceEnglish, onClose, onJoin, t }) {
-  return <div className="consultation-dialog-backdrop" role="presentation"><section aria-labelledby="precall-heading" aria-modal="true" className="consultation-dialog consultation-dialog--precall" role="dialog">
+  const dialogRef = useRef(null), closeRef = useRef(null)
+  const close = useCallback(() => { if (!pending) onClose() }, [pending, onClose])
+  useModalDialog({ open: true, onClose: close, dialogRef, initialFocusRef: closeRef })
+  return <div className="consultation-dialog-backdrop" role="presentation"><section ref={dialogRef} tabIndex={-1} aria-labelledby="precall-heading" aria-modal="true" className="consultation-dialog consultation-dialog--precall" role="dialog">
     <p className="consultation-dialog__eyebrow">{t('consultation.remote')}</p><h2 id="precall-heading">{t('consultation.withDoctor', { name: appointment.doctor.fullName })}</h2>
     <p className="consultation-dialog__intro">{t('consultation.preCallCopy')}</p><DeviceCheck forceEnglish={forceEnglish} />
     {error && <p className="consultation-action-error" role="alert">{error}</p>}
-    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" disabled={pending} onClick={onClose} type="button">{t('consultation.back')}</button><button className="consultation-primary-button" disabled={pending} onClick={onJoin} type="button">{pending ? t('consultation.authorizing') : t('consultation.join')}</button></div>
+    <div className="consultation-dialog__actions"><button className="consultation-secondary-button" ref={closeRef} disabled={pending} onClick={onClose} type="button">{t('consultation.back')}</button><button className="consultation-primary-button" disabled={pending} onClick={onJoin} type="button">{pending ? t('consultation.authorizing') : t('consultation.join')}</button></div>
   </section></div>
 }
 
@@ -217,10 +227,11 @@ export function AppointmentDetailPage() {
     }
   }
 
+  const sharedDocsPanel = appointment ? <AppointmentDocumentsPanel appointment={appointment} isDoctor={isDoctor} /> : null
   const clinicalRecord = shouldLoadClinical && clinicalState.key === clinicalKey && clinicalState.consultation
     ? isDoctor
-      ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} />
-      : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} />
+      ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} sharedDocuments={sharedDocsPanel} />
+      : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} appointmentId={appointment.id} />
     : null
   const activeVideoSession = appointment?.status === 'booked' ? videoSession : null
 
@@ -229,10 +240,19 @@ export function AppointmentDetailPage() {
     {loading && <div aria-label={t('appointments.loadingDetails')} className="appointment-detail-loading animate-pulse"><div /><div /></div>}
     {!loading && state.error && <section className="appointment-detail-error"><h1>{t('appointments.detailError')}</h1><p>{state.error.message}</p><button onClick={refresh} type="button">{t('common.tryAgain')}</button></section>}
     {appointment && <AppointmentWorkspace action={action} appointment={appointment} clinicalWorkspace={activeVideoSession ? null : clinicalRecord} isDoctor={isDoctor} language={isDoctor ? 'en' : languageState.language} locale={locale} nowMs={nowMs} onCancel={() => setCancellationOpen(true)} onDeviceCheck={() => setDeviceCheckOpen(true)} onJoin={() => { setAction({ pending: '', error: '' }); setPreCallOpen(true) }} onMarkNoShow={() => setConfirmation('no-show')} onMarkReady={() => runAction('ready', () => markAppointmentReady(appointment.id))} onOpenRoom={() => runAction('open-room', () => openAppointmentRoom(appointment.id))} t={t} />}
+    {appointment && (!isDoctor || !shouldLoadClinical) && sharedDocsPanel}
     {shouldLoadClinical && clinicalState.key !== clinicalKey && <p className="clinical-loading">{isDoctor ? 'Loading consultation record…' : t('consultation.loadingRecord')}</p>}
     {shouldLoadClinical && clinicalState.key === clinicalKey && !clinicalState.consultation && <p className="consultation-action-error" role="alert">{isDoctor ? 'We couldn’t load this consultation record. Please try again later.' : t('consultation.recordError')}</p>}
   </main><PublicFooter />
-  {cancellationOpen && appointment && <CancellationDialog doctorRequired={isDoctor} onClose={() => setCancellationOpen(false)} onConfirm={confirmCancellation} />}
+  {cancellationOpen && appointment && (
+    <CancellationDialog
+      amountFormatted={formatFee(appointment.payment?.amountPaise != null ? appointment.payment.amountPaise / 100 : appointment.feeSnapshot, locale)}
+      doctorRequired={isDoctor}
+      isPaid={appointment.payment?.status === 'captured'}
+      onClose={() => setCancellationOpen(false)}
+      onConfirm={confirmCancellation}
+    />
+  )}
   {deviceCheckOpen && <DeviceCheckDialog forceEnglish={isDoctor} onClose={() => setDeviceCheckOpen(false)} />}
   {preCallOpen && appointment && <PreCallDialog appointment={appointment} error={action.error} forceEnglish={isDoctor} onClose={() => setPreCallOpen(false)} onJoin={enterRoom} pending={action.pending === 'video'} t={t} />}
   {activeVideoSession && appointment && <VideoRoom appointment={appointment} clinicalWorkspace={clinicalRecord} error={videoError} isDoctor={isDoctor} localJoined={localJoined} onBegin={() => setConfirmation('begin')} onClose={leaveRoom} onConferenceLeft={leaveRoom} onLocalJoined={() => setLocalJoined(true)} onParticipantJoined={participantJoined} onParticipantLeft={participantLeft} onVideoError={error => setVideoError(error.message)} participantConnected={participantConnected} session={activeVideoSession} t={t} />}
@@ -249,6 +269,7 @@ function AppointmentWorkspace({ appointment, action, clinicalWorkspace, isDoctor
   const initials = appointment.doctor.fullName.replace(/^Dr\.\s*/i, '').split(' ').slice(0, 2).map(part => part[0]).join('')
   return <div className="appointment-detail-workspace"><section aria-labelledby="appointment-detail-heading" className="appointment-detail-summary"><p className="appointment-detail-eyebrow">{isUpcoming ? t('appointments.upcomingConsultation') : t('appointments.pastConsultation')}</p><h1 id="appointment-detail-heading">{primaryDate(appointment.slot.startAt, locale)}</h1><p className="appointment-detail-primary-time">{formatAppointmentTime(appointment.slot.startAt, locale)} IST</p><div className="appointment-detail-doctor"><div className="appointment-detail-doctor__portrait">{portrait ? <img alt={t('doctorCard.portrait', { name: appointment.doctor.fullName })} src={portrait} /> : <span aria-hidden="true">{initials}</span>}</div><div><h2>{appointment.doctor.fullName}</h2><p>{appointment.doctor.specializations.map(item => specializationDisplayName(language, item.name)).join(' · ')}</p>{!isDoctor && <Link to={`/doctors/${appointment.doctor.id}`}>{t('appointments.viewDoctor')} <span aria-hidden="true">→</span></Link>}</div></div></section>
     <aside aria-labelledby="consultation-state-heading" className="appointment-state-panel"><p className="appointment-state-panel__eyebrow">{t('appointments.yourConsultation')}</p><h2 className="sr-only" id="consultation-state-heading">{t('appointments.stateLabel')}</h2><DisplayStatus appointment={appointment} t={t} /><div className="appointment-state-panel__schedule"><strong>{primaryDate(appointment.slot.startAt, locale)}</strong><span>{formatAppointmentTime(appointment.slot.startAt, locale)} IST</span><p>{t('booking.duration')} <span aria-hidden="true">·</span> {t('appointments.remote')}</p></div><p className="appointment-state-panel__fee">{formatFee(appointment.feeSnapshot, locale)}</p>
+      <PaymentSummary feeSnapshot={appointment.feeSnapshot} locale={locale} payment={appointment.payment} t={t} />
       <ConsultationActions action={action} appointment={appointment} isDoctor={isDoctor} locale={locale} nowMs={nowMs} onDeviceCheck={onDeviceCheck} onJoin={onJoin} onMarkNoShow={onMarkNoShow} onMarkReady={onMarkReady} onOpenRoom={onOpenRoom} t={t} />
       {canManage && <div className="appointment-state-panel__management"><p>{t('appointments.manage')}</p>{!isDoctor && flow.canReschedule && <Link className="appointment-state-panel__reschedule" to={`/doctors/${appointment.doctor.id}?${new URLSearchParams({ rescheduleFrom: String(appointment.id) })}`}>{t('appointments.reschedule')} <span aria-hidden="true">→</span></Link>}{flow.canCancel && <button className="appointment-state-panel__cancel" onClick={onCancel} type="button">{isDoctor ? 'Cancel appointment' : t('appointments.cancel')}</button>}</div>}
       {appointment.status !== 'booked' && <p className="appointment-state-panel__past-note">{t('appointments.pastNote')}</p>}</aside>

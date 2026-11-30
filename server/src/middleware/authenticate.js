@@ -1,11 +1,16 @@
 import { AppError } from '../errors/app-error.js'
+import { tryParseBigintId } from '../lib/marketplace-ids.js'
 import { destroySession } from '../session/session-lifecycle.js'
 
 export function createAuthenticationMiddleware(service) {
   return async function authenticate(request, _response, next) {
-    const userId = request.session?.userId
+    const rawUserId = request.session?.userId
+    const userId = tryParseBigintId(rawUserId)
 
     if (!userId) {
+      if (rawUserId != null) {
+        await destroySession(request)
+      }
       next(new AppError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required'))
       return
     }

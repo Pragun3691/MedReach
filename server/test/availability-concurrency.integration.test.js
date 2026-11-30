@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createDatabaseConfig } from '../src/config/database.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { MigrationBuilder } from 'node-pg-migrate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { up as upPublicDiscovery } from '../migrations/1788175200000_create-public-discovery-schema.js'
@@ -12,11 +13,13 @@ import { up as upSearchAliases } from '../migrations/1790000000000_add_search_al
 import { up as upRecurringAvailability } from '../migrations/1790100000000_add-recurring-availability-rules.js'
 import { up as upAvailabilityExceptions } from '../migrations/1790200000000_add-availability-exceptions.js'
 import { up as upAvailabilityExceptionGroups } from '../migrations/1790300000000_add-availability-exception-groups.js'
+import { up as upBookingPayments } from '../migrations/1792100000000_add-booking-payments.js'
+import { up as upPaymentRefundTracking } from '../migrations/1792100000100_add-payment-refund-tracking.js'
 import { createAppointmentRepository } from '../src/data-access/appointment.repository.js'
 import { createAvailabilityRepository } from '../src/data-access/availability.repository.js'
 
 const { Pool } = pg
-const describeWithPostgres = process.env.DATABASE_URL ? describe : describe.skip
+const describeWithPostgres = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 function migrationSql(migration) {
   const pgm = new MigrationBuilder({
@@ -144,9 +147,10 @@ describeWithPostgres('availability PostgreSQL concurrency', () => {
 
   beforeAll(async () => {
     pool = new Pool({
-      ...createDatabaseConfig(process.env),
+      ...createDatabaseConfig({ ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }),
       statement_timeout: 5000,
     })
+    await assertConnectedTestDatabase(pool)
     schema = `availability_concurrency_${randomUUID().replaceAll('-', '')}`
     const client = await pool.connect()
     try {
@@ -162,6 +166,8 @@ describeWithPostgres('availability PostgreSQL concurrency', () => {
         upRecurringAvailability,
         upAvailabilityExceptions,
         upAvailabilityExceptionGroups,
+        upBookingPayments,
+        upPaymentRefundTracking,
       ]) {
         await client.query(migrationSql(migration))
       }
@@ -170,7 +176,7 @@ describeWithPostgres('availability PostgreSQL concurrency', () => {
       patientId = await insertUser(client, 'patient', 'patient')
       await client.query(
         `INSERT INTO doctor_profiles (user_id, qualification, experience_years, default_fee)
-         VALUES ($1, 'MBBS', 1, 500)`,
+         VALUES ($1, 'MBBS', 1, 0)`,
         [doctorId],
       )
       await client.query(

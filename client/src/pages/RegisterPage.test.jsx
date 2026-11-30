@@ -8,9 +8,14 @@ import { LanguageProvider } from '../context/LanguageProvider.jsx'
 import { RegisterPage } from './RegisterPage.jsx'
 
 const api = vi.hoisted(() => ({
-  listSpecializations: vi.fn(), registerPatientAccount: vi.fn(), registerDoctorAccount: vi.fn(),
+  listSpecializations: vi.fn(),
+  registerPatientAccount: vi.fn(),
+  registerDoctorAccount: vi.fn(),
+  getGoogleAuthConfig: vi.fn(),
+  signInWithGoogle: vi.fn(),
 }))
 vi.mock('../lib/api.js', () => api)
+vi.mock('../hooks/useAuth.js', () => ({ useAuth: () => ({ refresh: vi.fn() }) }))
 vi.mock('../components/PublicHeader.jsx', () => ({ PublicHeader: () => null }))
 vi.mock('../components/PublicFooter.jsx', () => ({ PublicFooter: () => null }))
 
@@ -23,7 +28,7 @@ const roots = []
 let frames
 
 function LoginDestination() {
-  return <p>{useLocation().search}</p>
+  return <p data-testid="login-dest">{useLocation().search}</p>
 }
 
 async function renderPage(role = 'patient', query = '') {
@@ -55,11 +60,6 @@ async function input(name, value) {
   })
 }
 
-async function fill(values) {
-  if (values.qualification !== undefined) values = { ...credentials, ...values }
-  for (const [name, value] of Object.entries(values)) await input(name, value)
-}
-
 async function blur(name) {
   await act(async () => field(name).dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
 }
@@ -68,20 +68,50 @@ async function click(target) {
   await act(async () => target.click())
 }
 
-async function submit(host) {
-  await act(async () => host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-  await flushFrames()
-}
-
 async function flushFrames() {
   await act(async () => {
     for (const callback of frames.splice(0)) callback()
   })
 }
 
-async function profile(host) {
-  await fill({ ...account, qualification: 'MBBS, MD', experienceYears: '8' })
-  await submit(host)
+async function clickNext(host) {
+  const btn = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Next') || b.textContent.includes('आगे'))
+  await click(btn)
+  await flushFrames()
+}
+
+async function clickBack(host) {
+  const btn = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Back') || b.textContent.includes('पीछे'))
+  await click(btn)
+  await flushFrames()
+}
+
+async function submit(host) {
+  await act(async () => host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await flushFrames()
+}
+
+async function advanceDoctorToStep3(host) {
+  await input('fullName', account.fullName)
+  await input('password', account.password)
+  await input('confirmPassword', account.confirmPassword)
+  await clickNext(host)
+  await input('email', account.email)
+  await clickNext(host)
+}
+
+async function completeDoctorToReview(host) {
+  await advanceDoctorToStep3(host)
+  await input('qualification', 'MBBS, MD')
+  await input('experienceYears', '8')
+  const boxes = [...field('specializationIds').querySelectorAll('input[type="checkbox"]')]
+  await click(boxes[0])
+  await clickNext(host)
+  await input('registrationNumber', credentials.registrationNumber)
+  await input('issuingAuthority', credentials.issuingAuthority)
+  await clickNext(host)
+  await clickNext(host)
+  await clickNext(host)
 }
 
 beforeEach(() => {
@@ -89,7 +119,12 @@ beforeEach(() => {
   window.localStorage.clear()
   frames = []
   vi.stubGlobal('requestAnimationFrame', callback => { frames.push(callback); return frames.length })
-  api.listSpecializations.mockResolvedValue({ items: [{ id: 1, name: 'Cardiology' }, { id: 2, name: 'General medicine' }] })
+  api.listSpecializations.mockResolvedValue({
+    items: [
+      { id: 1, name: 'General Medicine' },
+      { id: 2, name: 'Cardiology' },
+    ],
+  })
   api.registerPatientAccount.mockResolvedValue({})
   api.registerDoctorAccount.mockResolvedValue({})
 })
@@ -100,26 +135,8 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-describe('Registration validation', () => {
-  it('requires medical credentials before continuing Doctor onboarding and rechecks corrections', async () => {
-    const host = await renderPage('doctor')
-    await fill({ ...account, qualification: 'MBBS', experienceYears: '5' })
-    await input('registrationNumber', '')
-    await input('issuingAuthority', '')
-    await submit(host)
-    expect(document.activeElement).toBe(field('registrationNumber'))
-    expect(error('registrationNumber')).not.toBeNull()
-    expect(error('issuingAuthority')).not.toBeNull()
-    await input('registrationNumber', 'x'.repeat(101))
-    expect(error('registrationNumber')).not.toBeNull()
-    await input('registrationNumber', credentials.registrationNumber)
-    await input('issuingAuthority', credentials.issuingAuthority)
-    await submit(host)
-    expect(field('specializationIds')).not.toBeNull()
-    expect(api.registerDoctorAccount).not.toHaveBeenCalled()
-  })
-
-  it.each(['patient', 'doctor'])('starts the %s form without errors and labels every input', async role => {
+describe('Multi-step Patient & Doctor registration regression suite', () => {
+  it.each(['patient', 'doctor'])('starts %s Step 1 without errors, labels every input, and focuses first invalid field on empty advance', async role => {
     const host = await renderPage(role)
     expect(host.querySelector('[aria-invalid="true"]')).toBeNull()
     expect(host.querySelector('.form-field-error')).toBeNull()
@@ -129,42 +146,34 @@ describe('Registration validation', () => {
       expect(control.tabIndex).toBe(0)
     }
     expect(field('password').getAttribute('aria-describedby')).toBe('register-password-hint')
+
+    await clickNext(host)
+    expect(host.querySelectorAll('.form-field-error')).toHaveLength(3)
+    expect(document.activeElement).toBe(field('fullName'))
   })
 
   it.each(['patient', 'doctor'])('validates only visited fields on blur and revalidates corrections for %s', async role => {
-    await renderPage(role)
+    const host = await renderPage(role)
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+
     await input('email', 'invalid')
     expect(error('email')).toBeNull()
     await blur('email')
     expect(error('email').textContent).toContain('valid email')
-    expect(error('email').parentElement.getAttribute('aria-live')).toBe('polite')
     expect(field('email').getAttribute('aria-invalid')).toBe('true')
-    expect(field('email').getAttribute('aria-describedby')).toBe(error('email').id)
-    expect(error('fullName')).toBeNull()
     await input('email', 'still-invalid')
     expect(error('email')).not.toBeNull()
     await input('email', account.email)
     expect(error('email')).toBeNull()
     expect(field('email').getAttribute('aria-invalid')).toBe('false')
-    await input('email', '')
-    expect(error('email')).not.toBeNull()
-  })
-
-  it.each(['patient', 'doctor'])('shows one error per relevant field and focuses the first on empty %s submission', async role => {
-    const host = await renderPage(role)
-    await submit(host)
-    expect(host.querySelectorAll('.form-field-error')).toHaveLength(role === 'doctor' ? 8 : 4)
     expect(host.textContent).not.toContain('Please fix the following')
-    expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(document.activeElement).toBe(field('fullName'))
-    expect(error('specializationIds')).toBeNull()
-    expect(api.registerPatientAccount).not.toHaveBeenCalled()
-    expect(api.registerDoctorAccount).not.toHaveBeenCalled()
-    if (role === 'doctor') expect(host.querySelector('[aria-current="step"]').textContent).toContain('Account & credentials')
   })
 
-  it('rechecks a visited confirmation when the password changes and preserves visibility controls', async () => {
-    const host = await renderPage()
+  it('rechecks password confirmation on change and preserves visibility toggles', async () => {
+    const host = await renderPage('patient')
     await input('password', password)
     await input('confirmPassword', password)
     await blur('confirmPassword')
@@ -172,6 +181,7 @@ describe('Registration validation', () => {
     expect(error('confirmPassword').textContent).toContain('match')
     await input('confirmPassword', 'another-secure-password')
     expect(error('confirmPassword')).toBeNull()
+
     const toggle = host.querySelector('button[aria-label="Show password"]')
     expect(toggle.type).toBe('button')
     await click(toggle)
@@ -186,189 +196,300 @@ describe('Registration validation', () => {
     expect(error('password').textContent).toContain('128')
   })
 
-  it('blocks invalid doctor credentials until all Step 1 fields are corrected', async () => {
+  it('displays actual specialization names (not "en" or "hi") in Step 3 and Step 7 review and submits selected IDs', async () => {
     const host = await renderPage('doctor')
-    await fill({ ...account, qualification: 'M', experienceYears: '1.5' })
+    await advanceDoctorToStep3(host)
+
+    const labelsText = [...field('specializationIds').querySelectorAll('label')].map(el => el.textContent)
+    expect(labelsText).toEqual(['General Medicine', 'Cardiology'])
+    expect(labelsText).not.toContain('en')
+
+    await input('qualification', 'MBBS, MD')
+    await input('experienceYears', '8')
+    const boxes = [...field('specializationIds').querySelectorAll('input[type="checkbox"]')]
+    await click(boxes[0])
+    await click(boxes[1])
+    await clickNext(host)
+    await input('registrationNumber', credentials.registrationNumber)
+    await input('issuingAuthority', credentials.issuingAuthority)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+
+    expect(host.textContent).toContain('General Medicine, Cardiology')
     await submit(host)
+    expect(api.registerDoctorAccount).toHaveBeenCalledWith(expect.objectContaining({
+      specializationIds: [1, 2],
+    }))
+  })
+
+  it('renders Hindi specialization names instead of "hi" when language is hi', async () => {
+    window.localStorage.setItem('medreach.language', 'hi')
+    const host = await renderPage('doctor')
+    await advanceDoctorToStep3(host)
+
+    const labelsText = [...field('specializationIds').querySelectorAll('label')].map(el => el.textContent)
+    expect(labelsText).toEqual(['जनरल मेडिसिन', 'दिल के रोग'])
+    expect(labelsText).not.toContain('hi')
+  })
+
+  it('validates specializations when keyboard focus leaves the fieldset without interrupting movement inside it', async () => {
+    const host = await renderPage('doctor')
+    await advanceDoctorToStep3(host)
+
+    const fieldset = field('specializationIds')
+    const boxes = [...fieldset.querySelectorAll('input[type="checkbox"]')]
+    await act(async () => {
+      boxes[0].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: boxes[1] }))
+    })
+    expect(error('specializationIds')).toBeNull()
+
+    await act(async () => {
+      boxes[1].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+    })
+    expect(error('specializationIds')).not.toBeNull()
+
+    await click(boxes[0])
+    expect(error('specializationIds')).toBeNull()
+  })
+
+  it('validates Step 3 and Step 4 doctor fields and blocks invalid values until corrected', async () => {
+    const host = await renderPage('doctor')
+    await advanceDoctorToStep3(host)
+
+    await input('qualification', 'M')
+    await input('experienceYears', '1.5')
+    await clickNext(host)
     expect(document.activeElement).toBe(field('qualification'))
     expect(error('experienceYears').textContent).toContain('0 to 80')
+
     await input('qualification', 'MBBS')
     await input('experienceYears', '81')
     expect(error('experienceYears')).not.toBeNull()
-    await input('experienceYears', '0')
-    await submit(host)
-    expect(document.activeElement.id).toBe('register-form-heading')
-    expect(host.querySelector('[aria-current="step"]').textContent).toContain('Professional profile')
-    expect(error('specializationIds')).toBeNull()
+    await input('experienceYears', '5')
+    await click(field('specializationIds').querySelector('input[type="checkbox"]'))
+    await clickNext(host)
+
+    expect(host.textContent).toContain('Step 4 of 7')
+    await clickNext(host)
+    expect(document.activeElement).toBe(field('registrationNumber'))
+    expect(error('registrationNumber')).not.toBeNull()
+    expect(error('issuingAuthority')).not.toBeNull()
+    await input('registrationNumber', 'x'.repeat(101))
+    expect(error('registrationNumber')).not.toBeNull()
+    await input('registrationNumber', credentials.registrationNumber)
+    await input('issuingAuthority', credentials.issuingAuthority)
+    await clickNext(host)
+    expect(host.textContent).toContain('Step 5 of 7')
   })
 
-  it('preserves both steps and multiple specialization selections when navigating back and forward', async () => {
-    const host = await renderPage('doctor')
-    await profile(host)
-    await fill({ bio: 'Patient-centred care', clinicName: 'Care Clinic', defaultFee: '700', clinicCity: 'Delhi', clinicDistrict: 'Central' })
-    const checks = host.querySelectorAll('input[type="checkbox"]')
-    await click(checks[0])
-    await click(checks[1])
-    expect([...checks].every(control => control.checked)).toBe(true)
-    await click(host.querySelector('.doctor-back'))
-    await flushFrames()
-    expect(document.activeElement.id).toBe('register-form-heading')
-    for (const [name, value] of Object.entries({ ...account, qualification: 'MBBS, MD', experienceYears: '8' })) {
-      expect(field(name).value).toBe(value)
-    }
-    await submit(host)
-    expect(field('bio').value).toBe('Patient-centred care')
-    expect(field('defaultFee').value).toBe('700')
-    expect([...host.querySelectorAll('input[type="checkbox"]')].every(control => control.checked)).toBe(true)
-    await submit(host)
-    expect(api.registerDoctorAccount).toHaveBeenCalledExactlyOnceWith({
-      fullName: account.fullName, email: account.email, password,
-      qualification: 'MBBS, MD', experienceYears: 8, specializationIds: [1, 2],
-      ...credentials,
-      bio: 'Patient-centred care', clinicName: 'Care Clinic', clinicCity: 'Delhi', clinicDistrict: 'Central', defaultFee: 700,
-    })
-    expect(host.textContent).toBe('?registered=doctor')
-  })
+  it('completes 5-step patient registration without optional health info, preserves fields, blocks duplicate submit, and preserves returnTo', async () => {
+    let resolveRegister
+    api.registerPatientAccount.mockImplementation(() => new Promise(resolve => { resolveRegister = resolve }))
 
-  it('validates Step 2 fields, associates group errors and focuses the first invalid control in display order', async () => {
-    const host = await renderPage('doctor')
-    await profile(host)
-    await input('defaultFee', '-1')
-    await blur('defaultFee')
-    expect(error('defaultFee').textContent).toContain('100,000')
-    await input('defaultFee', '100001')
-    expect(error('defaultFee')).not.toBeNull()
-    await submit(host)
-    expect(document.activeElement).toBe(field('defaultFee'))
-    await input('defaultFee', '')
-    await submit(host)
-    const checks = host.querySelectorAll('input[type="checkbox"]')
-    expect(document.activeElement).toBe(checks[0])
-    expect(checks[0].getAttribute('aria-describedby')).toBe('register-specializationIds-error')
-    expect(host.querySelectorAll('#register-specializationIds-error')).toHaveLength(1)
-    await click(checks[0])
-    expect(error('specializationIds')).toBeNull()
-    await click(checks[0])
-    expect(error('specializationIds')).not.toBeNull()
-    await click(checks[1])
-    await submit(host)
-    expect(api.registerDoctorAccount.mock.calls[0][0].defaultFee).toBeUndefined()
-  })
+    const host = await renderPage('patient', '&returnTo=%2Fdoctors%2F5%3Fdate%3D2026-12-01%26slot%3D9')
+    expect(host.textContent).toContain('Step 1 of 5')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
 
-  it('validates specializations when keyboard focus leaves the group, without interrupting movement inside it', async () => {
-    const host = await renderPage('doctor')
-    await profile(host)
-    const checks = host.querySelectorAll('input[type="checkbox"]')
-    await act(async () => checks[0].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: checks[1] })))
-    expect(error('specializationIds')).toBeNull()
-    await act(async () => checks[1].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: host.querySelector('.doctor-back') })))
-    expect(error('specializationIds')).not.toBeNull()
-    expect(checks[0].labels[0].textContent).toContain('Cardiology')
-    expect(checks[0].tabIndex).toBe(0)
-  })
+    await input('email', account.email)
+    await clickNext(host)
+    await input('city', 'Pune')
+    await clickNext(host)
 
-  it.each(['patient', 'doctor'])('prevents duplicate %s requests and preserves the return destination', async role => {
-    let resolve
-    const register = role === 'doctor' ? api.registerDoctorAccount : api.registerPatientAccount
-    register.mockImplementation(() => new Promise(done => { resolve = done }))
-    const host = await renderPage(role, '&returnTo=%2Fdoctors%2F7%3Fslot%3D12')
-    if (role === 'doctor') {
-      await profile(host)
-      await click(host.querySelector('input[type="checkbox"]'))
-    } else {
-      await fill(account)
-    }
-    const form = host.querySelector('form')
+    expect(host.textContent).toContain('not required to create your account')
+    await clickBack(host)
+    expect(field('city').value).toBe('Pune')
+    await clickNext(host)
+    await clickNext(host)
+
+    expect(host.textContent).toContain('Step 5 of 5')
+    expect(host.textContent).not.toContain(account.password)
+
+    await submit(host)
+    await submit(host)
+    expect(api.registerPatientAccount).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(window.localStorage)).not.toContain(account.password)
+    expect(JSON.stringify(window.localStorage)).not.toContain('Pune')
+
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      resolveRegister({})
+      await Promise.resolve()
     })
-    const payload = { fullName: account.fullName, email: account.email, password }
-    expect(register).toHaveBeenCalledTimes(1)
-    expect(register.mock.calls[0][0]).toEqual(role === 'patient' ? payload : {
-      ...payload, qualification: 'MBBS, MD', experienceYears: 8, specializationIds: [1],
-      ...credentials,
-      bio: undefined, clinicName: undefined, clinicCity: undefined, clinicDistrict: undefined, defaultFee: undefined,
-    })
-    expect(form.getAttribute('aria-busy')).toBe('true')
-    expect([...form.querySelectorAll('input, textarea, button')].every(control => control.disabled)).toBe(true)
-    await act(async () => resolve({}))
-    expect(host.textContent).toBe(`?registered=${role}&returnTo=%2Fdoctors%2F7%3Fslot%3D12`)
+    expect(host.querySelector('[data-testid="login-dest"]').textContent).toContain('registered=patient')
+    expect(host.querySelector('[data-testid="login-dest"]').textContent).toContain('returnTo=%2Fdoctors%2F5')
   })
 
-  it('keeps validation and API feedback with its account type when switching registration roles', async () => {
-    api.registerPatientAccount.mockRejectedValueOnce(new Error('Internal details must stay private'))
-    const host = await renderPage()
-    await fill(account)
+  it('strips patient-only returnTo=/profile on doctor registration', async () => {
+    const host = await renderPage('doctor', '&returnTo=%2Fprofile')
+    await completeDoctorToReview(host)
     await submit(host)
-    expect(host.querySelector('[role="alert"]')).not.toBeNull()
-    expect(host.textContent).not.toContain('Internal details')
-    await click(host.querySelector('.auth-doctor-route a'))
-    expect(host.querySelector('[aria-invalid="true"]')).toBeNull()
-    expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(field('email').value).toBe('')
-    await click(host.querySelector('.doctor-patient-route a'))
-    expect(host.querySelector('[role="alert"]')).not.toBeNull()
-    await input('email', 'invalid')
-    await blur('email')
-    await click(host.querySelector('.auth-doctor-route a'))
-    expect(host.querySelector('[aria-invalid="true"]')).toBeNull()
-    await click(host.querySelector('.doctor-patient-route a'))
-    expect(field('email').value).toBe('invalid')
-    expect(error('email')).not.toBeNull()
+
+    const dest = host.querySelector('[data-testid="login-dest"]').textContent
+    expect(dest).toContain('registered=doctor')
+    expect(dest).not.toContain('returnTo=%2Fprofile')
   })
 
-  it('preserves generic API failure feedback and allows retry without losing inputs', async () => {
-    api.registerPatientAccount.mockRejectedValueOnce(new Error('Offline'))
-    const host = await renderPage()
-    await fill(account)
+  it('distinguishes uncertain network/ECONNRESET failures from confirmed errors and preserves inputs for retry', async () => {
+    api.registerPatientAccount
+      .mockRejectedValueOnce(Object.assign(new Error('Connection interrupted'), { code: 'NETWORK_ERROR', uncertainOutcome: true }))
+      .mockResolvedValueOnce({})
+
+    const host = await renderPage('patient')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+    await input('email', account.email)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+
     await submit(host)
-    expect(host.querySelector('[role="alert"]').textContent).toContain('try again')
-    expect(field('email').value).toBe(account.email)
-    expect(host.querySelector('button[type="submit"]').disabled).toBe(false)
+    const alert = host.querySelector('[role="alert"]')
+    expect(alert.textContent).toContain('connection was interrupted')
+    expect(alert.textContent).toContain('may already exist')
+    expect(host.querySelector('[data-testid="login-dest"]')).toBeNull()
+
     await submit(host)
     expect(api.registerPatientAccount).toHaveBeenCalledTimes(2)
-    expect(host.textContent).toBe('?registered=patient')
+    expect(host.querySelector('[data-testid="login-dest"]').textContent).toContain('registered=patient')
   })
 
-  it('returns a duplicate doctor email to Step 1, focuses it and keeps API feedback until edited', async () => {
-    api.registerDoctorAccount.mockRejectedValue({ code: 'EMAIL_IN_USE' })
+  it('handles EMAIL_IN_USE, CREDENTIALS_IN_USE, INVALID_SPECIALIZATION, RATE_LIMIT_EXCEEDED, and VALIDATION_ERROR by returning to the right step', async () => {
+    api.registerDoctorAccount
+      .mockRejectedValueOnce({ code: 'EMAIL_IN_USE' })
+      .mockRejectedValueOnce({ code: 'CREDENTIALS_IN_USE' })
+      .mockRejectedValueOnce({ code: 'INVALID_SPECIALIZATION' })
+      .mockRejectedValueOnce({ code: 'RATE_LIMIT_EXCEEDED', status: 429 })
+      .mockRejectedValueOnce({ code: 'VALIDATION_ERROR', details: [{ field: 'clinicName', message: 'Clinic name is invalid' }] })
+
     const host = await renderPage('doctor')
-    await profile(host)
-    await click(host.querySelector('input[type="checkbox"]'))
+    await completeDoctorToReview(host)
+
     await submit(host)
+    expect(host.textContent).toContain('Step 2 of 7')
     expect(document.activeElement).toBe(field('email'))
-    expect(error('email').textContent).toContain('already exists')
-    await blur('email')
-    expect(error('email').textContent).toContain('already exists')
-    await input('email', 'new@example.com')
-    expect(error('email')).toBeNull()
-    expect(host.querySelector('[role="alert"]')).toBeNull()
-    expect(field('qualification').value).toBe('MBBS, MD')
-  })
 
-  it('presents server field validation in the correct step with accessible textarea feedback', async () => {
-    api.registerDoctorAccount.mockRejectedValue({ code: 'VALIDATION_ERROR', details: [{ field: 'bio', message: 'Please shorten your bio.' }] })
-    const host = await renderPage('doctor')
-    await profile(host)
-    await click(host.querySelector('input[type="checkbox"]'))
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
     await submit(host)
-    expect(document.activeElement).toBe(field('bio'))
-    expect(field('bio').getAttribute('aria-invalid')).toBe('true')
-    expect(field('bio').getAttribute('aria-describedby')).toBe('register-bio-error')
-    expect(error('bio').textContent).toContain('shorten your bio')
-  })
+    expect(host.textContent).toContain('Step 4 of 7')
+    expect(document.activeElement).toBe(field('registrationNumber'))
 
-  it('focuses an invalid specialization returned by the API and retains selections', async () => {
-    api.registerDoctorAccount.mockRejectedValue({ code: 'INVALID_SPECIALIZATION' })
-    const host = await renderPage('doctor')
-    await profile(host)
-    const check = host.querySelector('input[type="checkbox"]')
-    await click(check)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
     await submit(host)
-    expect(document.activeElement).toBe(check)
-    expect(check.checked).toBe(true)
+    expect(host.textContent).toContain('Step 3 of 7')
     expect(error('specializationIds').textContent).toContain('no longer available')
-    expect(host.querySelector('[role="alert"]').textContent).toContain('review your specialization')
+
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await submit(host)
+    expect(host.querySelector('[role="alert"]').textContent).toContain('Too many attempts')
+
+    await submit(host)
+    expect(host.textContent).toContain('Step 6 of 7')
+    expect(error('clinicName').textContent).toContain('Clinic name is invalid')
+  })
+
+  it('keeps entered inputs, validation errors, and API feedback isolated when switching registration roles', async () => {
+    api.registerPatientAccount.mockRejectedValueOnce({ code: 'RATE_LIMIT_EXCEEDED', status: 429 })
+
+    const host = await renderPage('patient')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+    await input('email', account.email)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await submit(host)
+
+    expect(host.querySelector('[role="alert"]').textContent).toContain('Too many attempts')
+
+    const doctorTab = [...host.querySelectorAll('[role="tab"], a')].find(el => el.getAttribute('href')?.includes('role=doctor'))
+    await click(doctorTab)
+
+    expect(host.textContent).toContain('Step 1 of 7')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(field('fullName').value).toBe('')
+    expect(error('fullName')).toBeNull()
+    expect(error('password')).toBeNull()
+
+    await clickNext(host)
+    expect(error('fullName')).not.toBeNull()
+
+    const patientTab = [...host.querySelectorAll('[role="tab"], a')].find(el => el.getAttribute('href')?.includes('role=patient'))
+    await click(patientTab)
+
+    expect(host.textContent).toContain('Step 5 of 5')
+    expect(host.querySelector('[role="alert"]').textContent).toContain('Too many attempts')
+  })
+
+  it('allows revisiting completed steps directly from step indicator buttons without losing inputs', async () => {
+    const host = await renderPage('patient')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+    await input('email', account.email)
+    await clickNext(host)
+
+    expect(host.textContent).toContain('Step 3 of 5')
+    const step1Button = [...host.querySelectorAll('ol button')].find(btn => btn.textContent.includes('1.'))
+    expect(step1Button).not.toBeUndefined()
+    await click(step1Button)
+
+    expect(host.textContent).toContain('Step 1 of 5')
+    expect(field('fullName').value).toBe(account.fullName)
+    await clickNext(host)
+    expect(field('email').value).toBe(account.email)
+  })
+
+  it('shows Google sign-in on Step 1 for both Patient and Doctor registration when enabled', async () => {
+    api.getGoogleAuthConfig.mockResolvedValue({
+      enabled: true,
+      clientId: 'test-google-client-id',
+      nonce: 'nonce-reg',
+    })
+    const host = await renderPage('patient')
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
+
+    const doctorTab = [...host.querySelectorAll('[role="tab"], a')].find(el => el.getAttribute('href')?.includes('role=doctor'))
+    await click(doctorTab)
+    expect(host.querySelector('[data-testid="google-signin-container"]')).not.toBeNull()
+  })
+
+  it('supports Hindi labels and error messages on patient registration', async () => {
+    window.localStorage.setItem('medreach.language', 'hi')
+    api.registerPatientAccount.mockRejectedValueOnce({ code: 'EMAIL_IN_USE' })
+
+    const host = await renderPage('patient')
+    expect(host.textContent).toContain('चरण 1 / 5')
+    await input('fullName', account.fullName)
+    await input('password', account.password)
+    await input('confirmPassword', account.confirmPassword)
+    await clickNext(host)
+
+    await input('email', account.email)
+    await clickNext(host)
+    await clickNext(host)
+    await clickNext(host)
+    await submit(host)
+
+    expect(host.textContent).toContain('चरण 2 / 5')
+    expect(document.activeElement).toBe(field('email'))
+    expect(error('email')).not.toBeNull()
   })
 })

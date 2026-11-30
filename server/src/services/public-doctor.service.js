@@ -1,3 +1,4 @@
+import { serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { publicDoctorRepository } from '../data-access/public-doctor.repository.js'
 import { AppError } from '../errors/app-error.js'
 import {
@@ -11,9 +12,10 @@ function optionalNumber(value) {
 
 function mapDoctor(row) {
   return {
-    id: Number(row.id),
+    id: serializeLegacyBigintId(row.id),
     fullName: row.full_name,
     verified: true,
+    isDemonstration: row.is_demonstration === true,
     qualification: row.qualification,
     experienceYears: row.experience_years,
     bio: row.bio,

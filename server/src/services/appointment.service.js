@@ -3,8 +3,11 @@ import {
   appointmentRepository,
 } from '../data-access/appointment.repository.js'
 import { AppError } from '../errors/app-error.js'
+import { sameBigintId, serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { consultationTimes, isConsultationEditable, isWithin } from './consultation-lifecycle.js'
 import { JaasConfigurationError, jaasTokenService } from './jaas-token.service.js'
+import { defaultDeliveryProviders, sendBookingConfirmationEmailSafely } from './delivery-provider.js'
+import { defaultPaymentProvider } from './razorpay.service.js'
 
 function optionalNumber(value) {
   return value === null || value === undefined ? null : Number(value)
@@ -17,8 +20,10 @@ function mapClinicalWorkspace(row) {
     finishedAt: row.finished_at ?? null,
     notes: row.notes ?? '',
     prescriptionItems: row.prescription_items.map(item => ({
-      id: Number(item.id),
+      id: String(item.id),
       medicineName: item.medicineName,
+      medicineId: item.medicineId ?? null,
+      authorizedQuantity: item.authorizedQuantity ?? null,
       dosage: item.dosage,
       frequency: item.frequency,
       duration: item.duration,
@@ -41,8 +46,8 @@ function mapAppointment(row, user, now = new Date()) {
   } : null
   const times = consultationTimes(row.start_at, row.end_at)
   const instant = new Date(now).getTime()
-  const isOwner = user?.role === 'patient' && Number(row.patient_id) === user.id
-  const isAssignedDoctor = user?.role === 'doctor' && Number(row.doctor_id) === user.id
+  const isOwner = user?.role === 'patient' && sameBigintId(row.patient_id, user.id)
+  const isAssignedDoctor = user?.role === 'doctor' && sameBigintId(row.doctor_id, user.id)
   const isBooked = row.status === 'booked'
   const hasConsultation = Boolean(consultation)
   const beforeNoShowCutoff = instant < times.noShowAvailableAt.getTime()
@@ -50,11 +55,11 @@ function mapAppointment(row, user, now = new Date()) {
     id: Number(row.id),
     status: row.status,
     patient: {
-      id: Number(row.patient_id),
+      id: serializeLegacyBigintId(row.patient_id),
       fullName: row.patient_name,
     },
     doctor: {
-      id: Number(row.doctor_id),
+      id: serializeLegacyBigintId(row.doctor_id),
       fullName: row.doctor_name,
       specializations: row.specializations.map(item => ({
         id: Number(item.id),
@@ -67,10 +72,24 @@ function mapAppointment(row, user, now = new Date()) {
       endAt: row.end_at,
     },
     feeSnapshot: optionalNumber(row.fee_snapshot),
+    payment: row.payment_id ? {
+      id: Number(row.payment_id),
+      mode: row.payment_mode ?? 'test',
+      status: row.payment_status,
+      refundStatus: row.payment_refund_status,
+      amountPaise: Number(row.payment_amount_paise),
+      refundedPaise: Number(row.payment_refunded_paise ?? 0),
+      currency: row.payment_currency,
+      razorpayOrderId: row.payment_order_id ?? null,
+      razorpayPaymentId: row.payment_razorpay_id ?? null,
+      capturedAt: row.payment_captured_at ?? null,
+      refundRequestedAt: row.payment_refund_requested_at ?? null,
+      refundedAt: row.payment_refunded_at ?? null,
+    } : null,
     rescheduledFromAppointmentId: optionalNumber(row.rescheduled_from_appointment_id),
     replacementAppointmentId: optionalNumber(row.replacement_appointment_id),
     cancellation: row.cancelled_at ? {
-      cancelledByUserId: Number(row.cancelled_by_user_id),
+      cancelledByUserId: serializeLegacyBigintId(row.cancelled_by_user_id),
       reason: row.cancellation_reason,
       cancelledAt: row.cancelled_at,
     } : null,
@@ -115,6 +134,7 @@ function translateDataError(error) {
   if (!(error instanceof AppointmentDataError)) throw error
 
   const errors = {
+    PRESCRIPTION_MEDICINE_UNAVAILABLE: [409, 'PRESCRIPTION_MEDICINE_UNAVAILABLE', 'A selected catalog medicine is missing or inactive.'],
     SLOT_UNAVAILABLE: [409, 'SLOT_UNAVAILABLE', 'Slot is no longer available.'],
     APPOINTMENT_NOT_FOUND: [404, 'APPOINTMENT_NOT_FOUND', 'Appointment not found'],
     APPOINTMENT_ACCESS_DENIED: [403, 'APPOINTMENT_ACCESS_DENIED', 'You cannot access this appointment'],
@@ -129,21 +149,35 @@ function translateDataError(error) {
     CLINICAL_WORKSPACE_LOCKED: [409, 'CLINICAL_WORKSPACE_LOCKED', 'This consultation is finished and its clinical record is read-only'],
     VIDEO_SESSION_UNAVAILABLE: [409, 'VIDEO_SESSION_UNAVAILABLE', 'Video access is not available for this appointment'],
     SAME_SLOT: [400, 'SAME_SLOT', 'Choose a different slot to reschedule'],
+    PAYMENT_REQUIRED: [409, 'PAYMENT_REQUIRED', 'Online payment is required to book this paid consultation.'],
+    PAYMENT_PROVIDER_UNAVAILABLE: [503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Online payment is required for this consultation, but the payment provider is currently unavailable.'],
+    RESCHEDULE_PAYMENT_MISMATCH: [409, 'RESCHEDULE_PAYMENT_MISMATCH', 'Paid appointments can only be rescheduled with the same doctor at the same or lower fee. Cancel and rebook to change doctor or fee.'],
   }
   const [status, code, message] = errors[error.code] ?? []
   if (!status) throw error
   throw new AppError(status, code, message)
 }
 
-export function createAppointmentService(repository = appointmentRepository, clock = () => new Date(), tokenService = jaasTokenService) {
+export function createAppointmentService(
+  repository = appointmentRepository,
+  clock = () => new Date(),
+  tokenService = jaasTokenService,
+  paymentProvider = defaultPaymentProvider,
+  emailProvider = defaultDeliveryProviders.emailProvider,
+) {
   return {
     async book(patient, slotId) {
       try {
+        const paymentConfig = paymentProvider?.getClientConfig?.() ?? { paymentRequired: false, enabled: false }
         const row = await repository.book({
           patientId: patient.id,
           patientName: patient.fullName,
           slotId,
+          // Direct booking is for free slots only. Provider policy must never
+          // authorize a paid appointment without the verified checkout path.
+          paymentProviderAvailable: Boolean(paymentConfig.enabled),
         })
+        await sendBookingConfirmationEmailSafely(emailProvider, row)
         return mapAppointment(row, patient, clock())
       } catch (error) {
         translateDataError(error)
@@ -164,8 +198,8 @@ export function createAppointmentService(repository = appointmentRepository, clo
       const row = await repository.findById(appointmentId)
       if (!row) throw new AppError(404, 'APPOINTMENT_NOT_FOUND', 'Appointment not found')
 
-      const isOwner = user.role === 'patient' && Number(row.patient_id) === user.id
-      const isAssignedDoctor = user.role === 'doctor' && Number(row.doctor_id) === user.id
+      const isOwner = user.role === 'patient' && sameBigintId(row.patient_id, user.id)
+      const isAssignedDoctor = user.role === 'doctor' && sameBigintId(row.doctor_id, user.id)
       if (!isOwner && !isAssignedDoctor) {
         throw new AppError(403, 'APPOINTMENT_ACCESS_DENIED', 'You cannot access this appointment')
       }
