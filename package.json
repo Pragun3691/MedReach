@@ -10,7 +10,7 @@
     "start": "npm --prefix server start",
     "migrate:production": "npm --prefix server run migrate:production",
     "lint": "npm --prefix client run lint && npm --prefix server run lint",
-    "seed": "npm --prefix server run seed:public-discovery",
+    "seed": "npm --prefix server run seed:demo",
     "test": "npm --prefix server run test && npm --prefix client run test"
   }
 }

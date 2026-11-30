@@ -44,6 +44,10 @@ describe.skipIf(!hasDatabase)('Synthetic demonstration seed idempotency', () => 
     expect(firstRun.appointmentsCreated).toBe(2)
     expect(firstRun.consultationsCreated).toBe(1)
     expect(firstRun.patientDocumentsCreated).toBe(1)
+    const verificationExamples = await pool.query(`SELECT
+      (SELECT count(*)::int FROM doctor_verifications WHERE status='pending') AS pending,
+      (SELECT count(*)::int FROM doctor_verifications WHERE status='missing_credentials') AS incomplete`)
+    expect(verificationExamples.rows[0]).toEqual({ pending: 3, incomplete: 2 })
 
     const countsAfterFirst = await pool.query(`
       SELECT

@@ -191,7 +191,7 @@ const publicDoctorSelect = `
   SELECT
     u.id,
     u.full_name,
-    (u.email LIKE 'demo.%@medreach.example.test' AND dv.registration_number LIKE 'SYNTH-APP-2026-%') AS is_demonstration,
+    ((u.email LIKE 'demo.%@medreach.example.test' AND dv.registration_number LIKE 'SYNTH-APP-2026-%') OR (u.email='evaluation.doctor@medreach.example.test' AND dv.registration_number='SYNTH-EVAL-DOCTOR-001')) AS is_demonstration,
     dp.qualification,
     dp.experience_years,
     dp.bio,

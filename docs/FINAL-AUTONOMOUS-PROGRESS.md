@@ -49,3 +49,14 @@ Full client suite before portrait integration: 849 passed, zero failures/skips. 
 
 Portrait integration verification: 49 server public-Doctor API/repository tests passed with loopback sockets permitted; the first sandboxed attempt was blocked by EACCES, then rerun successfully without weakening tests. Portrait mapping test passed. Lint/build checked before checkpoint. No development writes.
 
+
+## Coordinated provisioning / accounts / browser checkpoint
+
+Coordinated provisioning and secure stdin role-account commands implemented; seven focused provisioning/seed regressions passed. Root seed now defaults to guarded read-only planning. Legacy local-only guards retained. Full server suite: 1,275 passed, zero failures/skips, with explicit restricted medreach_test target. No development seed or migration performed.
+
+Browser acceptance uses a new task-owned loopback :3002 harness and isolated mr_provision_browser_1983d17036f44c189ea0a09e46528671 schema. Actual measured widths 360/390/768/1024/1280 across major Patient/Doctor/Admin/public pages show no document horizontal overflow. 1440 clamped to1280: unverified. Raw measurements include unsuccessful requested widths and retries rather than hiding them. Settled screenshots and detailed limitations in docs/evidence/final-responsive-acceptance.json. Fourteen portraits and twelve active medicine WebP assets loaded. Synthetic article draft/submission/Admin publication and confirmation focus verified. Cross-tab logout verified. OTC cart/price preview, local fake payment dismissal-refresh-retry, one mock capture and order cancellation/refund-required UI verified. No external payment/refund. Password-login browser acceptance is not implied by fixture-only role entry.
+
+Acceptance server is still running for remaining checks; stop it and drop only its disposable schema before finalizing. Dedicated evaluation accounts exist only inside that test schema, not development. Remaining work: seed incomplete-example category correction, final safety/security review, canonical docs/diagrams/handover, final client regression and fingerprint comparison, secret-history review and restoring ordinary API.
+
+New seed installations now explicitly create two missing_credentials records with null submission/registration fields, rather than two invalid pending submissions. Existing development rows are preserved. Focused provisioning/seed checks passed again after this correction.
+

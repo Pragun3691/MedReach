@@ -22,22 +22,10 @@ export function assertDemoDatabase(environment) {
   return createDatabaseConfig(environment)
 }
 
-export async function seedMarketplaceDemo(environment = process.env, databaseProvider) {
-  const configuration = assertDemoDatabase(environment)
+// Business fixture insertion; caller must verify target and own the transaction.
+export async function insertMarketplaceDemo(client) {
   const products = medicineFixtures.map(product => createMedicineSchema.parse(product))
-  const ownedPool = databaseProvider ? null : new pg.Pool({ ...configuration, connectionTimeoutMillis: 5000 })
-  const pool = databaseProvider ? databaseProvider() : ownedPool
-  let client, begun = false
   const result = { inserted: 0, skipped: 0, fixtures: products.length, records: [] }
-  try {
-    client = await pool.connect()
-    const development = environment.MARKETPLACE_DEMO_TARGET === 'local-development'
-    const identity = (await client.query("SELECT current_database()=$1 AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=$2 AND (NOT $3 OR current_user='medreach_dev') AS approved",
-      [development ? 'postgres' : 'medreach_test', development ? 55459 : 5432, development])).rows[0]
-    if (!identity?.approved) throw new Error('Connected target is not approved.')
-    await client.query('BEGIN'); begun = true
-    await client.query('SET LOCAL search_path TO public')
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('medreach-fictional-marketplace-demo-v1'))")
     for (const product of products) {
       // Check inactive/renamed records too. A unique per-product demo image keeps
       // renamed entries recognizable. Never reactivate, restock or edit a match.
@@ -55,6 +43,26 @@ export async function seedMarketplaceDemo(environment = process.env, databasePro
       if (inserted.rows.length) { result.inserted++; result.records.push({ name: product.name, action: 'inserted', id: String(inserted.rows[0].id) }) }
       else { result.skipped++; result.records.push({ name: product.name, action: 'preserved after conflict' }) }
     }
+  return result
+}
+
+export async function seedMarketplaceDemo(environment = process.env, databaseProvider) {
+  const configuration = assertDemoDatabase(environment)
+  const products = medicineFixtures.map(product => createMedicineSchema.parse(product))
+  const ownedPool = databaseProvider ? null : new pg.Pool({ ...configuration, connectionTimeoutMillis: 5000 })
+  const pool = databaseProvider ? databaseProvider() : ownedPool
+  let client, begun = false
+  const result = { inserted: 0, skipped: 0, fixtures: products.length, records: [] }
+  try {
+    client = await pool.connect()
+    const development = environment.MARKETPLACE_DEMO_TARGET === 'local-development'
+    const identity = (await client.query("SELECT current_database()=$1 AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=$2 AND (NOT $3 OR current_user='medreach_dev') AS approved",
+      [development ? 'postgres' : 'medreach_test', development ? 55459 : 5432, development])).rows[0]
+    if (!identity?.approved) throw new Error('Connected target is not approved.')
+    await client.query('BEGIN'); begun = true
+    await client.query('SET LOCAL search_path TO public')
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('medreach-fictional-marketplace-demo-v1'))")
+    Object.assign(result, await insertMarketplaceDemo(client))
     await client.query('COMMIT'); begun = false
     return result
   } catch (error) {

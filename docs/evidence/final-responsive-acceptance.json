@@ -1,0 +1,1346 @@
+{
+  "date": "2026-11-30",
+  "target": "Loopback :3002; disposable restricted medreach_test schema",
+  "authentication": "Fixture-only role entry; password login remains automated-test coverage",
+  "measurements": [
+    {
+      "page": "/medicines",
+      "role": "patient",
+      "measurements": [
+        {
+          "width": 360,
+          "clientWidth": 345,
+          "scrollWidth": 345
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Demo medicine marketplace",
+          "height": 900,
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "Demo medicine marketplace",
+          "height": 900,
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "Demo medicine marketplace",
+          "height": 900,
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "Demo medicine marketplace",
+          "height": 900,
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "Demo medicine marketplace",
+          "height": 900,
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctors",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "Find a doctor",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Find a doctor",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "Find a doctor",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "Find a doctor",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Find a doctor",
+          "scrollWidth": 375,
+          "width": 390
+        }
+      ]
+    },
+    {
+      "page": "/appointments",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "My Appointments",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "My Appointments",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "My Appointments",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "My Appointments",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "My Appointments",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/health-hub",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "Health Education Articles",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Health Education Articles",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "Health Education Articles",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "Health Education Articles",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "Health Education Articles",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/profile",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "MedReach Evaluation Patient (Fictional)",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "MedReach Evaluation Patient (Fictional)",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "MedReach Evaluation Patient (Fictional)",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "MedReach Evaluation Patient (Fictional)",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "MedReach Evaluation Patient (Fictional)",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/cart",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "Your medicine cart",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Your medicine cart",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "Your medicine cart",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "Your medicine cart",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "Your medicine cart",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/orders",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 345,
+          "heading": "My Orders",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "clientWidth": 375,
+          "heading": "My Orders",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "My Orders",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "My Orders",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "My Orders",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctors",
+      "role": "patient",
+      "measurements": [
+        {
+          "clientWidth": 1265,
+          "heading": "Find a doctor",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "clientWidth": 375,
+          "heading": "Find a doctor",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "clientWidth": 753,
+          "heading": "Find a doctor",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "clientWidth": 1009,
+          "heading": "Find a doctor",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "clientWidth": 1265,
+          "heading": "Find a doctor",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/appointments",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Appointments",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Appointments",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Appointments",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Appointments",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Appointments",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/availability",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Availability",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Availability",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Availability",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Availability",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Availability",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/verification",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Doctor verification",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Doctor verification",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Doctor verification",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Doctor verification",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Doctor verification",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/profile",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "MedReach Evaluation Doctor (Fictional)",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "MedReach Evaluation Doctor (Fictional)",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "MedReach Evaluation Doctor (Fictional)",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "MedReach Evaluation Doctor (Fictional)",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "MedReach Evaluation Doctor (Fictional)",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/articles",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "My Health Articles",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "My Health Articles",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "My Health Articles",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "My Health Articles",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1280,
+          "heading": "My Health Articles",
+          "scrollWidth": 1280,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/doctor/articles/new",
+      "role": "doctor",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "New Health Article",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "New Health Article",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "New Health Article",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "New Health Article",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "New Health Article",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/admin/doctor-verifications",
+      "role": "admin",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Doctor verification requests",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Doctor verification requests",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Doctor verification requests",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Doctor verification requests",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Doctor verification requests",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/admin/medicines",
+      "role": "admin",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Manage fictional medicines",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Manage fictional medicines",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Manage fictional medicines",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Manage fictional medicines",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Manage fictional medicines",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/admin/medicine-orders",
+      "role": "admin",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Manage simulated medicine orders",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Manage simulated medicine orders",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Manage simulated medicine orders",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Manage simulated medicine orders",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Manage simulated medicine orders",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/admin/refunds",
+      "role": "admin",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 360,
+          "heading": "Payment refund queue",
+          "scrollWidth": 360,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 390,
+          "heading": "Payment refund queue",
+          "scrollWidth": 390,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 768,
+          "heading": "Payment refund queue",
+          "scrollWidth": 768,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1024,
+          "heading": "Payment refund queue",
+          "scrollWidth": 1024,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1280,
+          "heading": "Payment refund queue",
+          "scrollWidth": 1280,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/admin/articles",
+      "role": "admin",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Health Article Moderation",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Health Article Moderation",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Health Article Moderation",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Health Article Moderation",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Health Article Moderation",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/login",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/register",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/forgot-password",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/about",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/privacy",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/terms",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/login",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Sign in to MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/register",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Account information",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Account information",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Account information",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Account information",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Account information",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/forgot-password",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Reset your password",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Reset your password",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Reset your password",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Reset your password",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Reset your password",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/about",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "About MedReach",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "About MedReach",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "About MedReach",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "About MedReach",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "About MedReach",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/privacy",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Privacy and your documents",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/terms",
+      "role": "public",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Demonstration terms",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Demonstration terms",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Demonstration terms",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Demonstration terms",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/terms",
+      "role": "public-hi",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "प्रदर्शन की शर्तें",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "प्रदर्शन की शर्तें",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "प्रदर्शन की शर्तें",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "प्रदर्शन की शर्तें",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "प्रदर्शन की शर्तें",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    },
+    {
+      "page": "/checkout",
+      "role": "patient",
+      "measurements": [
+        {
+          "requestedWidth": 360,
+          "clientWidth": 345,
+          "heading": "Checkout preview",
+          "scrollWidth": 345,
+          "width": 360
+        },
+        {
+          "requestedWidth": 390,
+          "clientWidth": 375,
+          "heading": "Checkout preview",
+          "scrollWidth": 375,
+          "width": 390
+        },
+        {
+          "requestedWidth": 768,
+          "clientWidth": 753,
+          "heading": "Checkout preview",
+          "scrollWidth": 753,
+          "width": 768
+        },
+        {
+          "requestedWidth": 1024,
+          "clientWidth": 1009,
+          "heading": "Checkout preview",
+          "scrollWidth": 1009,
+          "width": 1024
+        },
+        {
+          "requestedWidth": 1280,
+          "clientWidth": 1265,
+          "heading": "Checkout preview",
+          "scrollWidth": 1265,
+          "width": 1280
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "1440px request measured 1280px; unverified",
+    "Some immediate screenshots lag resize; only measured widths count",
+    "Per-page measurements do not prove complete accessibility or every interaction",
+    "Doctor/Admin interfaces remain partly English"
+  ],
+  "functional": [
+    "14 distinct Doctor portraits loaded across two pages",
+    "12 active product WebP images loaded; inactive thirteenth retained",
+    "Doctor synthetic article draft created and submitted; Admin published it",
+    "Moderation dialog focused Cancel; Shift+Tab wrapped to confirm",
+    "Cross-tab Admin logout redirected both tabs to login",
+    "Patient OTC cart and server price preview verified",
+    "Local fake checkout dismissal preserved cart; refresh/retry created one mock-paid order",
+    "Fixture-only order cancelled; UI shows Cancelled and Refund required; no refund initiated"
+  ]
+}

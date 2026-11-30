@@ -142,7 +142,10 @@ async function upsertDoctor(client, doctor, specializationIds, adminId, { status
   }
 
   const verExisting = await client.query('SELECT id FROM doctor_verifications WHERE doctor_id = $1', [doctorId])
-  if (verExisting.rowCount === 0) {
+  if (verExisting.rowCount === 0 && !withDocs) {
+    await client.query("INSERT INTO doctor_verifications(doctor_id,status,registration_number,issuing_authority,submitted_at) VALUES($1,'missing_credentials',NULL,NULL,NULL)", [doctorId])
+  }
+  if (verExisting.rowCount === 0 && withDocs) {
     const verInserted = await client.query(
       `INSERT INTO doctor_verifications (
          doctor_id, registration_number, issuing_authority, status, rejection_reason,
@@ -172,6 +175,7 @@ async function upsertDoctor(client, doctor, specializationIds, adminId, { status
   if (withDocs) {
     await ensureCredentialDoc(client, doctorId, 'registration_certificate', `SYNTHETIC-REG-${doctorId}.pdf`)
     await ensureCredentialDoc(client, doctorId, 'degree_certificate', `SYNTHETIC-DEGREE-${doctorId}.pdf`)
+    if (doctor.specializations.length) await ensureCredentialDoc(client, doctorId, 'specialization_certificate', `SYNTHETIC-SPECIALIZATION-${doctorId}.pdf`)
   }
 
   return { doctorId, created }
@@ -237,7 +241,7 @@ export async function runSyntheticDemoSeed(pool, { dryRun = false } = {}) {
       if (doc.defaultFee === 0) freeDoctorId = doctorId
 
       const existingRule = await client.query(
-        'SELECT id FROM recurring_availability_rules WHERE doctor_id = $1 LIMIT 1',
+        "SELECT id FROM recurring_availability_rules WHERE doctor_id = $1 AND (ends_on IS NULL OR ends_on >= current_date) LIMIT 1",
         [doctorId],
       )
       let ruleId
@@ -373,17 +377,24 @@ export async function runSyntheticDemoSeed(pool, { dryRun = false } = {}) {
           )
         }
         if (freeSlotRes.rowCount >= 2) {
+          const pastDay = getIndiaDateParts(-1).isoDate
+          const pastStart = new Date(`${pastDay}T10:00:00+05:30`)
+          const pastEnd = new Date(`${pastDay}T10:30:00+05:30`)
+          const pastBlock = await client.query('INSERT INTO availability_blocks(doctor_id,start_at,end_at,effective_fee) VALUES($1,$2,$3,0) RETURNING id', [freeDoctorId, pastStart, pastEnd])
+          const pastSlot = await client.query('INSERT INTO slots(availability_block_id,start_at,end_at) VALUES($1,$2,$3) RETURNING id', [pastBlock.rows[0].id, pastStart, pastEnd])
+          summary.availabilityBlocksCreated += 1
+          summary.slotsCreated += 1
           const completedAppt = await client.query(
             `INSERT INTO appointments (patient_id, slot_id, status, fee_snapshot)
              VALUES ($1, $2, 'completed', 0) RETURNING id`,
-            [primaryPatientId, freeSlotRes.rows[1].id],
+            [primaryPatientId, pastSlot.rows[0].id],
           )
           summary.appointmentsCreated += 1
           const consultRes = await client.query(
             `INSERT INTO consultations (appointment_id, started_at, finished_at, notes, follow_up_interval, follow_up_unit)
-             VALUES ($1, current_timestamp - interval '1 hour', current_timestamp - interval '30 minutes', 'Synthetic demo clinical consultation note.', 7, 'days')
+             VALUES ($1, $2, $3, 'Synthetic demo clinical consultation note. Not medical advice.', 7, 'days')
              RETURNING id`,
-            [completedAppt.rows[0].id],
+            [completedAppt.rows[0].id, pastStart, pastEnd],
           )
           summary.consultationsCreated += 1
           await client.query(

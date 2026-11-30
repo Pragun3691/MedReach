@@ -20,7 +20,11 @@
     "refresh:health-hub-demo-covers": "node --env-file=.env scripts/refresh-health-hub-demo-covers.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:marketplace:browser": "node test/helpers/medicine-payment-browser.mjs"
+    "test:marketplace:browser": "node test/helpers/medicine-payment-browser.mjs",
+    "seed:demo": "node --env-file-if-exists=.env scripts/provision-demo.js --local",
+    "provision:demo": "node scripts/provision-demo.js --production-demo",
+    "provision:accounts": "node scripts/provision-evaluation-accounts.js",
+    "test:final:browser": "node test/helpers/final-browser-acceptance.mjs"
   },
   "devDependencies": {
     "oxlint": "^1.80.0",
