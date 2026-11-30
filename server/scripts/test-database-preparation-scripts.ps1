@@ -51,7 +51,7 @@ public static class FakeDatabaseTool {
     if (!String.IsNullOrEmpty(log)) File.AppendAllText(log, executable + " " + String.Join(" ", args.Select(a => a.StartsWith("--command") ? "[sql]" : a)) + Environment.NewLine);
 
     if (executable == "psql") {
-      if (args.Contains("--version")) { Console.WriteLine("psql (PostgreSQL) 17.11"); return 0; }
+      if (args.Contains("--version")) { Console.WriteLine("psql (PostgreSQL) " + (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_OLD_TOOLS") == "1" ? "17.11" : "17.12")); return 0; }
       string sql = After(args, "--command");
       string database = After(args, "--dbname");
       string role = After(args, "--username");
@@ -65,10 +65,10 @@ public static class FakeDatabaseTool {
       } else {
         if (host != "127.0.0.1" || port != "55459" || database == "postgres" || (database != "template1" && !database.StartsWith("medreach_restore_"))) return 42;
       }
-      if (sql.Contains("current_setting('server_version_num')")) { Console.WriteLine("neondb|backup_user|170012"); return 0; }
+      if (database == "neondb" && sql.Contains("current_setting('server_version_num')")) { Console.WriteLine("neondb|backup_user|170012"); return 0; }
       if (sql.Contains("host(inet_server_addr())")) {
         if (sql.Contains("rolcreaterole::text")) Console.WriteLine(database + "|" + role + "|127.0.0.1|55459|false|false|false");
-        else Console.WriteLine(database + "|" + role + "|127.0.0.1|55459|true|true");
+        else Console.WriteLine(database + "|" + role + "|127.0.0.1|55459|true|true|170012");
         return 0;
       }
       if (sql.Contains("rolsuper::text || '|' || rolcreatedb")) { Console.WriteLine("false|false|false"); return 0; }
@@ -98,6 +98,7 @@ public static class FakeDatabaseTool {
     }
 
     if (executable == "pg_restore") {
+      if (args.Contains("--version")) { Console.WriteLine("pg_restore (PostgreSQL) " + (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_OLD_TOOLS") == "1" ? "17.11" : "17.12")); return 0; }
       if (args.Contains("--list")) Console.WriteLine("1; 0 0 TABLE public users neondb_owner");
       else if (After(args, "--host") != "127.0.0.1" || After(args, "--port") != "55459" || !After(args, "--dbname").StartsWith("medreach_restore_")) return 44;
       return 0;
@@ -125,6 +126,7 @@ $previousDatabaseUrl = $env:DATABASE_URL
 $previousTestDatabaseUrl = $env:TEST_DATABASE_URL
 $previousNodeOptions = $env:NODE_OPTIONS
 $previousTlsFailure = $env:MEDREACH_SELF_TEST_TLS_FAILURE
+$previousOldTools = $env:MEDREACH_SELF_TEST_OLD_TOOLS
 $previousPgHost = $env:PGHOST
 $previousPgDatabase = $env:PGDATABASE
 $previousPgService = $env:PGSERVICE
@@ -211,6 +213,10 @@ try {
   $env:PGDATABASE = 'neondb'
   $env:PGSERVICE = 'production-service-must-not-survive'
   $rehearsalScript = Join-Path $repositoryRoot 'server\scripts\rehearse-neon-restore.ps1'
+  $adminCredentialPath = Join-Path $testRoot 'admin.credential.xml'
+  $restrictedCredentialPath = Join-Path $testRoot 'restricted.credential.xml'
+  (New-Object Management.Automation.PSCredential('medreach_dev', (ConvertTo-SecureString 'synthetic-admin-password' -AsPlainText -Force))) | Export-Clixml -LiteralPath $adminCredentialPath
+  (New-Object Management.Automation.PSCredential('medreach_tester', (ConvertTo-SecureString 'synthetic-restricted-password' -AsPlainText -Force))) | Export-Clixml -LiteralPath $restrictedCredentialPath
   $rehearsalArguments = @(
     '-BackupPath',$archiveFile[0].FullName,
     '-VerificationPath',$verificationFile[0].FullName,
@@ -219,10 +225,19 @@ try {
     '-SelfTestBackupDirectory',$backupDirectory,
     '-SelfTestNodeCommand',(Join-Path $toolsDirectory 'node.exe'),
     '-SelfTestAdminPassword','synthetic-admin-password',
-    '-SelfTestRestrictedPassword','synthetic-restricted-password'
+    '-SelfTestRestrictedPassword','synthetic-restricted-password',
+    '-AdminCredentialPath',$adminCredentialPath,
+    '-RestrictedCredentialPath',$restrictedCredentialPath
   )
-  $rehearsalInputs = @('medreach_dev','medreach_tester')
-  $rehearsalResult = Invoke-WindowsPowerShellScript $rehearsalScript $rehearsalArguments $rehearsalInputs
+  if (Test-Path -LiteralPath $callLog) { Remove-Item -LiteralPath $callLog -Force }
+  $env:MEDREACH_SELF_TEST_OLD_TOOLS = '1'
+  $oldToolResult = Invoke-WindowsPowerShellScript $rehearsalScript $rehearsalArguments @()
+  $env:MEDREACH_SELF_TEST_OLD_TOOLS = $null
+  $oldToolCalls = if (Test-Path -LiteralPath $callLog) { Get-Content -Raw -LiteralPath $callLog } else { '' }
+  if ($oldToolResult.ExitCode -eq 0 -or $oldToolResult.Stderr -notmatch '17\.12 or newer' -or $oldToolCalls -match '--dbname') {
+    throw 'PostgreSQL 17.11 tools were not refused before any database connection or creation.'
+  }
+  $rehearsalResult = Invoke-WindowsPowerShellScript $rehearsalScript $rehearsalArguments @()
   if ($rehearsalResult.ExitCode -ne 0) { throw "Synthetic rehearsal success path failed: $($rehearsalResult.Stderr)" }
   $reportFile = @(Get-ChildItem -LiteralPath $backupDirectory -Filter '*.rehearsal.json')
   if ($reportFile.Count -ne 1) { throw 'Synthetic rehearsal did not create exactly one report.' }
@@ -248,7 +263,7 @@ try {
   if ($outsideBackupResult.ExitCode -eq 0 -or (Test-Path -LiteralPath $callLog)) { throw 'An archive outside the private rehearsal directory was not refused before tool execution.' }
 
   Write-Host 'Windows PowerShell 5.1 synthetic backup/rehearsal paths passed.'
-  Write-Host 'Verified: endpoint/path refusal before tools, verify-full/pinned-CA/channel-binding environment, sanitized TLS diagnostics, empty migration handling, UTF-8 without BOM, SHA/archive metadata, original/restored ownership separation, inherited development/production target override, isolated migration target and cleanup.'
+  Write-Host 'Verified: endpoint/path refusal before tools, verify-full/pinned-CA/channel-binding environment, sanitized TLS diagnostics, 17.11 preflight refusal before database access, DPAPI credential-file execution, UTF-8 without BOM, SHA/archive metadata, original/restored ownership separation, inherited development/production target override, isolated migration target and cleanup.'
 } finally {
   $env:MEDREACH_DATABASE_SCRIPT_SELF_TEST = $previousSelfTestGate
   $env:MEDREACH_SELF_TEST_CALL_LOG = $previousCallLog
@@ -258,6 +273,7 @@ try {
   $env:TEST_DATABASE_URL = $previousTestDatabaseUrl
   $env:NODE_OPTIONS = $previousNodeOptions
   $env:MEDREACH_SELF_TEST_TLS_FAILURE = $previousTlsFailure
+  $env:MEDREACH_SELF_TEST_OLD_TOOLS = $previousOldTools
   $env:PGHOST = $previousPgHost
   $env:PGDATABASE = $previousPgDatabase
   $env:PGSERVICE = $previousPgService

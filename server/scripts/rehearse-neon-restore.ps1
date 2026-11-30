@@ -3,6 +3,10 @@ param(
   [Parameter(Mandatory)] [string]$BackupPath,
   [Parameter(Mandatory)] [string]$VerificationPath,
   [switch]$ExecuteDisposableRehearsal,
+  [string]$RehearsalPostgresBin,
+  [int]$RehearsalPort,
+  [string]$AdminCredentialPath,
+  [string]$RestrictedCredentialPath,
   [string]$SelfTestPostgresBin,
   [string]$SelfTestBackupDirectory,
   [string]$SelfTestNodeCommand,
@@ -48,13 +52,32 @@ function Convert-SyntheticStringToSecureString([string]$Value) {
   return $secureValue
 }
 
+function Invoke-NativeCaptured([scriptblock]$Command) {
+  $previousPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $capturedOutput = @(& $Command 2>&1)
+    $capturedExitCode = $LASTEXITCODE
+    return [pscustomobject]@{ Output = $capturedOutput; ExitCode = $capturedExitCode }
+  } finally {
+    $ErrorActionPreference = $previousPreference
+  }
+}
+
+function Get-PostgresToolVersion([string]$Executable, [string]$ToolName) {
+  $result = Invoke-NativeCaptured { & $Executable --version }
+  $summary = (($result.Output | ForEach-Object { $_.ToString() }) -join ' ').Trim()
+  if ($result.ExitCode -ne 0 -or $summary -notmatch '(?<major>\d+)\.(?<minor>\d+)') { throw "$ToolName version could not be verified." }
+  return [pscustomobject]@{ Text = $summary; Major = [int]$Matches.major; Minor = [int]$Matches.minor }
+}
+
 if (-not $ExecuteDisposableRehearsal) {
   throw 'Disposable restore rehearsal is locked. Re-run with -ExecuteDisposableRehearsal after reviewing the backup verification file.'
 }
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $backupRoot = (Resolve-Path (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'medreach_backups')).Path.TrimEnd('\') + '\'
-$postgresBin = 'C:\Program Files\PostgreSQL\17\bin'
+$postgresBin = $RehearsalPostgresBin
 $toolExtension = '.exe'
 $nodeCommand = $null
 $selfTestEnabled = $env:MEDREACH_DATABASE_SCRIPT_SELF_TEST -ceq 'synthetic-local-fixture-v1'
@@ -65,6 +88,15 @@ if ($SelfTestPostgresBin -or $SelfTestBackupDirectory -or $SelfTestNodeCommand -
   $postgresBin = (Resolve-Path -LiteralPath $SelfTestPostgresBin).Path
   $backupRoot = (Resolve-Path -LiteralPath $SelfTestBackupDirectory).Path.TrimEnd('\') + '\'
   $nodeCommand = (Resolve-Path -LiteralPath $SelfTestNodeCommand).Path
+  $RehearsalPort = 55459
+} else {
+  if (-not $RehearsalPostgresBin -or $RehearsalPort -lt 1 -or $RehearsalPort -gt 65535) {
+    throw 'An explicit isolated PostgreSQL 17.12+ bin directory and port are required.'
+  }
+  if ($RehearsalPort -in @(5432, 55459)) {
+    throw 'Known existing local PostgreSQL ports are prohibited; use a separately isolated 17.12+ rehearsal instance.'
+  }
+  $postgresBin = (Resolve-Path -LiteralPath $RehearsalPostgresBin).Path
 }
 $resolvedBackup = (Resolve-Path -LiteralPath $BackupPath).Path
 $resolvedVerification = (Resolve-Path -LiteralPath $VerificationPath).Path
@@ -94,23 +126,48 @@ if (-not $nodeCommand) {
   $nodeCommand = $nodeCommandInfo.Source
 }
 if (-not (Test-Path -LiteralPath $nodeCommand -PathType Leaf)) { throw 'The Node.js executable is unavailable.' }
+$psqlVersion = Get-PostgresToolVersion $psql 'psql'
+$pgRestoreVersion = Get-PostgresToolVersion $pgRestore 'pg_restore'
+if ($psqlVersion.Major -ne 17 -or $psqlVersion.Minor -lt 12 -or $pgRestoreVersion.Major -ne 17 -or $pgRestoreVersion.Minor -lt 12) {
+  throw 'PostgreSQL 17.12 or newer same-major psql and pg_restore are required before any rehearsal database is created.'
+}
 
 $localHost = '127.0.0.1'
-$localPort = 55459
+$localPort = $RehearsalPort
 $maintenanceDatabase = 'template1'
-$adminRole = (Read-Host 'Local database administrator role [medreach_dev]').Trim()
-if (-not $adminRole) { $adminRole = 'medreach_dev' }
-$restrictedRole = (Read-Host 'Restricted rehearsal role [medreach_tester]').Trim()
-if (-not $restrictedRole) { $restrictedRole = 'medreach_tester' }
+$credentialFilesSupplied = $AdminCredentialPath -or $RestrictedCredentialPath
+if ($credentialFilesSupplied -and (-not $AdminCredentialPath -or -not $RestrictedCredentialPath)) {
+  throw 'Both encrypted credential files are required when either credential-file option is supplied.'
+}
+$adminCredential = $null
+$restrictedCredential = $null
+if ($credentialFilesSupplied) {
+  $adminCredential = Import-Clixml -LiteralPath (Resolve-Path -LiteralPath $AdminCredentialPath).Path
+  $restrictedCredential = Import-Clixml -LiteralPath (Resolve-Path -LiteralPath $RestrictedCredentialPath).Path
+  if ($adminCredential -isnot [Management.Automation.PSCredential] -or $restrictedCredential -isnot [Management.Automation.PSCredential]) {
+    throw 'Credential files must contain Windows DPAPI-protected PSCredential objects.'
+  }
+  $adminRole = $adminCredential.UserName.Trim()
+  $restrictedRole = $restrictedCredential.UserName.Trim()
+} else {
+  $adminRole = (Read-Host 'Local database administrator role [medreach_dev]').Trim()
+  if (-not $adminRole) { $adminRole = 'medreach_dev' }
+  $restrictedRole = (Read-Host 'Restricted rehearsal role [medreach_tester]').Trim()
+  if (-not $restrictedRole) { $restrictedRole = 'medreach_tester' }
+}
 foreach ($roleName in @($adminRole, $restrictedRole)) {
   if ($roleName -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw 'Invalid local role name.' }
 }
-$adminPassword = if ($selfTestEnabled -and $SelfTestAdminPassword) {
+$adminPassword = if ($adminCredential) {
+  $adminCredential.Password
+} elseif ($selfTestEnabled -and $SelfTestAdminPassword) {
   Convert-SyntheticStringToSecureString $SelfTestAdminPassword
 } else {
   Read-Host 'Local administrator password (hidden; database creation/drop only)' -AsSecureString
 }
-$restrictedPassword = if ($selfTestEnabled -and $SelfTestRestrictedPassword) {
+$restrictedPassword = if ($restrictedCredential) {
+  $restrictedCredential.Password
+} elseif ($selfTestEnabled -and $SelfTestRestrictedPassword) {
   Convert-SyntheticStringToSecureString $SelfTestRestrictedPassword
 } else {
   Read-Host 'Restricted rehearsal role password (hidden)' -AsSecureString
@@ -148,13 +205,12 @@ try {
   $adminPlain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($adminPointer)
   $restrictedPlain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($restrictedPointer)
 
-  $clientVersion = (& $psql --version 2>&1 | Out-String).Trim()
-  if ($LASTEXITCODE -ne 0 -or $clientVersion -notmatch '17\.') { throw 'PostgreSQL 17 client tools are required.' }
-  $adminIdentity = @(Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "SELECT current_database() || '|' || current_user || '|' || host(inet_server_addr()) || '|' || inet_server_port()::text || '|' || rolsuper::text || '|' || rolcreatedb::text FROM pg_roles WHERE rolname=current_user;")
+  $adminIdentity = @(Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "SELECT current_database() || '|' || current_user || '|' || host(inet_server_addr()) || '|' || inet_server_port()::text || '|' || rolsuper::text || '|' || rolcreatedb::text || '|' || current_setting('server_version_num') FROM pg_roles WHERE rolname=current_user;")
   if ($adminIdentity.Count -ne 1) { throw 'Local administrative maintenance identity could not be verified.' }
   $adminIdentityParts = @($adminIdentity[0].Split('|'))
-  if ($adminIdentityParts.Count -ne 6 -or $adminIdentityParts[0] -cne $maintenanceDatabase -or $adminIdentityParts[1] -cne $adminRole -or $adminIdentityParts[2] -cne $localHost -or $adminIdentityParts[3] -cne "$localPort" -or ($adminIdentityParts[4] -cne 'true' -and $adminIdentityParts[5] -cne 'true')) {
-    throw 'Local administrative maintenance connection is not the exact loopback template1 target or lacks database-creation authority.'
+  $serverVersionNumber = if ($adminIdentityParts.Count -eq 7 -and $adminIdentityParts[6] -match '^17\d{4}$') { [int]$adminIdentityParts[6] } else { 0 }
+  if ($adminIdentityParts.Count -ne 7 -or $adminIdentityParts[0] -cne $maintenanceDatabase -or $adminIdentityParts[1] -cne $adminRole -or $adminIdentityParts[2] -cne $localHost -or $adminIdentityParts[3] -cne "$localPort" -or ($adminIdentityParts[4] -cne 'true' -and $adminIdentityParts[5] -cne 'true') -or $serverVersionNumber -lt 170012) {
+    throw 'The isolated maintenance target must be exact loopback template1 on PostgreSQL 17.12+, with database-creation authority. No database was created.'
   }
   $roleFlags = @(Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "SELECT rolsuper::text || '|' || rolcreatedb::text || '|' || rolcreaterole::text FROM pg_roles WHERE rolname='$restrictedRole';")
   if ($roleFlags.Count -ne 1 -or $roleFlags[0] -ne 'false|false|false') { throw 'The rehearsal role is missing or is not restricted.' }
@@ -168,8 +224,12 @@ try {
   }
 
   [Environment]::SetEnvironmentVariable('PGPASSWORD', $restrictedPlain, 'Process')
-  & $pgRestore --exit-on-error --no-owner --no-privileges --host $localHost --port $localPort --username $restrictedRole --dbname $databaseName $resolvedBackup 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw 'Restoring the independent archive into the disposable database failed.' }
+  $restoreResult = Invoke-NativeCaptured { & $pgRestore --exit-on-error --no-owner --no-privileges --host $localHost --port $localPort --username $restrictedRole --dbname $databaseName $resolvedBackup }
+  if ($restoreResult.ExitCode -ne 0) {
+    $restoreSummary = (($restoreResult.Output | ForEach-Object { $_.ToString() }) -join ' ')
+    if ($restoreSummary -match '(?i)pg_attver|unrecognized parameter') { throw 'Restore refused a PostgreSQL attribute-version parameter; verify both isolated client tools and server are 17.12+ in major 17. The disposable target will be cleaned up.' }
+    throw 'Restoring the independent archive into the disposable database failed; raw details are withheld and the disposable target will be cleaned up.'
+  }
 
   $beforeMigrations = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName 'SELECT name FROM public.pgmigrations ORDER BY id;')
   $expectedTen = Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File | Sort-Object Name | Select-Object -First 10 | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) }
@@ -215,6 +275,9 @@ try {
     restoreOwnershipPolicy = 'Original owners recorded separately; --no-owner assigned restored application objects to the restricted rehearsal role.'
     restrictedRoleVerified = $true
     migrationCommand = 'node server/scripts/migrate.js production (the command declared by migrate:production; no env-file option)'
+    psqlVersion = $psqlVersion.Text
+    pgRestoreVersion = $pgRestoreVersion.Text
+    rehearsalServerVersionNumber = $serverVersionNumber
     migrationElapsedMilliseconds = $migrationStopwatch.ElapsedMilliseconds
     sourceDatabaseContacted = $false
     disposableDatabaseName = $databaseName

@@ -2,7 +2,7 @@
 
 This is an **offline preparation record**, not evidence that Neon was contacted or that a deployment/migration occurred. The approved source is only Neon project `medreach-db`, recovery branch `backup-pre-final-deployment`, database `neondb`. The production branch is excluded. Render service `medreach` is currently outside this task and must not be changed.
 
-Repository checkpoint reviewed: `2899eb5a43a3c17018b8bb5cf17ba83831afde5f`. PostgreSQL 17.11 `pg_dump`, `pg_restore`, `psql`, `createdb` and `dropdb` are installed at `C:\Program Files\PostgreSQL\17\bin`. A PostgreSQL 17 client is compatible with the reported PostgreSQL 17.12 server for this rehearsal; the actual remote endpoint and archive remain unverified until the owner performs the gated backup.
+Repository checkpoint reviewed: `2899eb5a43a3c17018b8bb5cf17ba83831afde5f`. PostgreSQL 17.11 `pg_dump`, `pg_restore`, `psql`, `createdb` and `dropdb` remain installed at `C:\Program Files\PostgreSQL\17\bin`; that installation was not upgraded or reconfigured. The owner completed the gated read-only recovery-branch backup. Its archive and verification record are identified below; no further Neon connection is needed for the local rehearsal.
 
 ## Private recovery-branch backup gate
 
@@ -34,27 +34,57 @@ After TLS/authentication, a read-only transaction verifies the connected databas
 
 ## Disposable local restoration and migration rehearsal
 
-After the backup script succeeds, review the two private paths it reports and run, again in a private terminal:
+### PostgreSQL 17.12 attribute-version compatibility gate
+
+The first real restore attempt stopped on `pg_restore: ERROR: unrecognized parameter "pg_attver"`. Read-only inspection found all installed Windows client/server binaries are PostgreSQL **17.11**. The recovery source is PostgreSQL **17.12**. PostgreSQL 17.12 introduced composite-attribute versioning for CVE-2026-6460; the [official PostgreSQL commit notice](https://www.postgresql.org/message-id/E1xQQFr-000000003OT-3txh%40gemulon.postgresql.org) explains that a dump of a patched server made by an older `pg_dump` can contain `ALTER COLUMN ... SET (pg_attver=...)`, which a pre-fix server rejects. Do not edit the archive, strip these statements, disable the protection or ignore the restore error.
+
+Updating only `pg_restore` is not sufficient for this existing archive because the **target server** must understand/ignore the protected internal option. The supported rehearsal target is therefore a separately isolated PostgreSQL 17 server at **17.12 or newer**, with same-major 17.12+ `psql` and `pg_restore`. PostgreSQL recommends using newer dump tools, and does not guarantee loading output into an older server even within compatibility-sensitive cases. See the official [17.12 release notes](https://www.postgresql.org/docs/17/release-17-12.html), [pg_dump compatibility guidance](https://www.postgresql.org/docs/17/app-pgdump.html) and [pg_restore error/transaction behavior](https://www.postgresql.org/docs/17/app-pgrestore.html).
+
+The rehearsal script now requires an explicit PostgreSQL binary directory and isolated port. It rejects the known existing ports 5432 and 55459, verifies both tools are major 17 minor 12+, then connects only to loopback `template1` and verifies the actual server reports `server_version_num >= 170012` **before creating any database**. A mismatched tool or server stops without a create/restore/drop operation. The synthetic Windows PowerShell 5.1 harness proves 17.11 tools are refused before the first database connection.
+
+Current evidence:
+
+- private archive `neon_recovery_pre_final_20261130_135626.dump`: 70,518 bytes; SHA-256 `617035e0902f3e288127f36734c58b499af360eef642c382fbe159b654e7e09d`; size and checksum still match the original verification record;
+- the established PostgreSQL 17.11 cluster was restarted from `C:\Users\pragu\AppData\Local\Temp\medreach_browser_pg` with its recorded loopback/55459 options; a read-only `template1` query returned no database matching `medreach_restore_%`, independently verifying cleanup of the failed rehearsal;
+- the archive verification record contains exactly the first ten repository migration names in the same order and has `restoreListVerified: true`;
+- the installed service binaries/data directory at the normal installation are 17.11 and must not be upgraded or reused for this rehearsal incidentally;
+- Docker and Podman are not installed; WSL is present but distribution access was unavailable.
+
+### Prepared isolated PostgreSQL 17.12 runtime
+
+The owner approved EDB's official Windows x64 binary distribution. `postgresql-17.12-2-windows-x64-binaries.zip` was downloaded over HTTPS from EDB's [binary archive page](https://www.enterprisedb.com/download-postgresql-binaries). Its 386,262,342-byte content hashes to `520c8c6f19abb3b31fa83ec5e486e2f769eedd7593d94e60a7cda8a5bfb4df91`, exactly matching EDB's [published SHA-256 file](https://get.enterprisedb.com/postgresql/postgresql-17.12-2-windows-x64-binaries.zip.sha256). Windows Authenticode reports `Valid` with signer `EnterpriseDB Corporation` for `postgres.exe`, `initdb.exe`, `psql.exe` and `pg_restore.exe`. The verified archive is retained at `C:\dev\pg-rehearsal`; the binaries were extracted to `C:\dev\pg-rehearsal\17.12\pgsql`. Nothing was added to system PATH and no Windows service was registered.
+
+`prepare-isolated-postgres-rehearsal.ps1` was executed once under Windows PowerShell 5.1. It initialized `C:\dev\pg-rehearsal\data-17.12`, generated high-entropy passwords in memory, used a temporary ACL-protected `initdb` password file, removed that file, and stored the two credentials only as current-user/machine DPAPI-encrypted `PSCredential` XML files in `C:\dev\pg-rehearsal\credentials`. That directory grants access only to the owner and SYSTEM. Do not rerun the initializer: it refuses existing data or credential directories.
+
+The new server is PostgreSQL 17.12 and listens exclusively on `127.0.0.1:55460`; `listen_addresses`, actual server address/port and `server_version_num=170012` were queried from `template1`. Host/local authentication is `scram-sha-256`. Local server TLS is off because this instance is loopback-only; this does not alter or weaken the mandatory remote Neon `verify-full` policy. The dedicated admin is a superuser only inside this isolated cluster. `medreach_rehearsal_runner` is a login with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, and its password login was tested. Only `postgres`, `template0` and `template1` exist. Ports 5432 and 55459 remain separate listeners, and neither their binaries nor data were changed.
+
+Run the real restoration/migration rehearsal in a private Windows PowerShell 5.1 terminal with transcription disabled. This is the exact prepared command:
 
 ```powershell
 Set-Location C:\dev\MedReach
-& .\server\scripts\rehearse-neon-restore.ps1 `
-  -BackupPath '<private dump path>' `
-  -VerificationPath '<private verification JSON path>' `
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\server\scripts\rehearse-neon-restore.ps1 `
+  -BackupPath 'C:\Users\pragu\medreach_backups\neon_recovery_pre_final_20261130_135626.dump' `
+  -VerificationPath 'C:\Users\pragu\medreach_backups\neon_recovery_pre_final_20261130_135626.verification.json' `
+  -RehearsalPostgresBin 'C:\dev\pg-rehearsal\17.12\pgsql\bin' `
+  -RehearsalPort 55460 `
+  -AdminCredentialPath 'C:\dev\pg-rehearsal\credentials\admin.credential.xml' `
+  -RestrictedCredentialPath 'C:\dev\pg-rehearsal\credentials\restricted.credential.xml' `
   -ExecuteDisposableRehearsal
 ```
+
+The DPAPI files can be decrypted only by the same Windows account on this machine. Omitting both credential-file arguments preserves the original interactive role and hidden-password prompts. Supplying only one file is refused. Never open, copy, print or commit either credential file.
 
 Do not substitute the development database. The script:
 
 1. Restricts both input files to the private backup directory and rechecks archive SHA-256, size, branch/database identity and ten migration names.
-2. Prompts privately for the local administrative password and restricted `medreach_tester` password. It verifies the exact local `127.0.0.1:55459/template1` maintenance connection and database-creation authority, then verifies that the restricted role is not superuser and lacks `CREATEDB`/`CREATEROLE`. It never connects to the development database `postgres`.
+2. Imports the prepared same-user DPAPI credentials (or, when both file options are omitted, prompts privately for the two roles/passwords). It verifies the exact explicit loopback port and `template1` maintenance connection, PostgreSQL 17.12+ server version and database-creation authority, then verifies that the restricted role is not superuser and lacks `CREATEDB`/`CREATEROLE`. It never connects to the development database `postgres` and refuses known existing ports 5432/55459.
 3. Uses the administrative role on `template1` only to create one unpredictable `medreach_restore_*` database owned by the restricted role.
 4. Restores with `--no-owner --no-privileges --exit-on-error` as the restricted role.
 5. Compares the restored `pgmigrations` names/order with repository migrations 1–10 and captures only aggregate counts for users, Patients, Doctors, appointments and slots.
 6. Clears inherited PostgreSQL service/host/database/user/port overrides, `NODE_OPTIONS` and `TEST_DATABASE_URL`; replaces `DATABASE_URL` with a percent-encoded URL containing only the restricted credentials and generated loopback database; and sets local TLS false. It invokes `node server/scripts/migrate.js production`, the exact Node command declared by `migrate:production`, without npm, `--env-file` or `server/.env`. The runner therefore cannot inherit a configured development/remote target. It requires all 23 names in repository order and unchanged core aggregate counts.
 7. Writes a sanitized private rehearsal report and drops only the exact generated disposable database from `template1` with `WITH (FORCE)`. A cleanup failure is reported as an owner action; never broaden the drop target.
 
-The rehearsal temporarily holds the local password in process memory and a percent-encoded `DATABASE_URL` in that process environment because the application migration runner requires it. It does not load or overwrite `server/.env`, connect to Neon, or connect to/use the development database. Original Neon owners in the backup attestation are explicitly distinct from restored owners: `--no-owner` assigns restored application objects to `medreach_tester`; neither result is represented as the other. The archive contains production-like records and remains sensitive even though the report contains aggregates only.
+The rehearsal temporarily holds the local password in process memory and a percent-encoded `DATABASE_URL` in that process environment because the application migration runner requires it. It does not load or overwrite `server/.env`, connect to Neon, or connect to/use the development database. Original Neon owners in the backup attestation are explicitly distinct from restored owners: `--no-owner` assigns restored application objects to `medreach_rehearsal_runner`; neither result is represented as the other. The archive contains production-like records and remains sensitive even though the report contains aggregates only.
 
 ## Windows PowerShell 5.1 synthetic verification
 
@@ -64,11 +94,11 @@ The repository harness is operator-development evidence only; it never contains 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\server\scripts\test-database-preparation-scripts.ps1
 ```
 
-The harness compiled local fake `psql`/`pg_dump`/`pg_restore`/`node` executables in a unique Windows temporary directory, exercised both scripts end to end, then validated and removed only that directory. Passing cases covered the pinned CA/checksum/X.509 validation, effective `verify-full` + explicit PEM + `channel_binding=require` environment, archive/attestation creation, restoration, migrations 10→23, aggregate preservation, ownership provenance and cleanup. Refusal cases covered endpoint-ID/hostname mismatch before any tool call, a sanitized synthetic TLS certificate failure, an empty migration list under StrictMode, and a backup outside the private directory before any tool call. It also injected development-shaped `DATABASE_URL`/`TEST_DATABASE_URL`, production-shaped `PGHOST`/`PGDATABASE`/`PGSERVICE`, `NODE_OPTIONS` and untrusted OpenSSL CA overrides; the fake processes proved they were cleared/replaced with only the pinned CA and generated loopback database. UTF-8 output was verified BOM-free and archive SHA-256/size were rechecked. This validates orchestration and guards, not real Neon TLS, authentication, archive semantics or migration compatibility with the actual recovery data.
+The harness compiled local fake `psql`/`pg_dump`/`pg_restore`/`node` executables in a unique Windows temporary directory, exercised both scripts end to end, then validated and removed only that directory. Passing cases covered the pinned CA/checksum/X.509 validation, effective `verify-full` + explicit PEM + `channel_binding=require` environment, DPAPI credential-file execution, archive/attestation creation, restoration, migrations 10→23, aggregate preservation, ownership provenance and cleanup. Refusal cases covered endpoint-ID/hostname mismatch before any tool call, a sanitized synthetic TLS certificate failure, an empty migration list under StrictMode, PostgreSQL 17.11 tools before any database connection, and a backup outside the private directory before any tool call. It also injected development-shaped `DATABASE_URL`/`TEST_DATABASE_URL`, production-shaped `PGHOST`/`PGDATABASE`/`PGSERVICE`, `NODE_OPTIONS` and untrusted OpenSSL CA overrides; the fake processes proved they were cleared/replaced with only the pinned CA and generated loopback database. UTF-8 output was verified BOM-free and archive SHA-256/size were rechecked. The real initializer success path was executed with PostgreSQL 17.12; Windows PowerShell 5.1 refusal tests proved it rejects existing targets, known ports and 17.11 binaries without creating alternate directories. This validates orchestration and guards, not the still-owner-gated real restore/migration result.
 
 ## Migration history comparison
 
-Reported remote state says ten migrations are applied, but their **actual names have not yet been observed**. That comparison is deliberately blocked until the approved recovery backup operation. The required repository prefix is:
+The approved read-only recovery backup observed exactly ten migration names. They match the required repository prefix, in order:
 
 1. `1788175200000_create-public-discovery-schema`
 2. `1788175300000_create-authentication-schema`
@@ -123,8 +153,6 @@ The server audit was rechecked against the npm registry on 30 November 2026 and 
 
 Current blockers before a migration can be approved:
 
-- no independent recovery-branch archive/checksum/restore listing yet;
-- actual remote migration names/order not yet observed;
 - no restored ten-migration catalog/ownership inventory or successful 10→23 rehearsal yet;
 - no measured migration duration/lock window from the recovered dataset;
 - migration/application/provisioning roles and exact object ownership/default privileges not yet created or denial-tested;
