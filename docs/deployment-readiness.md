@@ -28,6 +28,8 @@ The existing local medreach_dev role is privileged (superuser/create-database/cr
 
 ## Exact manual sequence after owner approval
 
+For the existing ten-migration Neon recovery branch, use the gated backup, restore rehearsal, pending-migration review and role-separation procedure in [PRODUCTION-DATABASE-MIGRATION-PREPARATION.md](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md). That procedure does not authorize contact with the production branch.
+
 1. Review the final local checkpoint, complete outstanding acceptance and inspect all outgoing commits/secrets. If the owner elects to publish this branch, the manual Git command is `git push origin integrate/medreach-final`. Never push backup branches; this command was not executed by the agent.
 2. In the owner's chosen hosting accounts, create/review the web service and intended PostgreSQL database. Configure the build/start/health settings above and the exact HTTPS APP_BASE_URL. Inject secrets through the authorized platform store; never paste them into issue bodies or Git. Keep TEST_DATABASE_URL absent from normal application execution.
 3. Set NODE_ENV=production, DATABASE_SSL=true, SESSION_SECRET, required Razorpay **Test Mode** policy and approved provider configuration. Remove database URL TLS/query overrides; retain certificate verification. Use ARTICLE_COVER_STORAGE_DRIVER=postgres. Leave DocSentry and live SMS disabled. Configure Google/Gmail/JaaS/webhook requirements from INTEGRATIONS.md.
