@@ -1,0 +1,155 @@
+\set ON_ERROR_STOP on
+\if :{?expected_database}
+\else
+  \echo 'Missing expected_database.'
+  \quit 3
+\endif
+\if :{?expected_owner}
+\else
+  \echo 'Missing expected_owner.'
+  \quit 3
+\endif
+\if :{?migration_role}
+\else
+  \echo 'Missing migration_role.'
+  \quit 3
+\endif
+\if :{?application_role}
+\else
+  \echo 'Missing application_role.'
+  \quit 3
+\endif
+\if :{?provisioning_role}
+\else
+  \echo 'Missing provisioning_role.'
+  \quit 3
+\endif
+
+SELECT (
+  current_database() = :'expected_database'
+  AND current_user = :'expected_owner'
+  AND (SELECT count(*) FROM public.pgmigrations) = 23
+  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1792600000000_add-medicine-payments'
+) AS target_ok \gset
+\if :target_ok
+\else
+  \echo 'Refusing role finalization: target identity or migration-23 history mismatch.'
+  \quit 3
+\endif
+
+SELECT (
+  count(*) > 0
+  AND bool_and(r.rolname = :'migration_role')
+) AS owners_ok
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_roles r ON r.oid = c.relowner
+LEFT JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('r','p','S','v','m','f')
+  AND d.objid IS NULL \gset
+\if :owners_ok
+\else
+  \echo 'Refusing grants: every non-extension public relation/sequence must be migration-role owned.'
+  \quit 3
+\endif
+
+SET lock_timeout = '10s';
+SET statement_timeout = '60s';
+BEGIN;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, :"application_role", :"provisioning_role";
+GRANT USAGE ON SCHEMA public TO :"application_role", :"provisioning_role";
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM :"application_role", :"provisioning_role";
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM :"application_role", :"provisioning_role";
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.account_verification_challenges,
+  public.appointment_document_shares,
+  public.appointments,
+  public.article_categories,
+  public.article_cover_objects,
+  public.article_moderation_events,
+  public.article_revisions,
+  public.availability_blocks,
+  public.availability_exceptions,
+  public.booking_payments,
+  public.consultation_prescription_items,
+  public.consultations,
+  public.doctor_credential_audit_events,
+  public.doctor_credential_documents,
+  public.doctor_profiles,
+  public.doctor_specializations,
+  public.doctor_verification_reviews,
+  public.doctor_verifications,
+  public.document_audit_logs,
+  public.google_auth_nonces,
+  public.health_articles,
+  public.medical_news_items,
+  public.medical_news_sources,
+  public.medicine_entitlement_reservations,
+  public.medicine_inventory_reservations,
+  public.medicine_order_items,
+  public.medicine_orders,
+  public.medicine_payment_webhook_events,
+  public.medicine_payments,
+  public.medicine_prescription_allocations,
+  public.medicines,
+  public.notifications,
+  public.password_reset_tokens,
+  public.patient_documents,
+  public.patient_profiles,
+  public.payment_webhook_events,
+  public.recurring_availability_rules,
+  public.slots,
+  public.specialization_search_terms,
+  public.specializations,
+  public.user_external_identities,
+  public.user_sessions,
+  public.users
+TO :"application_role", :"provisioning_role";
+
+GRANT SELECT ON TABLE public.pgmigrations TO :"provisioning_role";
+
+GRANT USAGE, SELECT ON SEQUENCE
+  public.account_verification_challenges_id_seq,
+  public.appointment_document_shares_id_seq,
+  public.appointments_id_seq,
+  public.article_categories_id_seq,
+  public.article_moderation_events_id_seq,
+  public.article_revisions_id_seq,
+  public.availability_blocks_id_seq,
+  public.availability_exceptions_id_seq,
+  public.booking_payments_id_seq,
+  public.consultation_prescription_items_id_seq,
+  public.consultations_id_seq,
+  public.doctor_credential_audit_events_id_seq,
+  public.doctor_credential_documents_id_seq,
+  public.doctor_verification_reviews_id_seq,
+  public.doctor_verifications_id_seq,
+  public.document_audit_logs_id_seq,
+  public.health_articles_id_seq,
+  public.medical_news_items_id_seq,
+  public.medical_news_sources_id_seq,
+  public.medicine_order_items_id_seq,
+  public.medicine_orders_id_seq,
+  public.medicine_payments_id_seq,
+  public.medicine_prescription_allocations_id_seq,
+  public.medicines_id_seq,
+  public.notifications_id_seq,
+  public.password_reset_tokens_id_seq,
+  public.patient_documents_id_seq,
+  public.payment_webhook_events_id_seq,
+  public.recurring_availability_rules_id_seq,
+  public.slots_id_seq,
+  public.specializations_id_seq,
+  public.user_external_identities_id_seq,
+  public.users_id_seq
+TO :"application_role", :"provisioning_role";
+
+REVOKE ALL PRIVILEGES ON TABLE public.pgmigrations FROM :"application_role";
+REVOKE ALL PRIVILEGES ON SEQUENCE public.pgmigrations_id_seq FROM :"application_role", :"provisioning_role";
+ALTER ROLE :"migration_role" NOLOGIN;
+REVOKE :"migration_role" FROM :"expected_owner";
+
+COMMIT;

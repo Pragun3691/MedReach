@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
   [switch]$ExecuteApprovedRecoveryBackup,
+  [string]$ApprovedRecoveryBranch = 'backup-pre-final-deployment',
+  [ValidateSet(10, 23)] [int]$ExpectedMigrationCount = 10,
   [string]$CaBundlePath,
   [string]$SelfTestPostgresBin,
   [string]$SelfTestBackupDirectory,
@@ -124,9 +126,11 @@ if (-not $ExecuteApprovedRecoveryBackup) {
   throw 'Read-only recovery backup is locked. Re-run with -ExecuteApprovedRecoveryBackup only after approving the exact recovery-branch target.'
 }
 
-$expectedBranch = 'backup-pre-final-deployment'
+$expectedBranch = $ApprovedRecoveryBranch.Trim()
+if ($expectedBranch -cne 'backup-pre-final-deployment' -and $expectedBranch -notmatch '^backup-pre-(?:deployment|provisioning)-\d{8}-\d{4}$') {
+  throw 'Approved recovery branch must be the original recovery branch or a timestamped backup-pre-deployment/provisioning-YYYYMMDD-HHmm checkpoint.'
+}
 $expectedDatabase = 'neondb'
-$expectedMigrationCount = 10
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $migrationDirectory = Join-Path $repositoryRoot 'server\migrations'
 $privateBackupDirectory = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'medreach_backups'
@@ -266,7 +270,7 @@ try {
   $migrationOutput = @($migrationResult.Output)
   if ($migrationResult.ExitCode -ne 0) { throw (Get-SanitizedConnectionFailure $migrationOutput 'Recovery migration inspection failed; connection details are withheld.') }
   $actualMigrations = @($migrationOutput | ForEach-Object { $_.ToString().Trim() } | Where-Object { $_ -and $_ -notin @('BEGIN', 'COMMIT') })
-  if ($actualMigrations.Count -ne $expectedMigrationCount) { throw 'Recovery branch does not contain exactly ten applied migrations.' }
+  if ($actualMigrations.Count -ne $ExpectedMigrationCount) { throw "Recovery branch does not contain exactly $ExpectedMigrationCount applied migrations." }
   if (-not (Test-ExactSequence $expectedMigrations $actualMigrations)) {
     throw 'The recovery branch migration names/order do not match the first ten repository migrations.'
   }

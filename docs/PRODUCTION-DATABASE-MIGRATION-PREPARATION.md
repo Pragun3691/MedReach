@@ -58,6 +58,12 @@ The owner approved EDB's official Windows x64 binary distribution. `postgresql-1
 
 The new server is PostgreSQL 17.12 and listens exclusively on `127.0.0.1:55460`; `listen_addresses`, actual server address/port and `server_version_num=170012` were queried from `template1`. Host/local authentication is `scram-sha-256`. Local server TLS is off because this instance is loopback-only; this does not alter or weaken the mandatory remote Neon `verify-full` policy. The dedicated admin is a superuser only inside this isolated cluster. `medreach_rehearsal_runner` is a login with `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`, and its password login was tested. Only `postgres`, `template0` and `template1` exist. Ports 5432 and 55459 remain separate listeners, and neither their binaries nor data were changed.
 
+### Successful real restoration rehearsal
+
+The owner executed the real archive rehearsal and reported `C:\Users\pragu\medreach_backups\medreach_restore_20261130144313_cea0c879.rehearsal.json`. The report's archive SHA-256 matches the original verification record. It used PostgreSQL 17.12 `psql`/`pg_restore` and server `170012`, started with the exact verified ten migrations and finished with all 23 repository migrations in order. Migration execution took **2,238 ms**. Aggregate counts were unchanged: 5 users, 2 Patients, 3 Doctors, 0 appointments and 0 slots. The report records `sourceDatabaseContacted: false` and `disposableDatabaseDropped: true`.
+
+The original ownership record contains 31 public tables/sequences, all owned by `neondb_owner`; `public` is owned by `pg_database_owner`. The no-owner restore correctly recorded the same 31 objects as owned by `medreach_rehearsal_runner`. The JSON inventory is represented as an object containing `value` and `Count`; consumers must inspect its 31-element `value` collection rather than mistake the wrapper for one catalog object.
+
 Run the real restoration/migration rehearsal in a private Windows PowerShell 5.1 terminal with transcription disabled. This is the exact prepared command:
 
 ```powershell
@@ -135,28 +141,28 @@ The project runner uses the fixed repository directory, `useGlob:false`, order c
 
 The all-or-nothing runner reduces partial-version risk but holds all migration locks until commit. Rehearsal timing and archive size must be recorded before choosing a maintenance window. A failed batch rolls back database changes; it does not make an old application version automatically compatible with a newer successful schema.
 
-## Neon role separation for owner review
+## Exact Neon role separation
 
-Do not use `neondb_owner` for the running application or synthetic provisioning. Its reported `CREATEDB` and `CREATEROLE` make it an administrative recovery role. Passwords must be generated/injected in Neon/Render secret controls, never embedded in SQL files or shell commands.
+Do not use `neondb_owner` for Render, migrations after the controlled window, or synthetic provisioning. Three exact scripts now implement the reviewed split:
 
-Prepare three `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` roles:
+- `production-create-roles.psql` creates `medreach_migrator`, `medreach_app` and `medreach_provisioner` with hidden `psql` password prompts and `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`;
+- `production-prepare-migration-roles.psql` verifies database/owner/migration-10 identity, explicitly transfers only the 31 inventoried tables/sequences to the migrator, establishes default privileges, and never uses `REASSIGN OWNED`;
+- `production-finalize-database-roles.psql` requires migration 23 and migrator ownership of every non-extension public relation/sequence, grants application/provisioning DML on the 43 application tables and 33 application sequences, gives only the provisioner read access to `pgmigrations`, denies schema creation, disables migrator login and removes temporary owner membership;
+- `production-lock-provisioner.psql` disables the provisioning login after demo data/accounts are complete.
 
-- **migration role** — used only by the one-off migration job. It needs `CONNECT`, `USAGE/CREATE` on `public`, ownership (not merely grants) of all existing application relations/sequences it must alter, and ownership of objects it creates. Before changing ownership, inventory every object/extension and rehearse the exact ownership transfer on the restored database. Do not grant it membership in the privileged owner role as a shortcut.
-- **application role** — long-lived Render runtime role. It needs `CONNECT`, `USAGE` on `public`, ordinary `SELECT/INSERT/UPDATE/DELETE` on application tables and `USAGE/SELECT` on their sequences, but no schema `CREATE`, object ownership or role/database creation. Configure migration-role default privileges so future tables/sequences receive these grants.
-- **synthetic provisioning role** — separate, temporary login with the same non-privileged flags and only the table/sequence DML needed by the reviewed provisioning modules. It must pass the existing target/privilege/migration/backup guards. Rotate or revoke login after the approved demo provisioning. It must not own schema objects or run migrations.
-
-The owner/admin must retain recovery ability. Because the ten existing objects are reportedly owned through a privileged Neon owner, final ownership/grant SQL cannot be safely prescribed before the restored catalog is inventoried. Blind `REASSIGN OWNED`, blanket role membership, database-owner promotion or public-schema grants are prohibited. Capture `pg_class`/`pg_namespace` ownership and extension membership in the local rehearsal, then prepare exact object-scoped SQL and test application/provisioning denial of DDL before any remote role change.
+The same parameterized prepare/finalize SQL was rehearsed against a restored migration-10 archive in a generated database on isolated port 55460. A restricted migrator applied all 13 pending migrations; all final application objects were migrator-owned. Both application and provisioner roles completed transactional insert/update/delete checks, the provisioner read migration history, and the application role was denied both public-schema DDL and migration-history reads. The migrator was disabled. The generated database and roles were then dropped; final catalog counts for their prefixes were zero. The local administrative role is a superuser, so `pg_has_role` reports implicit membership in every role; production membership removal is instead enforced by the explicit `REVOKE` statement and should be verified against `pg_auth_members` by `neondb_owner`.
 
 ## Dependency advisories and remaining blockers
 
-The server audit was rechecked against the npm registry on 30 November 2026 and remains three moderate findings, zero high/critical: `glob` cancellation/path traversal, `minimatch` pattern amplification and the transitive `node-pg-migrate` chain. npm currently proposes `node-pg-migrate` 7.6.1 as a semver-major change from the installed 9.0.0; that downgrade is not an established safe fix for this repository. Migration tooling is operator-only; the runner fixes the migrations directory and sets `useGlob:false`, which reduces exposed pattern input but does not remove the vulnerable packages. Do not force a migration-tool downgrade, cross-major override, suppression or `npm audit fix --force`. Recheck upstream/audit immediately before deployment and obtain explicit owner risk acceptance if unresolved.
+The server audit was rechecked against the npm registry on 30 November 2026 and remains three moderate findings, zero high/critical: `glob` cancellation traversal (`GHSA-3g3m-2fjr-6pw4`), `minimatch` globparts amplification (`GHSA-g3hv-75wg-m249`) and the direct `node-pg-migrate` dependency chain. npm still proposes `node-pg-migrate` 7.6.1 as a semver-major downgrade from installed 9.0.0; that is not an established safe fix. The client audit remains zero findings. Migration tooling is operator-only; the runner fixes the migrations directory and sets `useGlob:false`, which reduces exposed pattern input but does not remove the vulnerable packages. Do not force a downgrade, cross-major override, suppression or `npm audit fix --force`. Explicit owner risk acceptance remains required if deploying with these moderate advisories.
 
 Current blockers before a migration can be approved:
 
-- no restored ten-migration catalog/ownership inventory or successful 10→23 rehearsal yet;
-- no measured migration duration/lock window from the recovered dataset;
-- migration/application/provisioning roles and exact object ownership/default privileges not yet created or denial-tested;
+- a new timestamped checkpoint branch must be created from the actual production branch immediately before production role/ownership changes;
+- the exact three roles and ownership/grants are locally rehearsed but not yet created on Neon;
+- the owner must explicitly accept the three moderate operator-tool advisories or defer deployment pending an upstream fix;
+- the verified release commit must be made available to Render through an explicitly authorized push/branch choice;
 - production branch remains explicitly out of scope and must never be used for this rehearsal;
-- Render must remain unchanged; deployment/provider/operational blockers in [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) still apply.
+- Render environment/origin, provider Test Mode configuration, privacy/retention notices, capacity and final deployed acceptance remain owner decisions; see [deployment readiness](deployment-readiness.md) and [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md).
 
 After the private backup and local rehearsal succeed, report only archive path/checksum/size, migration-name comparison, aggregate preservation, elapsed migration time, cleanup result and sanitized catalog/role findings. Never report credentials, URLs, hostnames or sensitive rows.

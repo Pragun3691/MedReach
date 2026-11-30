@@ -1,0 +1,14 @@
+\set ON_ERROR_STOP on
+SELECT (
+  current_database() = 'neondb'
+  AND current_user = 'neondb_owner'
+  AND (SELECT count(*) FROM public.pgmigrations) = 23
+  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1792600000000_add-medicine-payments'
+) AS target_ok \gset
+\if :target_ok
+\else
+  \echo 'Refusing provisioner lockdown: expected neondb/neondb_owner at migration 23.'
+  \quit 3
+\endif
+
+ALTER ROLE medreach_provisioner NOLOGIN;

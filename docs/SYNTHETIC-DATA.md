@@ -32,6 +32,8 @@ Existing older malformed seed documents and older future-dated completed records
 
 Prepared, **not executed against a remote service**. It is separate from local seeding. Make a private manifest with `mode: "production-demo"`, the exact intended host/port/database/restricted role, `schema: "public"`, and fresh verified backup metadata. Use securely injected `DATABASE_URL`, `DATABASE_SSL=true`, `NODE_ENV=production`. Remove connection query overrides; certificate verification remains enabled. A non-secret example hostname must never be interpreted as a deployed endpoint.
 
+The exact production role is `medreach_provisioner`, created/finalized by the reviewed scripts in [production database preparation](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md). The manifest must use the fresh migration-23 `backup-pre-provisioning-YYYYMMDD-HHmm` checkpoint archive and must be applied within the existing 24-hour guard. After coordinated data and the three evaluation accounts succeed, the owner runs `production-lock-provisioner.psql` so this role is `NOLOGIN`.
+
 After owner approval of that exact target and backup, the manual commands are:
 
 ```powershell
@@ -69,9 +71,9 @@ Admin: sign in privately → review pending/incomplete Doctor examples → inspe
 
 `demo-provisioning.integration.test.js` builds all 23 migrations in a unique restricted local test schema, verifies dry-run writes nothing, provisions all modules twice, checks ten published articles/covers and zero fabricated payment rows, verifies dedicated password hashes, preserves them on repeat and checks an incorrect target refusal. It cleans up only its own disposable schema. This does not establish remote provisioning or production readiness.
 
-## Observed local privilege blocker
+## Local-only privilege limitation
 
-The existing medreach_dev development role was found to have superuser/create-database/create-role privileges during final verification. The new provisioner deliberately refuses it, including local planning, rather than weakening its least-privilege guard. No role, credential or development data was changed. Restricted medreach_tester provisioning passes in disposable schemas. Before local write provisioning or deployment, the owner must review database ownership/recovery and arrange an approved restricted role; do not copy the local privileged role configuration to production. This is an observed blocker, not a failed seed requiring reset.
+The existing medreach_dev development role was found to have superuser/create-database/create-role privileges during final verification. The provisioner deliberately refuses it, including local planning, rather than weakening its least-privilege guard. No local role, credential or development data was changed. Restricted test provisioning passes in disposable schemas. Production no longer depends on copying this role: exact `medreach_migrator`, `medreach_app` and `medreach_provisioner` ownership/grant scripts have been locally rehearsed. Local write provisioning remains refused until a separate owner-approved local role change.
 
 Private JSON stdin is assembled as bounded bytes and strictly decoded once as UTF-8, so multibyte passwords survive arbitrary stream chunk boundaries. Raw temporary byte buffers are cleared after parsing; managed strings still have the documented memory limitation.
 

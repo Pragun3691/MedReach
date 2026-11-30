@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory)] [string]$BackupPath,
   [Parameter(Mandatory)] [string]$VerificationPath,
   [switch]$ExecuteDisposableRehearsal,
+  [string]$ApprovedRecoveryBranch = 'backup-pre-final-deployment',
   [string]$RehearsalPostgresBin,
   [int]$RehearsalPort,
   [string]$AdminCredentialPath,
@@ -74,6 +75,10 @@ function Get-PostgresToolVersion([string]$Executable, [string]$ToolName) {
 if (-not $ExecuteDisposableRehearsal) {
   throw 'Disposable restore rehearsal is locked. Re-run with -ExecuteDisposableRehearsal after reviewing the backup verification file.'
 }
+$expectedRecoveryBranch = $ApprovedRecoveryBranch.Trim()
+if ($expectedRecoveryBranch -cne 'backup-pre-final-deployment' -and $expectedRecoveryBranch -notmatch '^backup-pre-deployment-\d{8}-\d{4}$') {
+  throw 'Approved recovery branch must be the original recovery branch or a timestamped backup-pre-deployment-YYYYMMDD-HHmm checkpoint.'
+}
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $backupRoot = (Resolve-Path (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'medreach_backups')).Path.TrimEnd('\') + '\'
@@ -105,7 +110,7 @@ if (-not $resolvedBackup.StartsWith($backupRoot, [StringComparison]::OrdinalIgno
 }
 $verification = Get-Content -Raw -LiteralPath $resolvedVerification | ConvertFrom-Json
 $verificationProperties = @($verification.PSObject.Properties.Name)
-if ($verification.branch -ne 'backup-pre-final-deployment' -or $verification.database -ne 'neondb' -or $verification.restoreListVerified -ne $true -or @($verification.migrationNames).Count -ne 10 -or -not ($verificationProperties -contains 'originalCatalogOwnership') -or -not ($verificationProperties -contains 'originalPublicSchemaOwner')) {
+if ($verification.branch -ne $expectedRecoveryBranch -or $verification.database -ne 'neondb' -or $verification.restoreListVerified -ne $true -or @($verification.migrationNames).Count -ne 10 -or -not ($verificationProperties -contains 'originalCatalogOwnership') -or -not ($verificationProperties -contains 'originalPublicSchemaOwner')) {
   throw 'Backup verification metadata does not describe the approved ten-migration recovery branch.'
 }
 if (-not [string]::Equals((Resolve-Path -LiteralPath $verification.path).Path, $resolvedBackup, [StringComparison]::OrdinalIgnoreCase)) {

@@ -167,15 +167,16 @@ try {
   $env:SSL_CERT_DIR = 'synthetic-untrusted-root-directory-must-not-survive'
 
   $backupScript = Join-Path $repositoryRoot 'server\scripts\backup-neon-recovery.ps1'
-  $backupArguments = @('-ExecuteApprovedRecoveryBackup','-CaBundlePath',$fixtureCaBundle,'-SelfTestPostgresBin',$toolsDirectory,'-SelfTestBackupDirectory',$backupDirectory,'-SelfTestPassword','synthetic-password-only')
+  $checkpointBranch = 'backup-pre-deployment-20261130-1445'
+  $backupArguments = @('-ExecuteApprovedRecoveryBackup','-ApprovedRecoveryBranch',$checkpointBranch,'-CaBundlePath',$fixtureCaBundle,'-SelfTestPostgresBin',$toolsDirectory,'-SelfTestBackupDirectory',$backupDirectory,'-SelfTestPassword','synthetic-password-only')
   $validInputs = @(
-    'backup-pre-final-deployment',
+    $checkpointBranch,
     'ep-medreach-recovery',
     'ep-medreach-recovery.eu-central-1.aws.neon.tech',
     '5432',
     'neondb',
     'backup_user',
-    'BACK UP backup-pre-final-deployment ep-medreach-recovery READ ONLY'
+    "BACK UP $checkpointBranch ep-medreach-recovery READ ONLY"
   )
   $backupResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $validInputs
   if ($backupResult.ExitCode -ne 0) { throw "Synthetic backup success path failed: $($backupResult.Stderr)" }
@@ -189,7 +190,7 @@ try {
 
   Remove-Item -LiteralPath $callLog -Force
   $badEndpointInputs = @(
-    'backup-pre-final-deployment','ep-approved-recovery','ep-different-recovery.eu-central-1.aws.neon.tech','5432','neondb','backup_user'
+    $checkpointBranch,'ep-approved-recovery','ep-different-recovery.eu-central-1.aws.neon.tech','5432','neondb','backup_user'
   )
   $endpointResult = Invoke-WindowsPowerShellScript $backupScript $backupArguments $badEndpointInputs
   if ($endpointResult.ExitCode -eq 0 -or (Test-Path -LiteralPath $callLog)) { throw 'Mismatched endpoint ID was not refused before tool execution.' }
@@ -221,6 +222,7 @@ try {
     '-BackupPath',$archiveFile[0].FullName,
     '-VerificationPath',$verificationFile[0].FullName,
     '-ExecuteDisposableRehearsal',
+    '-ApprovedRecoveryBranch',$checkpointBranch,
     '-SelfTestPostgresBin',$toolsDirectory,
     '-SelfTestBackupDirectory',$backupDirectory,
     '-SelfTestNodeCommand',(Join-Path $toolsDirectory 'node.exe'),
@@ -253,6 +255,7 @@ try {
     '-BackupPath',$backupScript,
     '-VerificationPath',$verificationFile[0].FullName,
     '-ExecuteDisposableRehearsal',
+    '-ApprovedRecoveryBranch',$checkpointBranch,
     '-SelfTestPostgresBin',$toolsDirectory,
     '-SelfTestBackupDirectory',$backupDirectory,
     '-SelfTestNodeCommand',(Join-Path $toolsDirectory 'node.exe'),
