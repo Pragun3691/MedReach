@@ -1,5 +1,7 @@
 # Central integration verification — 29 November 2026
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Current upload protections, actual regression/preservation evidence and remaining limits: [Upload security review](UPLOAD-SECURITY-REVIEW.md). DocSentry remains disabled; see [measured feasibility](docsentry-feasibility.md).
 
 Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.

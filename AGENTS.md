@@ -40,3 +40,13 @@
 - Follow the user's read-only, file-scope, and runtime restrictions exactly.
 - Do not modify dependencies, lockfiles, application configuration, or migrations for a documentation-only task.
 - Report assumptions, unresolved questions, and verification limits clearly.
+
+## Integrated release safeguards
+
+- Preserve normal required Razorpay Test Mode enforcement. Paid appointment confirmation requires authoritative successful capture, even when a provider is unavailable; free booking remains supported. Never fabricate a capture/refund row or call an external payment provider during isolated tests.
+- Patient documents, Doctor credentials and article covers reuse deterministic bounded validation. Never describe validated files as guaranteed malware-free. DocSentry remains disconnected/disabled without explicit owner-approved architecture/privacy/resource acceptance.
+- Do not weaken local-only legacy seed guards. Coordinated provisioning defaults to read-only planning and requires actual target/schema/migration/role verification; writes also require fresh verified backup confirmation. Production-demo mode additionally requires exact owner authorization and verified TLS. Never seed on startup.
+- Provision only dedicated evaluation accounts using secure stdin and existing Argon2id. Preserve existing accounts/passwords; never publish Admin access or enable all synthetic seed identities. Preserve all thirteen medicine WebP images and fourteen fictional Doctor portraits/provenance.
+- Existing medreach_dev is privileged: the new provisioner deliberately refuses it. Do not copy privileged development roles to production or alter role ownership/credentials as an incidental workaround. Restricted medreach_tester is required for destructive testing.
+- Verify actual viewport dimensions and record unavailable scenarios honestly. Keep dated reports as historical evidence and update the canonical documentation index instead of deleting incident history.
+- Before final checkpoint, compare development data/environment fingerprints, stop task-owned fake-provider listeners, restore ordinary API startup, audit outgoing history for secrets and leave a precise progress/readiness record. Never push or deploy without explicit authorization.

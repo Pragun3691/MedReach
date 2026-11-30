@@ -1,0 +1,15 @@
+{
+  "verifiedAt": "2026-11-30T03:37:07.797Z",
+  "identity": {
+    "db": "postgres",
+    "role": "medreach_dev",
+    "host": "127.0.0.1",
+    "port": 55459
+  },
+  "tablesCompared": 44,
+  "changedTables": [],
+  "environmentFileUnchanged": true,
+  "normalPaymentEnforcement": "required",
+  "normalTestDatabaseUrlAbsent": true,
+  "docSentryUrlAbsent": true
+}

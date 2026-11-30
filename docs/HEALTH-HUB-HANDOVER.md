@@ -1,5 +1,7 @@
 # MedReach Health Hub — Final Handover Documentation
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 > Central integration update (30 November 2026): see [CENTRAL-HEALTH-HUB-INTEGRATION.md](CENTRAL-HEALTH-HUB-INTEGRATION.md). The integrated branch appends article/news migrations after the original 19, uses bounded PostgreSQL cover storage by default, explicitly blocks the reserved seed identities from sign-in and the author from discovery/booking, and preserves the central test-database safeguards. Earlier filesystem-only storage, discovery-blocker and test-count statements below describe the incoming branch before integration.
 
 

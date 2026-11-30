@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-30",
+  "runtime": "Node24.20.0",
+  "reports": {
+    "client": {
+      "tests": 850,
+      "passed": 850,
+      "failed": 0,
+      "skipped": 0,
+      "success": true,
+      "testFiles": 62
+    },
+    "server": {
+      "tests": 1276,
+      "passed": 1276,
+      "failed": 0,
+      "skipped": 0,
+      "success": true,
+      "testFiles": 86
+    }
+  },
+  "audits": {
+    "client": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "server": {
+      "info": 0,
+      "low": 0,
+      "moderate": 3,
+      "high": 0,
+      "critical": 0,
+      "total": 3
+    }
+  },
+  "lint": "passed",
+  "productionBuild": "passed with existing initial-chunk warning",
+  "diffCheck": "passed",
+  "databaseTarget": "restricted local medreach_test",
+  "externalProviders": "stripped/disabled or mocked",
+  "additionalFocusedRuns": "Overlapping focused runs are not counted as additional unique test passes"
+}

@@ -1,5 +1,7 @@
 # DocSentry feasibility — measured local review, 30 November 2026
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 **Decision: keep DocSentry disabled and disconnected from normal MedReach uploads.** A separate, authenticated, bounded **advisory** Python worker is technically feasible for a college-project demonstration after owner approval. Mandatory ML blocking and co-locating the current full pipeline with Node on a free instance are not recommended. No service was deployed, listening scanner started, real document scanned or MedReach dependency/configuration changed for this evaluation.
 
 This replaces the historical unmeasured report. Upload hardening and remaining format-validation limits are documented in [Upload security review](UPLOAD-SECURITY-REVIEW.md).

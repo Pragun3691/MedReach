@@ -1,5 +1,7 @@
 # Indian SMS OTP Provider Research & Setup Guide
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Mobile OTP verification in MedReach normalizes Indian numbers to E.164 (`+91[6-9]XXXXXXXXX`), stores OTP challenges using keyed HMAC-SHA256 (`OTP_HMAC_SECRET`), enforces a 60-second resend cooldown and 5-attempt limit, and clears `mobile_verified_at` whenever the mobile number changes.
 
 Real SMS delivery is **intentionally unconfigured** (`createUnconfiguredSmsProvider()`) and `REQUIRE_VERIFIED_MOBILE` defaults to `false`.
@@ -32,5 +34,5 @@ For this academic project deployment, paid live SMS delivery is **deferred as a 
 ## 4. Future Production Activation Checklist
 
 - Set a strong 32+ character `OTP_HMAC_SECRET` in `server/.env` (required in `NODE_ENV=production`).
-- Select and configure an approved SMS provider adapter in [delivery-provider.js](file:///c:/dev/MedReach/server/src/services/delivery-provider.js).
+- Select and configure an approved SMS provider adapter in [delivery-provider.js](../server/src/services/delivery-provider.js).
 - Keep `REQUIRE_VERIFIED_MOBILE=false` until real OTP delivery is verified, then enable staged enforcement (`REQUIRE_VERIFIED_MOBILE=true`).

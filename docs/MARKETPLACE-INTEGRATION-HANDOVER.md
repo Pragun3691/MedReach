@@ -1,5 +1,7 @@
 # Marketplace integration handover — M7.3B/C
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.
 
 The later `integrate/medreach-final` takeover, security remediation, host database recovery and verification results are recorded in [CENTRAL-INTEGRATION-VERIFICATION.md](CENTRAL-INTEGRATION-VERIFICATION.md). This handover remains historical feature-branch evidence, including earlier security findings and file inventories.

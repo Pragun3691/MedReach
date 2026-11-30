@@ -1328,7 +1328,6 @@
     }
   ],
   "limitations": [
-    "1440px request measured 1280px; unverified",
     "Some immediate screenshots lag resize; only measured widths count",
     "Per-page measurements do not prove complete accessibility or every interaction",
     "Doctor/Admin interfaces remain partly English"
@@ -1342,5 +1341,186 @@
     "Patient OTC cart and server price preview verified",
     "Local fake checkout dismissal preserved cart; refresh/retry created one mock-paid order",
     "Fixture-only order cancelled; UI shows Cancelled and Refund required; no refund initiated"
-  ]
+  ],
+  "final1440": [
+    {
+      "page": "/medicines",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Demo medicine marketplace",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctors",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Find a doctor",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/appointments",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "My Appointments",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/profile",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "MedReach Evaluation Patient (Fictional)",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/cart",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Your medicine cart",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/orders",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "My Orders",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/health-hub",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Health Education Articles",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/about",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "About MedReach",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/privacy",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Privacy and your documents",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/terms",
+      "role": "patient",
+      "clientWidth": 1425,
+      "heading": "Demonstration terms",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/appointments",
+      "role": "doctor",
+      "clientWidth": 1425,
+      "heading": "Appointments",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/availability",
+      "role": "doctor",
+      "clientWidth": 1425,
+      "heading": "Availability",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/verification",
+      "role": "doctor",
+      "clientWidth": 1425,
+      "heading": "Doctor verification",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/profile",
+      "role": "doctor",
+      "clientWidth": 1425,
+      "heading": "MedReach Evaluation Doctor (Fictional)",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/articles",
+      "role": "doctor",
+      "clientWidth": 1440,
+      "heading": "My Health Articles",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "page": "/doctor/articles/new",
+      "role": "doctor",
+      "clientWidth": 1425,
+      "heading": "New Health Article",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/admin/doctor-verifications",
+      "role": "admin",
+      "clientWidth": 1425,
+      "headerClipped": [],
+      "heading": "Doctor verification requests",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/admin/medicines",
+      "role": "admin",
+      "clientWidth": 1425,
+      "headerClipped": [],
+      "heading": "Manage fictional medicines",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/admin/medicine-orders",
+      "role": "admin",
+      "clientWidth": 1425,
+      "headerClipped": [],
+      "heading": "Manage simulated medicine orders",
+      "scrollWidth": 1425,
+      "width": 1440
+    },
+    {
+      "page": "/admin/refunds",
+      "role": "admin",
+      "clientWidth": 1440,
+      "headerClipped": [],
+      "heading": "Payment refund queue",
+      "scrollWidth": 1440,
+      "width": 1440
+    },
+    {
+      "page": "/admin/articles",
+      "role": "admin",
+      "clientWidth": 1440,
+      "headerClipped": [],
+      "heading": "Health Article Moderation",
+      "scrollWidth": 1440,
+      "width": 1440
+    }
+  ],
+  "viewportCorrection": "Initial rapid resize returned the preceding width. A separate settled retry verified actual 1440px across Patient, Doctor and Admin pages; earlier failed measurements retained.",
+  "headerBounds": {
+    "doctorAt360": "No visible header link/button bounding rectangle outside viewport",
+    "doctorAt1440": "All visible header links/buttons inside viewport",
+    "adminAt1440": "No clipped header links/buttons on five measured pages"
+  }
 }

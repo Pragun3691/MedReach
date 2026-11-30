@@ -1,5 +1,7 @@
 # Doctor verification implementation and local validation
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Current upload protections, actual regression/preservation evidence and remaining limits: [Upload security review](UPLOAD-SECURITY-REVIEW.md). DocSentry remains disabled; see [measured feasibility](docsentry-feasibility.md).
 
 This change is based on reviewed commit `4317579050e228b4f499938242e8aaf1f4b21c4c`, on branch `feat/admin-doctor-verification`. It preserves the registration validation UX. The note that a registration review patch was untracked records the worktree state at the time this document was written; it is historical, not an ongoing project instruction. Check the current worktree to determine that patch's present status.

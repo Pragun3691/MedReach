@@ -1,56 +1,42 @@
-# MedReach Deployment Readiness & Doctor Availability Guide
+# Offline deployment readiness and owner runbook
 
-> **Important:** The Render + Neon production deployment is **planned and not yet verified live**. Never run development seeds or test fixtures against production databases.
+**Render + Neon deployment is planned, not verified live.** No account, host, database or deployment service was contacted for this preparation. No actual hostname is asserted. The owner must review current platform plans, Node support, resource limits, service sleep behavior and migration-command availability before deployment; this document is not a claim about a purchased plan.
 
----
+## Proposed service settings
 
-## 1. Planned Render + Neon Architecture
-
-- **Build command:** `npm run install:deps && npm run build`
-- **Pre-deploy / Migration command:** `npm run migrate:production` (runs `node scripts/migrate.js production`, applying all pending forward-only migrations in `server/migrations/`).
-- **Start command:** `npm start` (serves both `/api/*` and the compiled `client/dist/` React SPA via `createFrontendRouter`).
-
-### Production Runtime Characteristics Verified in Code
-
-- **Proxy & Cookies (`server/src/app.js`, `server/src/session/session.js`):**
-  - `app.set('trust proxy', 1)` is enabled when `NODE_ENV=production`.
-  - Session cookies (`medreach.sid`) use `httpOnly: true`, `sameSite: 'lax'`, `secure: env.NODE_ENV === 'production'`, `maxAge: 24h`, backed by PostgreSQL (`connect-pg-simple` on `user_sessions`).
-- **Database TLS (`server/src/config/database.js`):**
-  - Non-local production hosts require `DATABASE_SSL=true` (`rejectUnauthorized: true`; optional `DATABASE_SSL_CA` PEM).
-  - URL query overrides (`sslmode`, `ssl`, etc.) in `DATABASE_URL` are rejected so TLS settings come strictly from `DATABASE_SSL` / `DATABASE_SSL_CA`.
-- **Durable Google OIDC Replay Protection (`1791100000000_add-durable-google-nonces.js`):**
-  - Google OIDC nonces are hashed (SHA-256) and stored in PostgreSQL (`google_auth_nonces`) and consumed atomically, surviving backend restarts and multi-worker instances.
-- **SPA History Routing (`server/src/middleware/frontend.js`):**
-  - Serves `client/dist/index.html` for all UI routes including `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/google/onboarding`, `/profile`, `/doctors`, `/doctor/*`, and `/admin/doctor-verifications`.
-
----
-
-## 2. Required Production Environment Variables
-
-| Variable | Purpose / Requirement |
+| Setting | Repository-supported value / condition |
 | --- | --- |
-| `NODE_ENV` | `production` |
-| `PORT` | Injected by Render (default `3000`) |
-| `DATABASE_URL` | Neon PostgreSQL connection string (no `?sslmode=` overrides) |
-| `DATABASE_SSL` | `true` for Neon |
-| `SESSION_SECRET` | Random secret (`>= 32` characters) |
-| `APP_BASE_URL` | Exact HTTPS public origin (e.g. `https://medreach.onrender.com`) for verification/reset links |
-| `OTP_HMAC_SECRET` | Random secret (`>= 32` characters) for keyed HMAC mobile OTP hashing |
-| `GOOGLE_CLIENT_ID` | Google Cloud OAuth Web Client ID (add production origin to Authorized JavaScript Origins) |
-| `BREVO_API_KEY` | Brevo Transactional Email API key |
-| `BREVO_SENDER_EMAIL` | Verified Brevo sender email |
-| `BREVO_SENDER_NAME` | Sender display name (e.g. `MedReach`) |
-| `REQUIRE_VERIFIED_EMAIL` | `false` initially; set `true` once Brevo delivery is verified live |
-| `REQUIRE_VERIFIED_MOBILE` | `false` until TRAI DLT + SMS OTP provider is configured and verified |
-| `JAAS_APP_ID`, `JAAS_API_KEY_ID`, `JAAS_PRIVATE_KEY_BASE64` | JaaS video consultation credentials |
+| Runtime | Node 24.20.0 locally verified; .node-version pins it. Confirm selected platform supports it |
+| Repository root | Root containing client/ and server/ |
+| Install/build | npm run install:deps && npm run build |
+| Start | npm start; Express serves API plus client/dist when NODE_ENV=production |
+| Health check | /api/health, liveness only; independently verify database/migration/provider readiness |
+| Migration | Owner-approved one-off npm run migrate:production before traffic, never a startup reset/seed |
+| Database | Chosen restricted PostgreSQL application role, verified external TLS, bounded pool and plan capacity |
+| Sessions | PostgreSQL user_sessions; HttpOnly/Secure/SameSite=Lax production cookie, trust proxy 1 |
+| Persistent binary data | PostgreSQL private documents/credentials and bounded article_cover_objects; no reliance on ephemeral local disk |
+| Public assets | Built static medicine and fictional Doctor WebP files |
+| Scheduler | Enable CDC refresh only on designated instance; recurring availability extender also runs while process is awake |
 
----
+Sleeping free web instances cause cold starts and missed interval opportunities; a 30-minute in-process timer is not a reliable scheduled worker. Do not purchase hosting or silently add a separate service. Decide explicitly whether best-effort cached news is sufficient for the college demo. Budget application/decoder memory, PostgreSQL blob quotas and backup size; DocSentry's measured 200–283 MiB pipeline must not be silently co-located.
 
-## 3. Why Doctors May Be Absent or Unavailable After Deployment
+## Preconditions
 
-1. **Production databases start empty:** `server/scripts/seed-public-discovery.js` (`npm run seed`) explicitly throws if `NODE_ENV === 'production'`. No doctors exist in a fresh Neon database until doctors register or are onboarded.
-2. **Approval gate (`publicDoctorRule`):** Public discovery (`GET /api/doctors`) only returns doctors where `u.role = 'doctor'`, `u.is_enabled = TRUE`, and `dv.status = 'approved'`. Newly registered doctors start in `pending` status and remain hidden until:
-   - They upload mandatory credential certificates (`registration_certificate`, `degree_certificate`, and `specialization_certificate` when specializations are listed), and
-   - An Admin (bootstrapped via `server/src/services/admin-bootstrap.service.js`) approves them in `/admin/doctor-verifications`.
-3. **Future availability slots required:** Approved doctors are still unbookable (`nextAvailableSlot: null`) until they create `availability_blocks` or recurring availability rules (extended by `recurring-availability-extender.job.js`).
-4. **Local development seed expiry:** In local development, `npm run seed` (`seed-public-discovery.js`) creates synthetic doctors with `nonLoginSeedHash` and one-time slots at `dayOffset: 1` and `dayOffset: 3`. After 3 days, those synthetic slots expire and doctors appear without upcoming slots unless new blocks are added.
+Resolve or explicitly accept the three moderate migration-tool advisories and initial-chunk warning. Review [feature status](FEATURE-STATUS.md), [security](SECURITY.md), [environment](ENVIRONMENT.md) and [integrations](INTEGRATIONS.md). Review real privacy/retention, consent, clinical/pharmacy/legal notices and public demonstration limitations. Never use real medical records for public evaluation.
+
+The existing local medreach_dev role is privileged (superuser/create-database/create-role). Do not reproduce that configuration remotely. The protected provisioner refuses privileged roles; arrange a least-privilege role/ownership/recovery plan deliberately. Existing local credentials and role were preserved. Restricted local test provisioning is verified; remote provisioning is not.
+
+## Exact manual sequence after owner approval
+
+1. Review the final local checkpoint, complete outstanding acceptance and inspect all outgoing commits/secrets. If the owner elects to publish this branch, the manual Git command is `git push origin integrate/medreach-final`. Never push backup branches; this command was not executed by the agent.
+2. In the owner's chosen hosting accounts, create/review the web service and intended PostgreSQL database. Configure the build/start/health settings above and the exact HTTPS APP_BASE_URL. Inject secrets through the authorized platform store; never paste them into issue bodies or Git. Keep TEST_DATABASE_URL absent from normal application execution.
+3. Set NODE_ENV=production, DATABASE_SSL=true, SESSION_SECRET, required Razorpay **Test Mode** policy and approved provider configuration. Remove database URL TLS/query overrides; retain certificate verification. Use ARTICLE_COVER_STORAGE_DRIVER=postgres. Leave DocSentry and live SMS disabled. Configure Google/Gmail/JaaS/webhook requirements from INTEGRATIONS.md.
+4. Before each pending migration, inspect SQL/effects, ordering/dependencies, data impact, reversibility and lock/resource needs. Confirm exact target identity, backup/recovery and owner approval for that specific operation. Take a private verified backup and perform a separate disposable restoration drill. Then run `npm run migrate:production` once as an authorized one-off task. Existing database version decides pending work; do not replay migrations manually.
+5. For an explicitly populated demonstration, prepare the private production-demo target/backup manifest. After exact owner authorization run `npm --prefix server run provision:demo -- --authorize-demo-provisioning --dry-run`, review, then the same command with --apply. These are separate from local-only seeds and startup. Review any partial module failure and repeat idempotently; never reset. See SYNTHETIC-DATA.md.
+6. Provision only the three dedicated evaluation accounts with the secure stdin helper and -AuthorizeDemoProvisioning. Distribute Admin access privately. Do not publish passwords or activate every non-login seed identity.
+7. Start the service. Verify health, actual DB identity/migrations, secure cookies behind the exact proxy, deep-link SPA fallback, static photos, document ownership/sharing/download headers and public article covers. Separately authorize provider Test Mode/email/video acceptance. Do not infer a live payment result from a browser callback or use real money.
+8. Decide scheduler ownership and verify best-effort refresh after cold start. Capture actual acceptance/results and deployment URL only when observed. Monitor errors, quotas, pending reconciliation/refunds and database capacity.
+
+## Recovery and rollback
+
+Stop affected traffic/provider jobs if an identity, migration or data-integrity issue appears. Preserve logs without secrets/medical content, database state, failed migration information and backup fingerprints. Prefer an additive corrective migration after review. Previous application code may be incompatible with newer schema; assess compatibility before reverting a service image. Never run migration down/reset on production. A restore is a separately approved exact-target destructive recovery operation; test it in a separate disposable database first. Do not restore a backup over development to make a test pass. See MAINTENANCE.md.

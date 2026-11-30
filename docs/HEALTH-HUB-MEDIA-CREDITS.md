@@ -1,5 +1,7 @@
 # Health Hub Media Credits & Licensing
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 All photographs bundled locally for the MedReach Health Hub (Demo Health Articles and Medical News) were individually verified for open-license reuse before downloading and converting to WebP.
 
 ## Health Article Demo Covers (`server/src/seed/assets/demo-covers/`)

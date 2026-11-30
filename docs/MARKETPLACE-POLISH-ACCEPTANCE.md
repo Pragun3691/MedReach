@@ -1,5 +1,7 @@
 # Marketplace polish acceptance — 30 November 2026
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Current medicine-payment implementation and verification: [Marketplace Razorpay Test Mode integration](MARKETPLACE-PAYMENT-INTEGRATION.md). Earlier simulation-only/proposed-payment statements below describe their original checkpoint. Required appointment payment enforcement and all production/provider restrictions remain in force.
 
 Starting checkpoint: `626233f`, branch `integrate/medreach-final`. This work resumes the interrupted working tree, preserving its changes and thirteen generated images. No image was regenerated. The central verification record remains the source for historical security and deployment findings; this report supersedes only the items explicitly verified below.

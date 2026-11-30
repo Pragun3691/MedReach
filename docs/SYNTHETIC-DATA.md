@@ -68,3 +68,7 @@ Admin: sign in privately → review pending/incomplete Doctor examples → inspe
 ## Verification boundary
 
 `demo-provisioning.integration.test.js` builds all 23 migrations in a unique restricted local test schema, verifies dry-run writes nothing, provisions all modules twice, checks ten published articles/covers and zero fabricated payment rows, verifies dedicated password hashes, preserves them on repeat and checks an incorrect target refusal. It cleans up only its own disposable schema. This does not establish remote provisioning or production readiness.
+
+## Observed local privilege blocker
+
+The existing medreach_dev development role was found to have superuser/create-database/create-role privileges during final verification. The new provisioner deliberately refuses it, including local planning, rather than weakening its least-privilege guard. No role, credential or development data was changed. Restricted medreach_tester provisioning passes in disposable schemas. Before local write provisioning or deployment, the owner must review database ownership/recovery and arrange an approved restricted role; do not copy the local privileged role configuration to production. This is an observed blocker, not a failed seed requiring reset.

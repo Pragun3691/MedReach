@@ -1,0 +1,16 @@
+# External integration boundaries
+
+Offline configuration preparation only. No production provider, Render or Neon access occurred during final stabilization. Preserve existing configured secrets. Never run delivery/payment/refund smoke commands as part of a disabled-provider acceptance run.
+
+| Integration | Actual application contract | Owner acceptance still required |
+| --- | --- | --- |
+| Google Identity Services | Browser obtains Web Client ID from runtime API; server validates ID token signature, issuer, audience and durable nonce; Patient and Doctor onboarding are supported; deliberate linking prevents role takeover | Configure exact local/HTTPS JavaScript origins for the chosen Web Client, authorized users/consent and any provider-required redirect URIs. The current GIS ID-token callback is not an invented server authorization-code redirect endpoint. Test both roles and linking privately |
+| Gmail API | Server-only OAuth client/refresh token and gmail.send adapter for verification, recovery and booking mail; sanitized delivery errors | Authorize intended sender privately, review consent/test-user/publication status, quotas and token expiry/revocation. Reauthorize invalid_grant safely; verify actual delivery/expiry and recovery before enforcing verification |
+| Brevo | Preserved alternative mail adapter | Use only if deliberately selected and sender verified; not an additional required provider |
+| Razorpay | Test Mode order creation, HMAC plus authoritative capture, raw signed webhook and refund reconciliation for appointments and medicines | Keep Test Mode credentials; configure independent webhook secret and /api/payments/webhooks/razorpay for payment.captured, payment.failed and refund.processed; verify duplicates/out-of-order/uncertain outcomes with authorized test transactions later. No live keys or external transactions here |
+| JaaS | Private RSA key signs short-lived appointment/role-scoped video JWTs | Configure matching app/key IDs and HTTPS origin; verify two-device audio/video and clinical lifecycle with synthetic users and consent. No real media session verified in final stabilization |
+| CDC RSS | Fixed-source bounded fetch/parser and cached news, optional 30-minute scheduler | Confirm designated awake worker, source policy/attribution and failure/retry behavior. Sleeping web instances cannot guarantee scheduled refresh |
+| SMS | Optional verification boundary and HMAC support | Real provider, delivery/DLT policy, budget and consent are deferred; keep REQUIRE_VERIFIED_MOBILE=false |
+| DocSentry | Experimental disabled client; no normal upload import | Owner-approved private advisory worker only after accuracy/privacy/auth/time/concurrency/resource controls; see measured feasibility |
+
+Use exact chosen origins, not example deployed hostnames. Never put Google/Gmail/Razorpay/JaaS signing secrets in client environment variables. Runtime API config exposes public identifiers only. Provider-dependent success remains unverified unless an actual authorized live/Test Mode environment was exercised and recorded. [Environment](ENVIRONMENT.md), [security](SECURITY.md), [deployment](deployment-readiness.md) and [payment architecture](MARKETPLACE-PAYMENT-INTEGRATION.md) contain the operator controls.

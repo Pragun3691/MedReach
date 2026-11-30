@@ -1,62 +1,44 @@
-# Final local stabilization progress
+# Final autonomous progress — verified local stabilization
 
-Started 30 November 2026 on `integrate/medreach-final` at `577f6534372c1c78c0d2e92373b0029eed6be1c3`, with a clean working tree. Work is sequential. No push, production connection, deployment, real provider transaction/delivery, paid service or mandatory DocSentry activation is authorized.
+Repository C:\dev\MedReach, branch integrate/medreach-final. Started30 November2026 at577f6534372c1c78c0d2e92373b0029eed6be1c3. Original changes were preserved; work proceeded locally without push/deployment/history rewriting. Latest completed implementation checkpoint before final documentation:afcea55.
 
-## Resume and safety
+## Safety and observed environment
 
-- Normal API paused during verification to stop background data changes; restore ordinary `npm start` before the final checkpoint. Existing Vite may remain running.
-- Confirmed local development: `postgres` / `medreach_dev` at 127.0.0.1:55459; 44 public tables and 23 migrations. Normal payment policy is enabled Razorpay Test Mode / required; DocSentry and normal TEST_DATABASE_URL are absent.
-- Non-secret baseline: `%TEMP%/medreach-final-release-baseline.json` (table counts/content hashes, environment-file hash). Never retrieve real medical blobs or print environment secrets.
-- Prior development backup verified readable and hash-matched: `postgres_dev_pre_medicine_payment_activation_1795985130883.dump`, SHA-256 `6e2dd75049ef6fe79357a53a99f2b94a40083f73afcbcedda6d75ade6c21304e`. It precedes the last additive payment migration; it is not a fresh final release backup.
-- Before database tests: verify explicit TEST_DATABASE_URL, actual local database and restricted role. Tests and acceptance fixtures use only disposable local schemas/databases. Preserve development fingerprints.
+- Existing development:127.0.0.1:55459/postgres, medreach_dev,44 public tables,23 migrations. No development migration/seed/reset/restore executed. Final44 table fingerprints and .env hash matched the stopped-runtime baseline before restart.
+- Destructive tests used only explicit restricted local medreach_test / medreach_tester. Actual database/role verified; no superuser/create-db/create-role privileges.
+- **Observed blocker:** medreach_dev itself has elevated superuser/create-db/create-role privileges. The new provisioner refuses it. Existing role/credentials were not changed; owner ownership/authentication/recovery review is required before local write provisioning or production. Do not weaken the guard.
+- Ordinary npm start restored on3000; health ok, payment enabled/Test Mode/required, no normal TEST_DATABASE_URL or DOCSENTRY_URL. The existing CDC scheduler resumed afterward; later news-cache metadata changes are normal runtime, not test writes.
+- Acceptance :3002 stopped; exact owned test schema removed under restricted identity checks. Intentional disposable records were32 synthetic users,11 articles,3 orders,2 local mock payment attempts; none added to development.
+- Fresh private custom-format development backup includes23 migrations and passed archive-list/SHA verification. Separate restoration drill remains owner work. See final-backup-verification.json; older pre-payment backup retained.
+- Raw reports/source metadata preserved outside Git at C:/Users/pragu/AppData/Local/Temp/medreach-final-release-evidence-7e3c464e5ce94319866874e4aaca9c2f/. Original non-secret baseline remains at host TEMP/medreach-final-release-baseline.json. Never retrieve medical blobs or print credentials.
 
-## Phase ledger
+## Phase disposition
 
-| Phase | State | Checkpoint/evidence |
-| --- | --- | --- |
-| 1. Review preceding work | Verified | 98 focused payment/upload/migration/database-safety/disabled-scanner tests passed, zero failures/skips. Actual restricted test identity verified first. |
-| 2. Completeness audit | Started | Feature status matrix added; footer routes fixed and modal focus regressions passed at f55a8a4. |
-| 3. DocSentry decision | Reviewed | Keep disabled; prior measured assessment and synthetic evidence retained. |
-| 4. UI/responsive acceptance | Pending | Shared dialog/route fixes verified; six requested widths still need actual measured browser acceptance. |
-| 5. Security/dependencies | Started | Registry still reports 3 moderate migration-tool advisories; latest node-pg-migrate 9.0.0 requires glob ~13.0.0, with no compatible fixed 13.x/minimatch 10.x release available. No forced update. |
-| 6. Coordinated synthetic data | Pending | Preserve 14 bookable fictional Doctors, 13 medicines/photos and 10 seeded articles; no development reseed without a specific safe reason. |
-| 7. Dedicated role provisioning | Pending | Secure stdin secrets, no hardcoded working password, no broad seed-account login enablement. |
-| 8. Deployment preparation | Pending | Offline plan/runbooks only; no Render/Neon access. |
-| 9. Canonical documentation | Pending | Review all Markdown/config examples, preserve historical incident evidence. |
-| 10. Handover/viva | Pending | Derive contributions/incidents from verified history. |
-| 11. Final regression | Pending | Full tests/lint/build/audits/migrations/seeds/browser and preservation comparison. |
-| 12. Local release checkpoint | Pending | Final review, secret scan, clean tree, readiness report and manual owner actions. |
+| Phase | State / actual evidence |
+| --- | --- |
+|1 Preceding work|Verified:98 focused preflight tests; configuration/backup/history reviewed; existing payments/uploads retained|
+|2 Completeness|Feature matrix completed; genuine footer-route/modal/seed-fixture defects corrected; unsupported/deferred functionality explicitly distinguished|
+|3 DocSentry|Final decision:disabled/disconnected; measured synthetic feasibility/source/model evidence retained, no real-document transmission|
+|4 UI/responsive|Recorded actual360/390/768/1024/1280/1440 widths across major role/public pages; no measured horizontal overflow; representative visual/header/focus checks. Earlier apparent1440 clamp was delayed resize, corrected by settled retry. Full all-state/WCAG/Hindi coverage remains qualified|
+|5 Security|Authentication/roles/CSRF/ownership/payments/uploads/RSS/provider/log/config boundaries reviewed; client audit0/server3 moderate; privileged development role refusal documented|
+|6 Synthetic provisioning|Coordinated guarded read-only plan and resumable module writes implemented/tested;14 fictional WebP portraits bundled,13 original medicine photos unchanged; no development apply. Current privileged local role is deliberately blocked|
+|7 Evaluation accounts|Secure stdin/Argon2id/idempotent three-role provisioning implemented and tested only in isolated schemas; existing accounts/passwords preserved, no public working passwords|
+|8 Deployment preparation|Offline Node/build/start/health/SPA/TLS/cookie/provider/scheduler/backup/migration/recovery runbooks prepared; no hosting/production access; owner approval and operational acceptance remain|
+|9 Documentation|Canonical README/API/schema/architecture/testing/environment/security/provisioning/integration/deployment/maintenance guides updated; dated reports retained/indexed;43 Markdown files' local links checked|
+|10 Handover/viva|Technical responsibility map, actual incidents/limits, contribution summary, test example, safe SQL and viva prepared;10 source/schema-derived Mermaid diagrams created, independent renderer/export not verified|
+|11 Final regression|850 client/1276 server passed, zero failures/skips; lint/build/diff check passed; fresh/upgrade/seed/payment/authorization/safety included;44-table/.env preservation and ordinary API restored|
+|12 Release checkpoint|Final report/evidence prepared; final outgoing-history and clean-tree audit in progress before final local report commit. No push/deploy authorized|
 
-## Decisions / findings
+## Local checkpoints
 
-- Historical `seed-public-discovery.js` is separate from the guarded synthetic seed; root `npm run seed` still points to that older workflow. Review and consolidate the public entry point without weakening existing local-only guards.
-- Older synthetic document seed bytes are signature-only and no longer satisfy the hardened upload validator. Replace seed fixtures with valid, clearly synthetic documents.
-- A fixed example URL in deployment docs is not an actual deployed hostname. Canonical docs must use explicit placeholders.
-- Existing local test results reported by the preceding checkpoint: 1,267 server / 844 client, zero failures/skips. These are historical evidence until fresh runs complete.
+- b0ec16d:preflight ledger.
+- f55a8a4:footer information routes and dialog focus.
+- c8c4fec:fourteen portraits, valid synthetic PDF, seed identity/concurrency safety.
+- afcea55:coordinated provisioning, private evaluation accounts and isolated browser evidence.
+- Final documentation and report checkpoints follow; exact final hash is returned in the final handover and available with git rev-parse HEAD.
 
-Update this ledger and create a meaningful local commit after each verified phase. If interrupted, resume from actual Git status and the latest ledger rather than restarting completed work.
+## Remaining owner gates and verification limits
 
-## Completeness / accessibility checkpoint
+Review privileged local role and least-privilege production setup; three moderate migration-tool advisories; real privacy/clinical/pharmacy/retention policy; independent restore/capacity/monitoring; chosen hosting/platform settings; real Google/Gmail/JaaS/authorized external Test Mode webhook/refund acceptance. Live SMS and mandatory ML stay disabled. Doctor/Admin Hindi and complete assistive-technology/all-state browser acceptance remain incomplete. Initial bundle-size warning remains. No actual deployment URL or provider success is invented.
 
-Added a module status matrix, repaired three broken footer routes with bilingual demonstration notices, localized common loading/confirmation text, and added keyboard containment/restoration to appointment dialogs. Fresh focused client checks: 80 existing tests plus 5 new tests passed. Root lint and git diff --check passed. All-role and six-width browser acceptance remains unverified.
-
-
-## Portrait / seed work in progress
-
-All 14 requested fictional portraits generated with built-in imagegen, visually reviewed and saved as 512 x 512 WebP under client/public/images/doctors. Prompt provenance is docs/evidence/doctor-portrait-prompts.json. No medicine images regenerated. Public Doctor DTO now identifies seeded fictional accounts without exposing emails; directory/profile display explicit fictional qualification/clinic notices and map portraits only for marked records. Existing custom portraits retain precedence.
-
-Full client suite before portrait integration: 849 passed, zero failures/skips. Seed fixture now structurally valid and visibly synthetic; transaction advisory lock and role/name/non-login identity collision checks added. Three focused seed/PDF tests passed on verified restricted medreach_test role. No development seed executed. Portrait integration focused checks and subsequent full regression must finish before claiming final acceptance.
-
-Portrait integration verification: 49 server public-Doctor API/repository tests passed with loopback sockets permitted; the first sandboxed attempt was blocked by EACCES, then rerun successfully without weakening tests. Portrait mapping test passed. Lint/build checked before checkpoint. No development writes.
-
-
-## Coordinated provisioning / accounts / browser checkpoint
-
-Coordinated provisioning and secure stdin role-account commands implemented; seven focused provisioning/seed regressions passed. Root seed now defaults to guarded read-only planning. Legacy local-only guards retained. Full server suite: 1,275 passed, zero failures/skips, with explicit restricted medreach_test target. No development seed or migration performed.
-
-Browser acceptance uses a new task-owned loopback :3002 harness and isolated mr_provision_browser_1983d17036f44c189ea0a09e46528671 schema. Actual measured widths 360/390/768/1024/1280 across major Patient/Doctor/Admin/public pages show no document horizontal overflow. 1440 clamped to1280: unverified. Raw measurements include unsuccessful requested widths and retries rather than hiding them. Settled screenshots and detailed limitations in docs/evidence/final-responsive-acceptance.json. Fourteen portraits and twelve active medicine WebP assets loaded. Synthetic article draft/submission/Admin publication and confirmation focus verified. Cross-tab logout verified. OTC cart/price preview, local fake payment dismissal-refresh-retry, one mock capture and order cancellation/refund-required UI verified. No external payment/refund. Password-login browser acceptance is not implied by fixture-only role entry.
-
-Acceptance server is still running for remaining checks; stop it and drop only its disposable schema before finalizing. Dedicated evaluation accounts exist only inside that test schema, not development. Remaining work: seed incomplete-example category correction, final safety/security review, canonical docs/diagrams/handover, final client regression and fingerprint comparison, secret-history review and restoring ordinary API.
-
-New seed installations now explicitly create two missing_credentials records with null submission/registration fields, rather than two invalid pending submissions. Existing development rows are preserved. Focused provisioning/seed checks passed again after this correction.
-
+Continue only independent safe local work if interrupted. Do not rerun migrations/seeds or regenerate images. Consult FINAL-RELEASE-READINESS.md and actual Git status rather than restarting the task.

@@ -27,7 +27,7 @@ export async function verifyProvisioningTarget(pool, manifest) {
     FROM pg_roles WHERE rolname=current_user`)).rows[0]
   if (!identity || identity.db !== manifest.database || identity.role !== manifest.role || identity.schema !== manifest.schema || identity.port !== manifest.port || identity.rolsuper || identity.rolcreatedb || identity.rolcreaterole) throw new Error('Connected provisioning identity or privileges are unsafe.')
   if (manifest.mode === 'test') await assertConnectedTestDatabase(pool)
-  if (manifest.mode === 'local' && identity.address !== '127.0.0.1') throw new Error('Local provisioning must use loopback.')
+  if (manifest.mode === 'local' && identity.address?.split('/')[0] !== '127.0.0.1') throw new Error('Local provisioning must use loopback.')
   const migrations = (await pool.query('SELECT name FROM pgmigrations ORDER BY id')).rows.map(row => row.name)
   if (migrations.length !== 23 || migrations.at(-1) !== '1792600000000_add-medicine-payments') throw new Error('Apply and verify all 23 ordered migrations separately before provisioning.')
   return { database: identity.db, role: identity.role, schema: identity.schema, migrations: migrations.length }

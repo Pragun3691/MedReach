@@ -1,5 +1,7 @@
 # Marketplace Razorpay Test Mode integration
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Local integration on 30 November 2026, starting at `beea4273e4c9285b05d1ccf1e54685a42e51c5c1` on `integrate/medreach-final`. Recovery branch: `backup/pre-marketplace-payments`. This report supersedes the earlier proposed-only medicine payment architecture. It does not establish production readiness or external Razorpay acceptance.
 
 ## Architecture and data

@@ -1,6 +1,8 @@
 # Brevo Transactional Email Setup (Local Development)
 
-MedReach uses Brevo's REST API (`POST https://api.brevo.com/v3/smtp/email`) via native `fetch` in [delivery-provider.js](file:///c:/dev/MedReach/server/src/services/delivery-provider.js) for email verification and password reset emails.
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
+MedReach uses Brevo's REST API (`POST https://api.brevo.com/v3/smtp/email`) via native `fetch` in [delivery-provider.js](../server/src/services/delivery-provider.js) for email verification and password reset emails.
 
 ## 1. Configure Brevo
 

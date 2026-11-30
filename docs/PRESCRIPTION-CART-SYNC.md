@@ -1,5 +1,7 @@
 # Automatic prescription-to-cart synchronization
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 ## M7.3A corrections — current behavior
 
 Current coordination, file classification and preservation-oriented verification are in [MARKETPLACE-INTEGRATION-HANDOVER.md](MARKETPLACE-INTEGRATION-HANDOVER.md). Use its two-pass commands instead of the older configured full-server command below: default HTTP session stores can write/prune public demonstration sessions. The original table/commands below remain historical evidence/instructions, not newly executed verification.

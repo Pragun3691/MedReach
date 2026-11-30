@@ -38,3 +38,9 @@ DocSentry remains disabled: the measured PDF-only statistical classifier produce
 ## Secret review
 
 Ignore real `.env`, OAuth token files, backups, real medical documents, private manifests and temporary reports. Review the **entire outgoing history**, not just HEAD. Fixture-shaped keys must be demonstrably fake and usable only in isolated tests; never whitelist real provider prefixes indiscriminately. Never log request tokens, medical bodies, passwords, signing material or database URLs. Report candidate locations/counts without printing candidate values. A pattern scan is useful evidence, not a guarantee that every secret format is detected.
+
+## Observed local privilege blocker
+
+The existing medreach_dev development role was found to have superuser/create-database/create-role privileges during final verification. The new provisioner deliberately refuses it, including local planning, rather than weakening its least-privilege guard. No role, credential or development data was changed. Restricted medreach_tester provisioning passes in disposable schemas. Before local write provisioning or deployment, the owner must review database ownership/recovery and arrange an approved restricted role; do not copy the local privileged role configuration to production. This is an observed blocker, not a failed seed requiring reset.
+
+Primary advisory identifiers from the npm audit: [glob cancellation traversal](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) and [minimatch globparts amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249). node-pg-migrate is the affected direct dependency chain. Client audit: zero findings; server: three moderate, zero high/critical.

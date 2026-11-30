@@ -1,5 +1,7 @@
 # Indian Administrative Location Reference Dataset
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 ## Official Source
 
 - **Primary Authority**: Local Government Directory (LGD), Ministry of Panchayati Raj, Government of India (`https://lgdirectory.gov.in`).

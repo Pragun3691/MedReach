@@ -5,7 +5,7 @@
   "assets": [
     {
       "file": "client/public/images/doctors/demo-aditi.webp",
-      "prompt": "Fictional Indian woman aged late 30s, navy blouse and white coat, cream/teal clinic, natural head-and-shoulders professional profile photograph; no real person reference, logos, text or insignia."
+      "prompt": "Use case: photorealistic-natural. Create one square professional profile photograph of an entirely fictional Indian woman doctor in her late 30s, warm medium-brown skin, dark eyes, black shoulder-length hair tied back, small silver stud earrings, navy blouse beneath a white coat. Natural calm welcoming expression, head and shoulders with generous headroom, soft daylight and softly blurred cream/teal clinic background. For a fictional college-project medical directory, not based on any real person. No text, logo, watermark, medical insignia or credentials. Photographic realism, respectful natural skin texture."
     },
     {
       "file": "client/public/images/doctors/demo-rohan.webp",

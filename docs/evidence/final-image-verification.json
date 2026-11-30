@@ -1,0 +1,248 @@
+{
+  "date": "2026-11-30",
+  "assets": [
+    {
+      "group": "medicine",
+      "file": "demo-01-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-02-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-03-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-04-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-05-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-06-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-07-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-08-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-09-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-10-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-11-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-12-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "medicine",
+      "file": "demo-13-photo.webp",
+      "width": 960,
+      "height": 960,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": true
+    },
+    {
+      "group": "doctor",
+      "file": "demo-aditi.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-ananya.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-arjun.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-deepika.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-farah.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-harish.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-meera.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-nandini.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-priya.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-rajeev.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-rohan.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-siddharth.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-sneha.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    },
+    {
+      "group": "doctor",
+      "file": "demo-vikramjit.webp",
+      "width": 512,
+      "height": 512,
+      "format": "webp",
+      "decoded": true,
+      "originalMedicinePreserved": null
+    }
+  ]
+}

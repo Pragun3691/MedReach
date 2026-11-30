@@ -1,5 +1,7 @@
 # Upload security review — 30 November 2026
 
+> Final release documentation navigation: this feature guide/report is preserved as dated engineering evidence. Current integrated commands, provisioning, deployment status and verification are indexed in [INDEX.md](INDEX.md); [FINAL-RELEASE-READINESS.md](FINAL-RELEASE-READINESS.md) records the final checkpoint. Historical simulation, storage and test-count descriptions below must be read with their dated integration updates.
+
 Starting checkpoint: `43d6a4a5c7ebf4121451bc6982dfd0bc2f755415`, branch `integrate/medreach-final`; working tree initially clean. Scope: Patient documents, Doctor credential documents and Health Hub covers. No new MedReach dependency, migration, storage service or scanner integration is introduced.
 
 ## Existing protections found before changes
