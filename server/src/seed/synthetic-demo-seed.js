@@ -1,7 +1,8 @@
 import { specializationSeeds } from './public-discovery-data.js'
+import { createSyntheticDemoPdf } from './synthetic-document.js'
 
 const NON_LOGIN_SEED_HASH = '$argon2id$v=19$m=65536,t=3,p=1$ZGV2ZWxvcG1lbnQtc2VlZA$bm90LXVzZWQtZm9yLWxvZ2lu'
-const SYNTHETIC_PDF_BYTES = Buffer.from('%PDF-1.4\n% MedReach Synthetic Demonstration Document\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n', 'utf8')
+const SYNTHETIC_PDF_BYTES = createSyntheticDemoPdf()
 
 const SEED_ADMIN = {
   fullName: 'Dr. Kavita Nair (Demo Admin)',
@@ -74,8 +75,12 @@ function build30MinSlots(startAt, endAt) {
 }
 
 async function upsertUser(client, { fullName, email, role, isEnabled = true }) {
-  const existing = await client.query('SELECT id FROM users WHERE email = $1', [email])
+  const existing = await client.query('SELECT id, full_name, role, password_hash FROM users WHERE email = $1', [email])
   if (existing.rowCount > 0) {
+    const user = existing.rows[0]
+    if (user.role !== role || user.full_name !== fullName || user.password_hash !== NON_LOGIN_SEED_HASH) {
+      throw new Error('Synthetic seed identity collision; existing user preserved. Use dedicated evaluation provisioning for interactive accounts.')
+    }
     return { id: Number(existing.rows[0].id), created: false }
   }
   const inserted = await client.query(
@@ -192,6 +197,7 @@ export async function runSyntheticDemoSeed(pool, { dryRun = false } = {}) {
 
   try {
     await client.query('BEGIN')
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('medreach-synthetic-demo-v1'))")
 
     const { id: adminId } = await upsertUser(client, { ...SEED_ADMIN, role: 'admin' })
 

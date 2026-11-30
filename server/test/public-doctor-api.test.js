@@ -64,6 +64,14 @@ function createSearchBackedServices() {
 }
 
 describe('public doctor API', () => {
+  it('exposes only the demonstration marker, not the private account email', async () => {
+    const service = createPublicDoctorService({ findById: async () => ({ ...rohanRow, is_demonstration: true, email: 'private@example.test' }) })
+    const doctor = await service.getById(20)
+    expect(doctor.isDemonstration).toBe(true)
+    expect(doctor).not.toHaveProperty('email')
+    const ordinary = createPublicDoctorService({ findById: async () => rohanRow })
+    expect((await ordinary.getById(20)).isDemonstration).toBe(false)
+  })
   it('validates and forwards doctor-search filters', async () => {
     const services = createServices()
     const app = createApp(services)

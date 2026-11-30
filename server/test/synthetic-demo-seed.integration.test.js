@@ -72,4 +72,12 @@ describe.skipIf(!hasDatabase)('Synthetic demonstration seed idempotency', () => 
     `)
     expect(countsAfterSecond.rows[0]).toEqual(countsAfterFirst.rows[0])
   })
+
+  it('refuses an existing unrelated identity and rolls back without promoting it', async () => {
+    await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES('Existing Patient','seed.demo.admin@medreach.example.test','unusable','patient')")
+    await expect(runSyntheticDemoSeed(pool)).rejects.toThrow('identity collision')
+    const users = await pool.query('SELECT role,full_name FROM users')
+    expect(users.rows).toEqual([{ role: 'patient', full_name: 'Existing Patient' }])
+    expect((await pool.query('SELECT count(*)::int AS count FROM doctor_profiles')).rows[0].count).toBe(0)
+  })
 })

@@ -151,10 +151,11 @@ export function DoctorProfilePage() {
                     <path d="M10 2.5 16 5v4.4c0 3.7-2.4 6.5-6 8.1-3.6-1.6-6-4.4-6-8.1V5l6-2.5Z" strokeLinejoin="round" />
                     <path d="m7 10 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  {t('profile.verified')}
+                  {doctor.isDemonstration ? t('doctorCard.demonstration') : t('profile.verified')}
                 </span>
               </div>
-              <p className="doctor-profile-specialization">{doctor.specializations.map(item => specializationDisplayName(language, item.name)).join(' · ')}</p>
+              {doctor.isDemonstration && <p className="mt-2 text-sm text-[#246B59]">{t('doctorCard.fictionalNotice')}</p>}
+        <p className="doctor-profile-specialization">{doctor.specializations.map(item => specializationDisplayName(language, item.name)).join(' · ')}</p>
               <div className="doctor-profile-summary">
                 {doctor.qualification && <span>{doctor.qualification}</span>}
                 <span>{t('profile.yearsExperience', { years: new Intl.NumberFormat(locale).format(doctor.experienceYears) })}</span>

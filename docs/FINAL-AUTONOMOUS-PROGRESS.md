@@ -15,9 +15,9 @@ Started 30 November 2026 on `integrate/medreach-final` at `577f6534372c1c78c0d2e
 | Phase | State | Checkpoint/evidence |
 | --- | --- | --- |
 | 1. Review preceding work | Verified | 98 focused payment/upload/migration/database-safety/disabled-scanner tests passed, zero failures/skips. Actual restricted test identity verified first. |
-| 2. Completeness audit | Started | Existing seeds/docs/routes inventoried; canonical status matrix pending. |
+| 2. Completeness audit | Started | Feature status matrix added; footer routes fixed and modal focus regressions passed at f55a8a4. |
 | 3. DocSentry decision | Reviewed | Keep disabled; prior measured assessment and synthetic evidence retained. |
-| 4. UI/responsive acceptance | Pending | Six requested widths must be measured, never assumed from override requests. |
+| 4. UI/responsive acceptance | Pending | Shared dialog/route fixes verified; six requested widths still need actual measured browser acceptance. |
 | 5. Security/dependencies | Started | Registry still reports 3 moderate migration-tool advisories; latest node-pg-migrate 9.0.0 requires glob ~13.0.0, with no compatible fixed 13.x/minimatch 10.x release available. No forced update. |
 | 6. Coordinated synthetic data | Pending | Preserve 14 bookable fictional Doctors, 13 medicines/photos and 10 seeded articles; no development reseed without a specific safe reason. |
 | 7. Dedicated role provisioning | Pending | Secure stdin secrets, no hardcoded working password, no broad seed-account login enablement. |
@@ -39,4 +39,13 @@ Update this ledger and create a meaningful local commit after each verified phas
 ## Completeness / accessibility checkpoint
 
 Added a module status matrix, repaired three broken footer routes with bilingual demonstration notices, localized common loading/confirmation text, and added keyboard containment/restoration to appointment dialogs. Fresh focused client checks: 80 existing tests plus 5 new tests passed. Root lint and git diff --check passed. All-role and six-width browser acceptance remains unverified.
+
+
+## Portrait / seed work in progress
+
+All 14 requested fictional portraits generated with built-in imagegen, visually reviewed and saved as 512 x 512 WebP under client/public/images/doctors. Prompt provenance is docs/evidence/doctor-portrait-prompts.json. No medicine images regenerated. Public Doctor DTO now identifies seeded fictional accounts without exposing emails; directory/profile display explicit fictional qualification/clinic notices and map portraits only for marked records. Existing custom portraits retain precedence.
+
+Full client suite before portrait integration: 849 passed, zero failures/skips. Seed fixture now structurally valid and visibly synthetic; transaction advisory lock and role/name/non-login identity collision checks added. Three focused seed/PDF tests passed on verified restricted medreach_test role. No development seed executed. Portrait integration focused checks and subsequent full regression must finish before claiming final acceptance.
+
+Portrait integration verification: 49 server public-Doctor API/repository tests passed with loopback sockets permitted; the first sandboxed attempt was blocked by EACCES, then rerun successfully without weakening tests. Portrait mapping test passed. Lint/build checked before checkpoint. No development writes.
 
