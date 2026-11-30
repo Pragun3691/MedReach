@@ -36,6 +36,20 @@ This route inventory is derived from `server/src/app.js`, `server/src/routes/`, 
 | GET | `/auth/me` | Authenticated | Returns current session user. |
 | GET | `/auth/csrf` | Authenticated | Issues/returns a session-bound CSRF token with `Cache-Control: no-store`. |
 
+| GET | /auth/verification-status | Authenticated | Current contact verification state; no-store |
+| PATCH | /auth/contact | Authenticated + CSRF | Guarded contact updates |
+| POST | /auth/verify-email/request | Authenticated + CSRF | Rate-limited verification delivery when configured |
+| POST | /auth/verify-email/confirm | Token-authenticated public flow | Consume valid expiring challenge; separate rate limit |
+| POST | /auth/verify-mobile/request | Authenticated + CSRF | Optional OTP boundary; live SMS deferred |
+| POST | /auth/verify-mobile/confirm | Authenticated + CSRF | Bounded challenge verification |
+| POST | /auth/forgot-password | Public rate-limited | Enumeration-safe recovery request |
+| POST | /auth/reset-password | Valid recovery token + rate limit | Single-use password reset |
+| GET | /auth/google/config | Public no-store | Public client configuration and session-bound nonce |
+| POST | /auth/google | Public rate-limited | Verify Google ID token, intended role and nonce |
+| POST | /auth/google/link | Patient/Doctor + CSRF | Deliberate identity linking |
+| POST | /auth/google/complete-onboarding | Incomplete Patient + CSRF | Complete required Patient profile |
+| POST | /auth/google/complete-doctor-onboarding | Incomplete Doctor + CSRF | Complete Doctor profile; does not grant approval |
+
 Registration and login request schemas are in `server/src/validation/auth.schemas.js`; the route definitions do not accept a client-selected role.
 
 ## Doctor verification and Admin review
@@ -50,6 +64,18 @@ Registration and login request schemas are in `server/src/validation/auth.schema
 | POST | `/admin/doctor-verifications/:verificationId/reject` | Admin + CSRF | Body includes `version` and a nonblank `reason` (maximum 2,000 characters). |
 
 These routes set `Cache-Control: no-store`. See [doctor verification](doctor-verification.md) for state transitions, review history, and bootstrap guidance. The bootstrap CLI is not an HTTP endpoint.
+
+### Private Doctor credential documents
+
+| Method | Path | Access / behavior |
+| --- | --- | --- |
+| GET, POST | /doctors/me/verification/documents | Doctor owner; POST requires CSRF, X-Credential-Type, X-Document-Filename and raw bounded PDF/JPEG/PNG |
+| GET | /doctors/me/verification/documents/:documentId/download | Doctor owner, audited attachment |
+| DELETE | /doctors/me/verification/documents/:documentId | Doctor owner + CSRF; approved credential locks apply |
+| GET | /admin/doctor-verifications/:verificationId/documents | Admin verification-scoped list |
+| GET | /admin/doctor-verifications/:verificationId/documents/:documentId/download | Admin verification-scoped audited attachment |
+
+Credentials remain private PostgreSQL blobs, separate from Patient documents. Shared validator/2 MiB/resource/quota/download rules are described in UPLOAD-SECURITY-REVIEW.md. Exact header/type/state schemas remain authoritative in doctor-credential.routes.js and services.
 
 ## Doctor availability
 

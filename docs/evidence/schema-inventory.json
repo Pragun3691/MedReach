@@ -3180,5 +3180,275 @@
       "nullable": false,
       "unique_child": false
     }
+  ],
+  "primaryKeys": [
+    {
+      "table_name": "account_verification_challenges",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "appointment_document_shares",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "appointments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_categories",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_cover_objects",
+      "columns": [
+        "key"
+      ]
+    },
+    {
+      "table_name": "article_moderation_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "article_revisions",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "availability_blocks",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "availability_exceptions",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "booking_payments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "consultation_prescription_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "consultations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_credential_audit_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_credential_documents",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_profiles",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table_name": "doctor_specializations",
+      "columns": [
+        "doctor_id",
+        "specialization_id"
+      ]
+    },
+    {
+      "table_name": "doctor_verification_reviews",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "doctor_verifications",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "document_audit_logs",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "google_auth_nonces",
+      "columns": [
+        "nonce_hash"
+      ]
+    },
+    {
+      "table_name": "health_articles",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medical_news_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medical_news_sources",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_entitlement_reservations",
+      "columns": [
+        "payment_id",
+        "prescription_item_id"
+      ]
+    },
+    {
+      "table_name": "medicine_inventory_reservations",
+      "columns": [
+        "payment_id",
+        "medicine_id"
+      ]
+    },
+    {
+      "table_name": "medicine_order_items",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_orders",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_payment_webhook_events",
+      "columns": [
+        "event_id"
+      ]
+    },
+    {
+      "table_name": "medicine_payments",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicine_prescription_allocations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "medicines",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "notifications",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "password_reset_tokens",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "patient_documents",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "patient_profiles",
+      "columns": [
+        "user_id"
+      ]
+    },
+    {
+      "table_name": "payment_webhook_events",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "pgmigrations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "recurring_availability_rules",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "slots",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "specialization_search_terms",
+      "columns": [
+        "specialization_id",
+        "term"
+      ]
+    },
+    {
+      "table_name": "specializations",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "user_external_identities",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "table_name": "user_sessions",
+      "columns": [
+        "sid"
+      ]
+    },
+    {
+      "table_name": "users",
+      "columns": [
+        "id"
+      ]
+    }
   ]
 }

@@ -11,5 +11,12 @@
   "environmentFileUnchanged": true,
   "normalPaymentEnforcement": "required",
   "normalTestDatabaseUrlAbsent": true,
-  "docSentryUrlAbsent": true
+  "docSentryUrlAbsent": true,
+  "stdinInclusiveRegressionComparison": {
+    "baselineCapturedAt": "2026-11-30T03:47:07.195Z",
+    "verifiedAt": "2026-11-30T03:50:48.418Z",
+    "tablesCompared": 44,
+    "changedTables": [],
+    "normalApiRemainedRunning": true
+  }
 }

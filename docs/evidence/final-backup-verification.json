@@ -6,5 +6,6 @@
   "target": "127.0.0.1:55459/postgres",
   "restoreListVerified": true,
   "restorationDrillPerformed": false,
-  "migrations": 23
+  "migrations": 23,
+  "provisioningBackupVerifierPassed": true
 }

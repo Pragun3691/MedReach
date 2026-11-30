@@ -11,12 +11,12 @@
       "testFiles": 62
     },
     "server": {
-      "tests": 1276,
-      "passed": 1276,
+      "success": true,
+      "tests": 1279,
+      "passed": 1279,
       "failed": 0,
       "skipped": 0,
-      "success": true,
-      "testFiles": 86
+      "testFiles": 87
     }
   },
   "audits": {
@@ -42,5 +42,5 @@
   "diffCheck": "passed",
   "databaseTarget": "restricted local medreach_test",
   "externalProviders": "stripped/disabled or mocked",
-  "additionalFocusedRuns": "Overlapping focused runs are not counted as additional unique test passes"
+  "additionalFocusedRuns": "Focused stdin/guard runs overlap the final full server suite; not counted as extra unique passes"
 }

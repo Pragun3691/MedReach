@@ -6,44 +6,44 @@
 
 - Integrated prior appointment/Marketplace Test Mode payments and upload-hardening work reviewed; paid appointments remain fail-closed, free booking remains supported.
 - Footer About/Privacy/Terms routes repaired in English/Hindi; shared loading/dialog labels localized; appointment dialogs use stable keyboard focus containment/restoration with regressions.
-- Fourteen distinct fictional Doctor photographs bundled at 512×512 WebP, mapped only to marked demonstration identities; custom portraits retain precedence. Directory/profile display explicit fictional qualification/clinic notices. Original thirteen medicine WebP assets were preserved byte-for-byte and all27 assets decoded successfully.
+- Fourteen distinct fictional Doctor photographs bundled at 512×512 WebP, mapped only to marked demonstration identities; custom portraits retain precedence. Directory/profile display explicit fictional qualification/clinic notices. Original thirteen medicine WebP assets were preserved byte-for-byte and all 27 assets decoded successfully.
 - Multi-module provisioning prepares fourteen approved fictional Doctors, pending/rejected/incomplete examples, five fictional Patients, dynamically dated availability, valid labelled synthetic PDFs/documents/shares, free clinical records, thirteen medicines, ten English/Hindi articles with durable covers and two simulated historical orders. No successful provider captures are fabricated.
 - Secure stdin provisioning prepares three dedicated evaluation accounts, with Argon2id, distinct private passwords, idempotent preservation and no broad seed-account login enablement. The dedicated approved evaluation Doctor is additional to the fourteen non-login seed Doctors.
-- Separate protected production-demo command requires explicit authorization, target identity, restricted role, verified TLS, migration level and fresh target-bound backup confirmation. Legacy local-only seed guards remain intact; no startup seeding.
+- Separate protected production-demo command requires explicit authorization, target identity, restricted role, verified TLS, migration level and fresh target-bound backup confirmation. Legacy Marketplace/Health Hub local-only seed guards remain intact; the older public-discovery command now also delegates to the protected coordinator. A no-manifest dry-run was explicitly refused before connection. No startup seeding.
 - Canonical README/environment/API/schema/architecture/testing/security/integrations/deployment/maintenance/provisioning guides, ten Mermaid diagrams, technical handover/viva and mandatory AGENTS safeguards updated. Detailed historical testing/audit/incident evidence retained and indexed.
 
 ## Actual final regression
 
 | Check | Actual result |
 | --- | --- |
-| Complete frontend | **850 passed**, 0 failed, 0 skipped;62 test files |
-| Complete backend | **1,276 passed**, 0 failed, 0 skipped;86 test files |
+| Complete frontend | **850 passed**, 0 failed, 0 skipped; 62 test files |
+| Complete backend | **1,279 passed**, 0 failed, 0 skipped; 87 test files |
 | Focused follow-up | Five provisioning-guard tests passed after replacing a literal target with constructed fixture data; overlapping, not additional unique cases |
 | Lint | Client and server passed |
 | Production build | Passed; initial JS chunk approximately934.17 kB /241.56 kB gzip, existing size warning remains |
-| npm audit | Client0; server3 moderate,0 high/critical |
+| npm audit | Client 0; server 3 moderate, 0 high/critical |
 | Migration regressions | Fresh23, upgrade22→23 with prior row/relationship fingerprints, repeat no-op; included in full suite |
 | Provisioning regressions | Guard refusal, read-only planning, multi-module idempotency, password preservation and zero fabricated payment rows; included in full suite |
 | Payment/security regressions | Capture/idempotency/recovery, stock/Rx concurrency, authorization/ownership/CSRF, upload formats/limits/headers and database safety; included in full suite |
 | git diff --check | Passed before checkpoint; final clean-tree review recorded by Git |
 
-Reports are summarized in [regression evidence](evidence/final-regression-summary.json). Destructive tests used only explicit local medreach_test with restricted medreach_tester, verified non-superuser/no create-db/no create-role. Providers were stripped, disabled or local fakes. No test was weakened or skipped to obtain a pass. Full raw reports remain outside Git in the private temporary evidence directory.
+Reports are summarized in [regression evidence](evidence/final-regression-summary.json). Destructive tests used only explicit local medreach_test with restricted medreach_tester, verified non-superuser/no create-db/no create-role. Providers were stripped, disabled or local fakes. No test was weakened or skipped to obtain a pass. Full raw reports remain outside Git in the private temporary evidence directory. The final stdin-inclusive run passed all 1,279 server tests, and all 44 development fingerprints matched its post-restart baseline afterward.
 
 ## Browser and image acceptance
 
-Measured actual360/390/768/1024/1280/1440px widths across the recorded major Patient, Doctor and Admin pages. No document horizontal overflow was measured. Initial rapid resize attempts returned a preceding width; the separate settled retry verified1440 across all recorded role workspaces. Earlier unsuccessful measurements remain in [responsive evidence](evidence/final-responsive-acceptance.json). Header bounding checks found no clipped Doctor links/buttons at360/1440 or Admin links/buttons on five1440px pages. Representative settled screenshots are linked from README.
+Measured actual 360/390/768/1024/1280/1440px widths across the recorded major Patient, Doctor and Admin pages. No document horizontal overflow was measured. Initial rapid resize attempts returned a preceding width; the separate settled retry verified1440 across all recorded role workspaces. Earlier unsuccessful measurements remain in [responsive evidence](evidence/final-responsive-acceptance.json). Header bounding checks found no clipped Doctor links/buttons at 360/1440 or Admin links/buttons on five 1440px pages. Representative settled screenshots are linked from README.
 
-Verified in a loopback-only disposable test schema: all14 Doctor portraits across pagination;12 active medicine photos (inactive thirteenth preserved and decoded); Patient OTC cart/server price preview; local fake checkout dismissal/cart preservation, refresh/retry and one mock capture/order; order cancellation with Refund required and no refund call; Doctor article draft/submission and Admin publication; moderation dialog initial focus/Shift+Tab wrap; cross-tab logout redirecting both tabs. Bilingual public notice reflow was measured. Fixture-only role entry does not prove browser password login; that remains automated coverage here.
+Verified in a loopback-only disposable test schema: all 14 Doctor portraits across pagination;12 active medicine photos (inactive thirteenth preserved and decoded); Patient OTC cart/server price preview; local fake checkout dismissal/cart preservation, refresh/retry and one mock capture/order; order cancellation with Refund required and no refund call; Doctor article draft/submission and Admin publication; moderation dialog initial focus/Shift+Tab wrap; cross-tab logout redirecting both tabs. Bilingual public notice reflow was measured. Fixture-only role entry does not prove browser password login; that remains automated coverage here.
 
 The acceptance server stopped and only its unique schema was dropped after restricted identity verification. Intentional disposable acceptance records before cleanup:32 synthetic users,11 articles,3 orders and2 mock payment attempts. They were never added to development. The browser fixture predates the final correction of incomplete seed status; new missing_credentials examples are verified by the later automated seed regression, not falsely claimed as a later browser observation. [Cleanup evidence](evidence/final-browser-cleanup.json).
 
 ## Database and runtime preservation
 
-Existing development:127.0.0.1:55459, database postgres, role medreach_dev;44 public tables and23 applied migrations. Immediately before ordinary restart, **all44 table count/content fingerprints, including migration rows, matched the paused-runtime baseline**, and server/.env matched its original SHA-256. Medical blobs were hashed in PostgreSQL and not retrieved for inspection or ML. No development migration, seed, reset or restore ran. [Preservation evidence](evidence/final-database-preservation.json).
+Existing development:127.0.0.1:55459, database postgres, role medreach_dev;44 public tables and23 applied migrations. Immediately before ordinary restart, **all 44 table count/content fingerprints, including migration rows, matched the paused-runtime baseline**, and server/.env matched its original SHA-256. Medical blobs were hashed in PostgreSQL and not retrieved for inspection or ML. No development migration, seed, reset or restore ran. [Preservation evidence](evidence/final-database-preservation.json).
 
 Fresh private backup: postgres_dev_final_local_20261130_1b544ce5.dump,1,484,812 bytes; SHA-256 `635d026073fc90eff5717bb0accd0a98ee98ce8de660c1eddb4775d4aa8b0f7f`. Archive list verified; separate restoration drill **not performed**. It remains in the owner's private medreach_backups directory outside Git. [Backup evidence](evidence/final-backup-verification.json).
 
-Ordinary npm start restored on3000; /api/health ok, public payment configuration enabled/Test Mode, required enforcement, no normal TEST_DATABASE_URL or DocSentry URL. Existing public Doctor discovery returned15 eligible profiles. Port3002 no longer listens. The existing recurring job extended0 slots; configured CDC refresh resumed after baseline comparison, so later news-cache/refresh metadata changes are expected runtime activity, not test writes. [Runtime evidence](evidence/final-runtime-verification.json).
+Ordinary npm start restored on 3000; /api/health ok, public payment configuration enabled/Test Mode, required enforcement, no normal TEST_DATABASE_URL or DocSentry URL. Existing public Doctor discovery returned15 eligible profiles. Port3002 no longer listens. The existing recurring job extended0 slots; configured CDC refresh resumed after baseline comparison, so later news-cache/refresh metadata changes are expected runtime activity, not test writes. [Runtime evidence](evidence/final-runtime-verification.json).
 
 ## Observed blocker: privileged local development role
 
@@ -51,7 +51,7 @@ Read-only verification found existing medreach_dev has superuser/create-database
 
 ## Security findings and limitations
 
-Three moderate server advisories remain: glob cancellation traversal, minimatch pattern amplification and the node-pg-migrate dependency chain. Current migration tool9.0.0 requires glob~13.0.0; no compatible fixed glob13/minimatch10 release was available in the registry check. The fixed-directory migration runner uses useGlob:false and trusted operator input. This contains exposure but does not remove vulnerable packages. No forced downgrade/update, cross-major override, suppression or audit deception occurred. Owner must accept or resolve this risk before deployment. [Security details and advisory links](SECURITY.md).
+Three moderate server advisories remain: glob cancellation traversal, minimatch pattern amplification and the node-pg-migrate dependency chain. Current migration tool 9.0.0 requires glob~13.0.0; no compatible fixed glob 13/minimatch 10 release was available in the registry check. The fixed-directory migration runner uses useGlob:false and trusted operator input. This contains exposure but does not remove vulnerable packages. No forced downgrade/update, cross-major override, suppression or audit deception occurred. Owner must accept or resolve this risk before deployment. [Security details and advisory links](SECURITY.md).
 
 Outgoing-history review checks all local outgoing blobs plus tracked working text against credential patterns and configured secret values without emitting candidate values. No configured provider/signing-secret match was found. Exact target-string matches were passwordless loopback references in examples/guard tests; current template leaves DATABASE_URL blank, and the new guard test constructs its non-secret target. Earlier local snapshots are preserved without rewriting. Older test-only fake provider keys/fixed browser password are historical fixture context; the current legacy entry delegates to the coordinated harness and publishes no working password. Final publication still requires owner review of outgoing commits. Pattern/exact-match scans do not prove every unknown secret format is absent. [Redacted audit evidence](evidence/final-history-secret-review.json).
 
@@ -83,5 +83,7 @@ git push origin integrate/medreach-final
 |f55a8a4|Footer routes/dialog accessibility|
 |c8c4fec|Fourteen portraits and seed collision/PDF safeguards|
 |afcea55|Coordinated provisioning, private evaluation accounts and first browser evidence|
+|967708140639a4588776deae642939bb30c3f6f7|Verified handover/deployment documentation and local preservation evidence|
+|7885f5becab05354a3ec127e5b662143a1d7ece3|Secure UTF-8 stdin decoding and three additional focused regressions|
 
-Final source/documentation and report commits follow these checkpoints. The commit containing this report is the release-report checkpoint; obtain its exact hash with `git rev-parse HEAD` (also reported in the final handover). A Git commit cannot embed its own final hash without changing it. [Progress ledger](FINAL-AUTONOMOUS-PROGRESS.md) records the phase disposition and any remaining review work. No unverified live deployment is implied.
+The final release-report commit follows these verified source/documentation checkpoints. The commit containing this report is the release-report checkpoint; obtain its exact hash with `git rev-parse HEAD` (also reported in the final handover). A Git commit cannot embed its own final hash without changing it. [Progress ledger](FINAL-AUTONOMOUS-PROGRESS.md) records the phase disposition and any remaining review work. No unverified live deployment is implied.
