@@ -42,3 +42,6 @@ Repository C:\dev\MedReach, branch integrate/medreach-final. Started30 November2
 Review privileged local role and least-privilege production setup; three moderate migration-tool advisories; real privacy/clinical/pharmacy/retention policy; independent restore/capacity/monitoring; chosen hosting/platform settings; real Google/Gmail/JaaS/authorized external Test Mode webhook/refund acceptance. Live SMS and mandatory ML stay disabled. Doctor/Admin Hindi and complete assistive-technology/all-state browser acceptance remain incomplete. Initial bundle-size warning remains. No actual deployment URL or provider success is invented.
 
 Continue only independent safe local work if interrupted. Do not rerun migrations/seeds or regenerate images. Consult FINAL-RELEASE-READINESS.md and actual Git status rather than restarting the task.
+
+Final follow-up: bounded private JSON stdin now decodes UTF-8 once after assembly; three tests cover split multibyte input, malformed input and size limits. No secret values emitted. Lint passed. The final full server rerun includes these three new tests before the report checkpoint.
+

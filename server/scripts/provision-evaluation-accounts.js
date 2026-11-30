@@ -2,6 +2,7 @@ import pg from 'pg'
 import { readFile } from 'node:fs/promises'
 import { provisioningConfig } from '../src/seed/provisioning-target.js'
 import { provisionEvaluationAccounts } from '../src/seed/evaluation-accounts.js'
+import { readPrivateJsonInput } from '../src/seed/private-json-input.js'
 
 let pool
 try {
@@ -10,13 +11,7 @@ try {
   const manifest = JSON.parse(await readFile(process.env.DEMO_PROVISION_MANIFEST, 'utf8'))
   const authorized = process.argv.includes('--authorize-demo-provisioning')
   const configuration = provisioningConfig(manifest, process.env, { authorized })
-  let input = '', length = 0
-  for await (const chunk of process.stdin) {
-    length += chunk.length
-    if (length > 16384) throw new Error('Oversized password input.')
-    input += chunk.toString('utf8')
-  }
-  const passwords = JSON.parse(input); input = ''
+  const passwords = await readPrivateJsonInput(process.stdin)
   pool = new pg.Pool(configuration)
   try { console.log(JSON.stringify(await provisionEvaluationAccounts(pool, manifest, process.env, passwords, { authorized }))) }
   finally { for (const key of Object.keys(passwords)) passwords[key] = '' }
