@@ -79,7 +79,7 @@ describe('health articles migration SQL', () => {
   })
 
   it('rejects remote, development, or query-parameterized test database URLs without leaking credentials', () => {
-    expect(() => assertSafeTestDatabaseUrl('postgresql://user:secret@127.0.0.1:5432/medreach_test')).not.toThrow()
+    expect(() => assertSafeTestDatabaseUrl('postgresql://medreach_tester:secret@127.0.0.1:55459/medreach_test')).not.toThrow()
 
     for (const unsafeUrl of [
       'postgresql://user:secret@neon.example.com:5432/medreach_test',

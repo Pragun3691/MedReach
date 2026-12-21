@@ -4,7 +4,7 @@ import session from 'express-session'
 import request from 'supertest'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
-import { DocumentDataError } from '../src/data-access/document.repository.js'
+import { createDocumentRepository, DocumentDataError } from '../src/data-access/document.repository.js'
 import { createDocumentService, sanitizeDocumentFilename } from '../src/services/document.service.js'
 
 
@@ -45,6 +45,131 @@ async function authenticatedPatient(app, email = 'patient@example.test') {
   expect(csrfRes.status).toBe(200)
   return { agent, csrf: csrfRes.body.csrfToken }
 }
+
+describe('appointment document consent', () => {
+  const owner = { id: 101, fullName: 'Patient Test', email: 'patient@example.test', role: 'patient', isEnabled: true }
+  const assigned = { id: 202, fullName: 'Doctor Test', email: 'doctor@example.test', role: 'doctor', isEnabled: true }
+  const appointmentPath = '/api/appointments/42/documents'
+  const file = { id: '9', filename: 'visit.pdf', mime_type: 'application/pdf', byte_size: pdfBytes.length, created_at: '2026-11-27T12:00:00.000Z' }
+
+  function fixture({ appointment = { patient_id: '101', status: 'booked', finished_at: null }, failAudit = false } = {}) {
+    let shared = false
+    const query = vi.fn(async (sql, params) => {
+      if (sql.includes('FOR UPDATE OF a')) return { rows: [appointment] }
+      if (sql.includes('id = ANY')) {
+        expect(sql).toContain('patient_id = $1')
+        expect(params[0]).toBe(owner.id)
+        return { rows: params[1].filter(id => id === 9 || id === 10).map(id => ({ ...file, id: String(id) })) }
+      }
+      if (sql.includes('INSERT INTO appointment_document_shares')) {
+        return { rows: [{ shared_at: file.created_at }] }
+      }
+      if (failAudit && sql.includes('INSERT INTO document_audit_logs')) throw new Error('mock audit failure')
+      if (sql.includes('FOR SHARE OF a')) {
+        expect(sql).toContain("a.status = 'booked'")
+        expect(sql).toContain('c.finished_at IS NULL')
+        expect(sql).toContain('ab.doctor_id = $2')
+        return { rows: params[1] === assigned.id && appointment.status === 'booked' && !appointment.finished_at
+          ? [{ patient_id: owner.id }] : [] }
+      }
+      if (sql.includes('FROM patient_documents') && sql.includes('FOR SHARE')) {
+        expect(params[1]).toBe(owner.id)
+        return { rows: String(params[0]) === file.id ? [{ ...file, content: pdfBytes }] : [] }
+      }
+      if (sql.includes('SELECT shared_at') && sql.includes('FOR SHARE')) {
+        expect(sql).toContain('revoked_at IS NULL')
+        expect(params).toEqual([9, 42, owner.id])
+        return shared ? { rowCount: 1, rows: [{ shared_at: file.created_at }] } : { rowCount: 0, rows: [] }
+      }
+      if (sql.includes('jsonb_agg')) {
+        expect(sql).toContain('s.revoked_at IS NULL')
+        expect(sql).toContain('d.patient_id = a.patient_id')
+        expect(sql).toContain('ab.doctor_id = $2')
+        expect(sql).toContain("a.status = 'booked'")
+        expect(sql).toContain('c.finished_at IS NULL')
+        if (params[1] !== assigned.id || appointment.status !== 'booked' || appointment.finished_at) return { rowCount: 0, rows: [] }
+        return { rowCount: 1, rows: [{ documents: shared ? [file] : [] }] }
+      }
+      return { rows: [] }
+    })
+    const client = { query, release: vi.fn() }
+    const repository = createDocumentRepository(() => ({ query, connect: async () => client }))
+    return { repository, query, client, setShared: value => { shared = value }, appointment }
+  }
+
+  it('requires Patient role and CSRF and shares only the submitted snapshot with audit rows', async () => {
+    const { repository, query } = fixture()
+    const { app, setUser } = createAuthedTestApp({ user: owner, repository })
+    const { agent, csrf } = await authenticatedPatient(app, owner.email)
+    const send = documentIds => agent.post(`${appointmentPath}/share`).set('X-CSRF-Token', csrf).send({ documentIds })
+    await agent.post(`${appointmentPath}/share`).send({ documentIds: [9] }).expect(403)
+    await send([9, 9]).expect(400)
+    await send([]).expect(400)
+    await agent.post(`${appointmentPath}/share`).set('X-CSRF-Token', csrf).send({ all: true }).expect(400)
+    expect(query).not.toHaveBeenCalled()
+    const response = await send([9, 10]).expect(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.body.documents.map(doc => doc.id)).toEqual([9, 10])
+    expect(response.body.documents.every(doc => !Object.hasOwn(doc, 'content'))).toBe(true)
+    expect(query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO document_audit_logs')).map(([, params]) => params))
+      .toEqual([[101, 'patient', 'share', '9', 42], [101, 'patient', 'share', '10', 42]])
+    expect(query).toHaveBeenCalledWith('COMMIT')
+    query.mockClear()
+
+    setUser(assigned)
+    const doctor = await authenticatedPatient(app, assigned.email)
+    await doctor.agent.post(`${appointmentPath}/share`).set('X-CSRF-Token', doctor.csrf).send({ documentIds: [9] }).expect(403)
+    expect(query).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ patient_id: '999', status: 'booked' }, [9], 404],
+    [{ patient_id: '101', status: 'cancelled' }, [9], 409],
+    [{ patient_id: '101', status: 'booked', finished_at: file.created_at }, [9], 409],
+    [{ patient_id: '101', status: 'booked' }, [9, 999], 404],
+  ])('rejects an unauthorized or ineligible batch without sharing any files', async (appointment, documentIds, status) => {
+    const { repository, query } = fixture({ appointment })
+    const { app } = createAuthedTestApp({ user: owner, repository })
+    const { agent, csrf } = await authenticatedPatient(app, owner.email)
+    await agent.post(`${appointmentPath}/share`).set('X-CSRF-Token', csrf).send({ documentIds }).expect(status)
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO appointment_document_shares'))).toBe(false)
+    expect(query).toHaveBeenCalledWith('ROLLBACK')
+  })
+
+  it('rolls back consent if recording the audit fails', async () => {
+    const { repository, query, client } = fixture({ failAudit: true })
+    await expect(repository.shareDocumentsWithAppointment({ patientId: owner.id, appointmentId: 42, documentIds: [9, 10] }))
+      .rejects.toThrow('mock audit failure')
+    expect(query).toHaveBeenCalledWith('ROLLBACK')
+    expect(query).not.toHaveBeenCalledWith('COMMIT')
+    expect(client.release).toHaveBeenCalledOnce()
+  })
+
+  it('lists only active shares and rechecks assignment, revocation and lifecycle on download', async () => {
+    const { repository, setShared, appointment } = fixture()
+    const { app, setUser } = createAuthedTestApp({ user: assigned, repository })
+    const { agent } = await authenticatedPatient(app, assigned.email)
+    expect((await agent.get(appointmentPath).expect(200)).body.documents).toEqual([])
+    await agent.get(`${appointmentPath}/9/download`).expect(404)
+    setShared(true)
+    expect((await agent.get(appointmentPath).expect(200)).body.documents.map(doc => doc.id)).toEqual([9])
+    const download = await agent.get(`${appointmentPath}/9/download`).expect(200)
+    expect(download.headers['content-disposition']).toContain('attachment')
+    expect(download.headers['cache-control']).toBe('no-store')
+    await agent.get(`${appointmentPath}/999/download`).expect(404)
+    setShared(false)
+    await agent.get(`${appointmentPath}/9/download`).expect(404)
+    setShared(true)
+    appointment.finished_at = file.created_at
+    await agent.get(appointmentPath).expect(404)
+    await agent.get(`${appointmentPath}/9/download`).expect(404)
+    appointment.finished_at = null
+    setUser({ ...assigned, id: 303 })
+    const other = await authenticatedPatient(app, assigned.email)
+    await other.agent.get(appointmentPath).expect(404)
+    await other.agent.get(`${appointmentPath}/9/download`).expect(404)
+  })
+})
 
 describe('patient documents API', () => {
   it('uploads valid PDF, JPEG, PNG, and exact 2 MiB documents with sanitized filenames and no-store cache control', async () => {

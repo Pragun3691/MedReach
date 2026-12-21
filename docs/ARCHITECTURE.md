@@ -24,7 +24,7 @@ JaaS tokens are short-lived and appointment-specific; UI/media participation doe
 
 ## Payment and Marketplace transactions
 
-Appointment payments reserve a slot and quote before provider creation. Capture verification validates owner/order/amount/currency and reconciles conflicts to refund-required instead of silently creating an invalid appointment. Signed raw webhooks deduplicate events. Refund queues represent actual state, not an automatic promise of refund completion.
+Appointment payments reserve a slot and quote before provider creation. Checkout requires a persisted provider order association. Capture verification checks the owner, provider payment ID, order, captured status, amount and currency. A valid capture that cannot book an unavailable slot enters refund reconciliation. Applicable signed webhook events and their state changes commit together. An event that arrives before its payment can be matched receives a retryable response.
 
 Marketplace preview recalculates price, stock and unexpired prescription entitlement. Payment intents reserve stock and entitlement transactionally, lock medicines before prescriptions and preserve idempotency across retries/unknown outcomes. Capture produces exactly one order with product/price snapshots, stock decrement and Rx allocations. Safe cancellation restores stock/releases entitlement and records required refunds. Historical synthetic orders contain no fabricated provider payment records. See [payment integration](MARKETPLACE-PAYMENT-INTEGRATION.md).
 

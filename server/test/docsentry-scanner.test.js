@@ -57,5 +57,42 @@ describe('DocSentry isolated scanner PoC', () => {
 
     const [, firstInit] = fetchMock.mock.calls[0]
     expect(firstInit.headers.get('X-Scanner-Token')).toBe('test-internal-token')
+    expect(firstInit.body.get('file').name).toBe('document.pdf')
+    expect(firstInit.redirect).toBe('error')
+  })
+
+  it('requires explicit local enablement and never falls back to HTTP in local mode', async () => {
+    const fetchMock = vi.fn()
+    const common = { baseUrl: 'http://127.0.0.1:8000', fetchImpl: fetchMock }
+    const disabled = createDocSentryScanner({ ...common, local: {} })
+    await expect(disabled.scanPdfBuffer(samplePdf)).resolves.toMatchObject({ status: 'disabled', verdict: null })
+    const broken = createDocSentryScanner({ ...common, local: { enabled: true } })
+    await expect(broken.scanPdfBuffer(samplePdf)).resolves.toMatchObject({
+      status: 'unavailable', reason: 'INVALID_LOCAL_CONFIGURATION', verdict: null,
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects non-PDF and oversized input before invoking a transport', async () => {
+    const fetchMock = vi.fn()
+    const scanner = createDocSentryScanner({ baseUrl: 'http://127.0.0.1:8000', fetchImpl: fetchMock })
+    await expect(scanner.scanPdfBuffer(Buffer.from('not a PDF'))).resolves.toMatchObject({ status: 'skipped', reason: 'NOT_PDF' })
+    await expect(scanner.scanPdfBuffer(Buffer.alloc(2 * 1024 * 1024 + 1))).resolves.toMatchObject({ status: 'skipped', reason: 'SIZE_LIMIT' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { calibrated_probability: '0.4' }, { calibrated_probability: 1.1 },
+    { calibrated_probability: Number.NaN }, { ood_warning: 'false' },
+    { processing_ms: -1 }, { processing_ms: Infinity }, { verdict: 'safe' },
+  ])('rejects malformed prediction values %j', async changes => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        verdict: 'needs_review', calibrated_probability: 0.4, ood_warning: false, processing_ms: 1, ...changes,
+      }),
+    })
+    const scanner = createDocSentryScanner({ baseUrl: 'http://127.0.0.1:8000', fetchImpl: fetchMock })
+    await expect(scanner.scanPdfBuffer(samplePdf)).resolves.toMatchObject({ status: 'malformed_response', verdict: null })
   })
 })

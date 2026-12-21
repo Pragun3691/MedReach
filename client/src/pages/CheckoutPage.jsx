@@ -57,7 +57,7 @@ export function CheckoutPage() {
     } catch(failure) {
       if(!active.current)return
       // A rejected retry says nothing about an earlier request that may have committed.
-      const ambiguous=!failure.paymentReleased&&attempt.current&&(unresolved.current||!failure.status||failure.status>=500||failure.code==='IDEMPOTENCY_KEY_CONFLICT')
+      const ambiguous=!failure.paymentReleased&&attempt.current&&(unresolved.current||failure.uncertainOutcome||!failure.status||failure.status>=500||failure.code==='IDEMPOTENCY_KEY_CONFLICT')
       if(ambiguous){unresolved.current=true;setUncertain(true);setError(failure.code==='IDEMPOTENCY_KEY_CONFLICT'?'IDEMPOTENCY_KEY_CONFLICT':'uncertain')}
       else {
         if(attempt.current)finishCheckout(owner,attempt.current.idempotencyKey)

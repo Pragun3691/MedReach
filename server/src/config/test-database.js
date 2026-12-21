@@ -1,7 +1,16 @@
 import { DatabaseConfigurationError } from './database.js'
 
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
-const ALLOWED_TEST_DB_PATTERN = /^medreach_test(?:_[a-z0-9_]+)?$/i
+// The approved disposable instance is independent of the supplied credentials.
+const TARGET = Object.freeze({
+  host: '127.0.0.1',
+  port: 55459,
+  database: 'medreach_test',
+  role: 'medreach_tester',
+})
+const CONNECTION_OVERRIDES = [
+  'PGHOST', 'PGHOSTADDR', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGOPTIONS',
+  'PGSERVICE', 'PGSERVICEFILE', 'PGREPLICATION', 'NODE_PG_FORCE_NATIVE',
+]
 
 export const REAL_PROVIDER_ENV_KEYS = Object.freeze([
   'GMAIL_CLIENT_ID',
@@ -39,63 +48,53 @@ export function assertSafeTestDatabaseUrl(rawUrl, environment = process.env) {
     throw new DatabaseConfigurationError('TEST_DATABASE_URL must be a valid PostgreSQL URL')
   }
 
-  if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
-    throw new DatabaseConfigurationError('TEST_DATABASE_URL must use postgres:// or postgresql://')
+  if (CONNECTION_OVERRIDES.some(key => environment[key])) {
+    throw new DatabaseConfigurationError('Remove inherited PostgreSQL connection overrides before testing.')
   }
-
-  const hostname = parsed.hostname.toLowerCase()
-  if (!LOOPBACK_HOSTS.has(hostname) || hostname.includes('neon.tech')) {
-    throw new DatabaseConfigurationError(
-      `Refusing non-loopback or remote host "${hostname}" for TEST_DATABASE_URL; only local loopback test databases are permitted.`,
-    )
+  // Reject driver-specific query options, fragments and URL normalization tricks.
+  if (!['postgres:', 'postgresql:'].includes(parsed.protocol)
+      || parsed.hostname !== TARGET.host || parsed.port !== String(TARGET.port)
+      || parsed.username !== TARGET.role || parsed.pathname !== '/' + TARGET.database
+      || /[?#\s\\]/.test(candidate) || candidate !== parsed.href) {
+    throw new DatabaseConfigurationError('TEST_DATABASE_URL does not match the approved disposable test target.')
   }
-
-  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''))
-  if (!databaseName || !ALLOWED_TEST_DB_PATTERN.test(databaseName)) {
-    throw new DatabaseConfigurationError(
-      `Refusing database "${databaseName || '(empty)'}" for TEST_DATABASE_URL; only dedicated test databases (medreach_test*) are permitted.`,
-    )
-  }
-
-  return {
-    connectionString: candidate,
-    host: hostname,
-    databaseName,
-  }
+  return { connectionString: candidate, host: TARGET.host, databaseName: TARGET.database }
 }
 
+// Every inherited or assumable chain starts with a direct grant. No other role
+// is approved for this dedicated login, including predefined PostgreSQL roles.
+const IDENTITY_SQL = `
+  SELECT pg_catalog.current_database() AS db,
+         current_user AS effective_role, session_user AS login_role,
+         pg_catalog.host(pg_catalog.inet_server_addr()) AS addr,
+         pg_catalog.inet_server_port() AS port,
+         r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolreplication, r.rolbypassrls,
+         EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+                 WHERE m.member = r.oid) AS has_membership
+    FROM pg_catalog.pg_roles r
+   WHERE r.rolname = session_user`
+
 export async function assertConnectedTestDatabase(poolOrClient, environment = process.env) {
-  if (environment?.NODE_ENV === 'production') {
-    throw new DatabaseConfigurationError('Refusing destructive test database operation in NODE_ENV=production')
-  }
+  assertSafeTestDatabaseUrl(environment.TEST_DATABASE_URL, environment)
 
   if (!poolOrClient || typeof poolOrClient.query !== 'function') {
     throw new DatabaseConfigurationError('A valid PostgreSQL pool or client is required for test database verification')
   }
 
-  const result = await poolOrClient.query(
-    'SELECT current_database() AS db, inet_server_addr()::text AS addr',
-  )
-  const row = result?.rows?.[0]
-  const dbName = typeof row?.db === 'string' ? row.db.trim() : ''
-  const serverAddr = typeof row?.addr === 'string' ? row.addr.split('/')[0].trim() : null
-
-  if (!dbName || !ALLOWED_TEST_DB_PATTERN.test(dbName)) {
-    throw new DatabaseConfigurationError(
-      `Refusing destructive test operation on connected database "${dbName || '(unknown)'}"; expected medreach_test*.`,
-    )
+  let result
+  try {
+    result = await poolOrClient.query(IDENTITY_SQL)
+  } catch {
+    throw new DatabaseConfigurationError('Unable to verify PostgreSQL test identity and privileges.')
   }
-
-  if (serverAddr && serverAddr !== '::1' && !serverAddr.startsWith('127.')) {
-    throw new DatabaseConfigurationError(
-      `Refusing destructive test operation on non-loopback PostgreSQL server (${serverAddr}).`,
-    )
+  const row = Array.isArray(result?.rows) && result.rows.length === 1 && result.rows[0]
+  if (!row || row.db !== TARGET.database || row.addr !== TARGET.host || row.port !== TARGET.port
+      || row.effective_role !== TARGET.role || row.login_role !== TARGET.role
+      || row.rolsuper !== false || row.rolcreatedb !== false || row.rolcreaterole !== false
+      || row.rolreplication !== false || row.rolbypassrls !== false || row.has_membership !== false) {
+    throw new DatabaseConfigurationError('Refusing unverified or unsafe PostgreSQL test identity or privileges.')
   }
-
-  return {
-    databaseName: dbName,
-    serverAddr,
-  }
+  return { databaseName: row.db, serverAddr: row.addr }
 }
 
 export function stripRealProviderCredentialsFromEnv(envTarget = process.env) {

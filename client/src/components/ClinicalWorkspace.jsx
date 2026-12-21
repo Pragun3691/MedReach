@@ -36,7 +36,7 @@ function savePayload(draft) {
   })) }
 }
 
-export function ClinicalWorkspace({ consultation, pending, error, onSave, onFinish, sharedDocuments = null }) {
+export function ClinicalWorkspace({ consultation, pending, error, onSave, onFinish, sharedDocuments = null, visibleSection = 'all' }) {
   const { m } = useMarketplace()
   const initial = useMemo(() => editableDraft(consultation), [consultation])
   const [draft, setDraft] = useState(initial)
@@ -105,11 +105,11 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
     <header className="clinical-workspace__header"><div><p>Clinical workspace</p><h2 id="clinical-workspace-heading">Consultation record</h2></div>{!editable && <span>Read-only</span>}</header>
 
     <div className="clinical-workspace__body">
-      <section className="clinical-section"><p className="clinical-section__eyebrow">Consultation notes</p><label htmlFor="consultation-notes">Consultation notes</label>
+      <section className="clinical-section" hidden={visibleSection === 'prescriptions'}><p className="clinical-section__eyebrow">Consultation notes</p><label htmlFor="consultation-notes">Consultation notes</label>
         <textarea disabled={!editable} id="consultation-notes" maxLength={20000} onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} placeholder="Document symptoms discussed, observations and care guidance." rows={8} value={draft.notes} />
       </section>
 
-      <section className="clinical-section"><div className="clinical-section__heading"><div><p className="clinical-section__eyebrow">Prescription</p><h3>{m('medicinesTitle')}</h3></div>{editable && <button disabled={Boolean(pending) || draft.prescriptionItems.length >= 30} onClick={() => setDraft(current => ({ ...current, prescriptionItems: [...current.prescriptionItems, emptyMedicine()] }))} type="button">{m('addMedicine')}</button>}</div>
+      <section className="clinical-section" hidden={visibleSection === 'notes'}><div className="clinical-section__heading"><div><p className="clinical-section__eyebrow">Prescription</p><h3>{m('medicinesTitle')}</h3></div>{editable && <button disabled={Boolean(pending) || draft.prescriptionItems.length >= 30} onClick={() => setDraft(current => ({ ...current, prescriptionItems: [...current.prescriptionItems, emptyMedicine()] }))} type="button">{m('addMedicine')}</button>}</div>
         {draft.prescriptionItems.length === 0 && <p className="clinical-empty">{m('noMedicines')}</p>}
         <div className="prescription-list">{draft.prescriptionItems.map((item, index) => <fieldset className="prescription-item" key={index}><legend>Medicine {index + 1}</legend>
           <PrescriptionMedicineEditor item={item} editable={editable} pending={pending} onChange={value => updateMedicine(index, value)} />
@@ -117,7 +117,7 @@ export function ClinicalWorkspace({ consultation, pending, error, onSave, onFini
         </fieldset>)}</div>
       </section>
 
-      <section className="clinical-section"><p className="clinical-section__eyebrow">Follow-up</p><label className="follow-up-toggle"><input checked={Boolean(draft.followUp)} disabled={!editable} onChange={event => setDraft(current => ({ ...current, followUp: event.target.checked ? { interval: 1, unit: 'weeks' } : null }))} type="checkbox" /> Recommend follow-up</label>
+      <section className="clinical-section" hidden={visibleSection === 'prescriptions'}><p className="clinical-section__eyebrow">Follow-up</p><label className="follow-up-toggle"><input checked={Boolean(draft.followUp)} disabled={!editable} onChange={event => setDraft(current => ({ ...current, followUp: event.target.checked ? { interval: 1, unit: 'weeks' } : null }))} type="checkbox" /> Recommend follow-up</label>
         {draft.followUp && <div className="follow-up-fields"><span>Follow up in</span><input aria-label="Follow-up interval" disabled={!editable} max="365" min="1" onChange={event => setDraft(current => ({ ...current, followUp: { ...current.followUp, interval: Number(event.target.value) } }))} type="number" value={draft.followUp.interval} /><select aria-label="Follow-up unit" disabled={!editable} onChange={event => setDraft(current => ({ ...current, followUp: { ...current.followUp, unit: event.target.value } }))} value={draft.followUp.unit}><option value="days">days</option><option value="weeks">weeks</option></select></div>}
         {consultation.followUp?.targetAt && <p className="follow-up-target">Target date: {targetDate(consultation.followUp.targetAt)}</p>}
       </section>

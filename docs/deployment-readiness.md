@@ -22,17 +22,17 @@ Sleeping free web instances cause cold starts and missed interval opportunities;
 
 ## Preconditions
 
-Resolve or explicitly accept the three moderate migration-tool advisories and initial-chunk warning. Review [feature status](FEATURE-STATUS.md), [security](SECURITY.md), [environment](ENVIRONMENT.md) and [integrations](INTEGRATIONS.md). Review real privacy/retention, consent, clinical/pharmacy/legal notices and public demonstration limitations. Never use real medical records for public evaluation.
+Resolve or explicitly accept the remaining two moderate migration-tool advisories (`glob` / `minimatch` via `node-pg-migrate@9.0.0`, invoked with `useGlob: false`) and the Vite initial-chunk warning. Review [feature status](FEATURE-STATUS.md), [security](SECURITY.md), [environment](ENVIRONMENT.md) and [integrations](INTEGRATIONS.md). Review real privacy/retention, consent, clinical/pharmacy/legal notices and public demonstration limitations. Never use real medical records for public evaluation.
 
 The existing local medreach_dev role is privileged (superuser/create-database/create-role). Do not reproduce that configuration remotely. The protected provisioner refuses privileged roles; arrange a least-privilege role/ownership/recovery plan deliberately. Existing local credentials and role were preserved. Restricted local test provisioning is verified; remote provisioning is not.
 
 ## Exact shortest safe deployment sequence
 
-The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchanged aggregate counts and verified cleanup. Exact ownership/grant SQL was separately rehearsed on PostgreSQL 17.12; see [production database preparation](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md). These results remove the need for more application development, but do not authorize production writes.
+The recorded PostgreSQL 17.12 rehearsal covered the earlier 10→23 release. Before approving migration 24, run the [isolated fresh and upgrade tests](POSTGRES-17-DOCKER-TEST.md), restore the chosen checkpoint on a disposable target and rehearse the revised grants. [Production database preparation](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md)
 
 1. **Freeze the release inputs.** Confirm Render has no deploy in progress; wait for or cancel any older `release/medreach-demo` deployment before changing the database. Review the final clean checkpoint and accept or defer the three moderate migration-tool advisories. Publishing remains a separate owner decision. When explicitly approved, publish the verified branch with `git push origin integrate/medreach-final`; do not merge or push from an agent implicitly.
 
-2. **Create the pre-migration recovery checkpoint in Neon.** In the Neon dashboard, create a child branch from the current `production` branch head, named with the current local timestamp:
+2. **Pause application writes and verify the source.** For a database at migration 23, review the [read-only preflight](DATABASE.md#migration-24-preflight). For an existing source at migration 10 or 23, create a child branch from the paused production head, named with the current local timestamp. For a genuinely empty fresh database, record verified emptiness and the initial recovery checkpoint before creating roles.
 
    ```powershell
    $deploymentCheckpoint = 'backup-pre-deployment-' + (Get-Date -Format 'yyyyMMdd-HHmm')
@@ -43,19 +43,20 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
 
    ```powershell
    Set-Location C:\dev\MedReach
+   $sourceMigrationCount = 23 # Set to 10 only if that is the verified source.
    & .\server\scripts\backup-neon-recovery.ps1 `
      -ApprovedRecoveryBranch $deploymentCheckpoint `
-     -ExpectedMigrationCount 10 `
+     -ExpectedMigrationCount $sourceMigrationCount `
      -CaBundlePath 'C:\Users\pragu\medreach_backups\mozilla-cacert-427c064216761a1e.pem' `
      -ExecuteApprovedRecoveryBackup
    ```
 
-   Stop unless its verification record reports the exact first ten migrations, a readable restore list, non-empty archive and SHA-256. Keep the child branch and independent archive until deployed acceptance is complete. Neon branches are copy-on-write checkpoints; consult Neon's [branching workflow](https://neon.com/branching) and current plan/retention limits.
+   Set `$sourceMigrationCount` to the verified source count, 10 or 23. Require the exact ordered prefix, verified restore list, archive and SHA-256. Rehearse restoration with `-ExpectedSourceMigrationCount` set to the same value. Keep the checkpoint and independent archive through acceptance. [Neon branching workflow](https://neon.com/branching)
 
-3. **Create the three production roles through a private direct `psql` session as `neondb_owner`.** Do not place the host, URL or password in Git/history. In the connected session run:
+3. **Prepare the restricted roles through a private direct `psql` owner session.** Use the verified source count in the first line below. Run role creation only on the approved empty or migration-10 source when the three roles are absent. For migration 23, reuse those roles and confirm that the existing migrator already owns the application relations.
 
    ```psql
-   \i C:/dev/MedReach/server/scripts/production-create-roles.psql
+   \set expected_source_migration_count 23
    \set expected_database neondb
    \set expected_owner neondb_owner
    \set migration_role medreach_migrator
@@ -64,7 +65,7 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
    \i C:/dev/MedReach/server/scripts/production-prepare-migration-roles.psql
    ```
 
-   The first script prompts invisibly for three distinct generated passwords. Save them only in the owner secret store. The second script refuses anything except migration 10 and transfers only the 31 reviewed public tables/sequences; it does not use `REASSIGN OWNED`.
+   For the role-creation path, set the actual value to `0` or `10`, then run `\i C:/dev/MedReach/server/scripts/production-create-roles.psql` before preparation. Save its three distinct passwords only in the owner secret store. Preparation transfers legacy objects at migration 10, or enables the existing migrator at migration 23. It removes broad default grants before the ledger can be created.
 
 4. **Run the one-off production migration with the direct migrator URL.** Use a private PowerShell window with transcription disabled. Enter the complete URL only at the hidden prompt; it must contain no query string:
 
@@ -77,7 +78,7 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
      $env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
      $env:DATABASE_SSL = 'true'
      $env:NODE_ENV = 'production'
-     Remove-Item Env:TEST_DATABASE_URL,Env:PGHOST,Env:PGDATABASE,Env:PGUSER,Env:PGPORT,Env:PGSERVICE,Env:PGSERVICEFILE,Env:PGOPTIONS -ErrorAction SilentlyContinue
+     Remove-Item Env:TEST_DATABASE_URL,Env:PGHOST,Env:PGHOSTADDR,Env:PGDATABASE,Env:PGUSER,Env:PGPORT,Env:PGSERVICE,Env:PGSERVICEFILE,Env:PGOPTIONS,Env:NODE_OPTIONS,Env:NODE_PG_FORCE_NATIVE -ErrorAction SilentlyContinue
      npm run migrate:production
      if ($LASTEXITCODE -ne 0) { throw 'Production migration failed; stop before deployment or provisioning.' }
    } finally {
@@ -93,11 +94,11 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
    \i C:/dev/MedReach/server/scripts/production-finalize-database-roles.psql
    ```
 
-   Verify 23 ordered migrations, all non-extension public relations/sequences owned by `medreach_migrator`, no `pg_auth_members` row granting the migrator to `neondb_owner`, migrator `NOLOGIN`, application/provisioner no schema `CREATE`, and application no `pgmigrations` privilege. Stop on any mismatch.
+   Verify 24 ordered migrations, migrator ownership of non-extension public relations and sequences, migrator `NOLOGIN`, and removal of the owner's temporary `SET`/inherit membership. Verify application/provisioner have no schema `CREATE`, the application cannot read `pgmigrations`, and refund-ledger access matches the [role checks](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md#post-finalization-read-only-checks). Stop on any mismatch.
 
-6. **Create a fresh post-migration/pre-provisioning checkpoint.** Create another child of the now-migrated production branch named `backup-pre-provisioning-YYYYMMDD-HHmm`, then repeat the backup command with that branch and `-ExpectedMigrationCount 23`. Use this second verification JSON/archive—not the pre-migration archive—in the provisioning manifest. The manifest stays outside Git and contains: version 1, mode `production-demo`, the exact production direct host/port/database, role `medreach_provisioner`, schema `public`, and `backup` fields copied from the fresh verification (`confirmedTarget`, `path`, `sha256`, `createdAt`, `restoreListVerified: true`). Never include a password or URL.
+6. **Create a migration-24 recovery checkpoint.** Create a child of the migrated production branch named `backup-pre-provisioning-YYYYMMDD-HHmm` if provisioning is approved, then repeat the backup with `-ExpectedMigrationCount 24`. For the private provisioning manifest, copy `path`, `sha256`, `createdAt`, `restoreListVerified` and `migrationNames` from the verified archive record. After independently verifying the child's production provenance, set `backup.confirmedTarget` to the exact production `host:port/database` named in the manifest. This field is the owner's target attestation. Keep passwords and URLs out of the manifest.
 
-7. **Provision only the approved synthetic demo.** Privately inject the direct `medreach_provisioner` URL, `DATABASE_SSL=true`, `NODE_ENV=production` and `DEMO_PROVISION_MANIFEST`. Run dry-run, review its counts, then apply once:
+7. **Provision only if separately approved.** An upgrade can leave the provisioner locked and skip this step. Privately inject the direct `medreach_provisioner` URL, `DATABASE_SSL=true`, `NODE_ENV=production` and `DEMO_PROVISION_MANIFEST`. Run dry-run, review its counts, then apply once:
 
    ```powershell
    npm --prefix server run provision:demo -- --authorize-demo-provisioning --dry-run
@@ -105,7 +106,8 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
    .\server\scripts\provision-evaluation-accounts.ps1 -AuthorizeDemoProvisioning
    ```
 
-   Passwords are entered only through the helper's hidden prompts. After success, return to the owner `psql` session and run `\i C:/dev/MedReach/server/scripts/production-lock-provisioner.psql`; verify `medreach_provisioner` is `NOLOGIN`.
+   After success, close provisioning processes and connections. Run `\i C:/dev/MedReach/server/scripts/production-lock-provisioner.psql` as owner and verify `medreach_provisioner` is `NOLOGIN` with no sessions.
+   If a separately approved provisioning window starts with that role locked, the owner must explicitly enable its existing login after verifying the migration-24 checkpoint and role. Use `ALTER ROLE medreach_provisioner LOGIN;` in the verified owner session, then close and lock it immediately after the approved work.
 
 8. **Configure Render, but save without deploying until all database steps pass.** Use Render's secret environment editor and choose **Save only**. Render documents that environment changes do not reach the service until a deploy; a manual specific-commit deploy is then explicit ([environment variables](https://render.com/docs/configure-environment-variables), [manual deploys](https://render.com/docs/deploys)). Use:
 
@@ -121,7 +123,7 @@ The real local 10→23 restoration rehearsal passed in 2.238 seconds with unchan
 
 9. **Deploy one verified commit manually.** In Render choose **Manual Deploy → Deploy a specific commit** and select the published final checkpoint. Keep auto-deploy disabled. If build/start/health fails, Render retains the previous successful deployment; do not rerun migrations or reset data merely to make a deploy green.
 
-10. **Perform bounded deployed acceptance.** Verify `/api/health`, 23 migrations and `medreach_app` identity/flags without printing its URL, secure session cookies behind the proxy, SPA deep links, 14 fictional Doctor portraits, 13 medicines, 10 articles/covers, dedicated account sign-in and document authorization/download headers. Provider acceptance (Google, email, JaaS, Razorpay Test Mode webhook/refund) requires separate explicit authorization; never use live money. Keep the two recovery branches/archives until acceptance is recorded, then apply the owner's retention policy rather than deleting them ad hoc.
+10. **Perform bounded deployed acceptance.** Verify `/api/health`, the 24-migration schema, `medreach_app` identity and ledger privileges, secure session cookies, SPA deep links, retained demo assets and document authorization. Provider acceptance requires separate approval. Keep the verified recovery checkpoints through acceptance.
 
 ## Recovery and rollback
 

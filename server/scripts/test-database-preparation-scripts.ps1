@@ -57,6 +57,7 @@ public static class FakeDatabaseTool {
       string role = After(args, "--username");
       string host = After(args, "--host");
       string port = After(args, "--port");
+      if (!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PGHOSTADDR"))) return 46;
       if (database == "neondb") {
         string root = Environment.GetEnvironmentVariable("PGSSLROOTCERT") ?? "";
         if (Environment.GetEnvironmentVariable("PGSSLMODE") != "verify-full" || Environment.GetEnvironmentVariable("PGCHANNELBINDING") != "require" || !root.EndsWith(".pem") || root == "system") return 40;
@@ -67,18 +68,21 @@ public static class FakeDatabaseTool {
       }
       if (database == "neondb" && sql.Contains("current_setting('server_version_num')")) { Console.WriteLine("neondb|backup_user|170012"); return 0; }
       if (sql.Contains("host(inet_server_addr())")) {
-        if (sql.Contains("rolcreaterole::text")) Console.WriteLine(database + "|" + role + "|127.0.0.1|55459|false|false|false");
+        if (sql.Contains("session_user")) Console.WriteLine(database + "|" + role + "|" + role + "|127.0.0.1|55459|true");
         else Console.WriteLine(database + "|" + role + "|127.0.0.1|55459|true|true|170012");
         return 0;
       }
-      if (sql.Contains("rolsuper::text || '|' || rolcreatedb")) { Console.WriteLine("false|false|false"); return 0; }
+      if (sql.Contains("rolcanlogin AND NOT")) { Console.WriteLine("true"); return 0; }
       if (sql.Contains("SELECT name FROM public.pgmigrations")) {
         if (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_BAD_MIGRATIONS") == "1") return 0;
         bool migrated = database.StartsWith("medreach_restore_") && File.Exists(Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_MIGRATION_MARKER"));
-        foreach (string name in migrated ? AllMigrations : FirstTen) Console.WriteLine(name);
+        int expectedCount;
+        if (!Int32.TryParse(Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_SOURCE_COUNT"), out expectedCount)) expectedCount = FirstTen.Length;
+        foreach (string name in migrated ? AllMigrations : AllMigrations.Take(expectedCount)) Console.WriteLine(name);
         return 0;
       }
       if (sql.Contains("json_build_object('users'")) { Console.WriteLine("{\"users\":5,\"patients\":2,\"doctors\":3,\"appointments\":0,\"slots\":0}"); return 0; }
+      if (sql.Contains("count(*) FROM public.booking_processed_refunds")) { Console.WriteLine(Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_SOURCE_COUNT") == "24" ? "2" : "0"); return 0; }
       if (sql.Contains("coalesce(json_agg(json_build_object")) {
         string owner = database == "neondb" ? "neondb_owner" : role;
         Console.WriteLine("[{\"schema\":\"public\",\"name\":\"users\",\"kind\":\"r\",\"owner\":\"" + owner + "\",\"extension\":null}]");
@@ -99,7 +103,15 @@ public static class FakeDatabaseTool {
 
     if (executable == "pg_restore") {
       if (args.Contains("--version")) { Console.WriteLine("pg_restore (PostgreSQL) " + (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_OLD_TOOLS") == "1" ? "17.11" : "17.12")); return 0; }
-      if (args.Contains("--list")) Console.WriteLine("1; 0 0 TABLE public users neondb_owner");
+      if (args.Contains("--list")) {
+        Console.WriteLine("1; 0 0 TABLE public users neondb_owner");
+        if (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_SOURCE_COUNT") == "24") {
+          Console.WriteLine("2; 0 0 TABLE public booking_processed_refunds medreach_migrator");
+          if (Environment.GetEnvironmentVariable("MEDREACH_SELF_TEST_OMIT_LEDGER_DATA") != "1") {
+            Console.WriteLine("3; 0 0 TABLE DATA public booking_processed_refunds medreach_migrator");
+          }
+        }
+      }
       else if (After(args, "--host") != "127.0.0.1" || After(args, "--port") != "55459" || !After(args, "--dbname").StartsWith("medreach_restore_")) return 44;
       return 0;
     }
@@ -122,12 +134,15 @@ $previousSelfTestGate = $env:MEDREACH_DATABASE_SCRIPT_SELF_TEST
 $previousCallLog = $env:MEDREACH_SELF_TEST_CALL_LOG
 $previousMarker = $env:MEDREACH_SELF_TEST_MIGRATION_MARKER
 $previousBadMigrations = $env:MEDREACH_SELF_TEST_BAD_MIGRATIONS
+$previousSourceCount = $env:MEDREACH_SELF_TEST_SOURCE_COUNT
+$previousOmitLedgerData = $env:MEDREACH_SELF_TEST_OMIT_LEDGER_DATA
 $previousDatabaseUrl = $env:DATABASE_URL
 $previousTestDatabaseUrl = $env:TEST_DATABASE_URL
 $previousNodeOptions = $env:NODE_OPTIONS
 $previousTlsFailure = $env:MEDREACH_SELF_TEST_TLS_FAILURE
 $previousOldTools = $env:MEDREACH_SELF_TEST_OLD_TOOLS
 $previousPgHost = $env:PGHOST
+$previousPgHostAddress = $env:PGHOSTADDR
 $previousPgDatabase = $env:PGDATABASE
 $previousPgService = $env:PGSERVICE
 $previousOpenSslCertFile = $env:SSL_CERT_FILE
@@ -165,6 +180,7 @@ try {
   $env:MEDREACH_SELF_TEST_MIGRATION_MARKER = $migrationMarker
   $env:SSL_CERT_FILE = 'synthetic-untrusted-root-must-not-survive.pem'
   $env:SSL_CERT_DIR = 'synthetic-untrusted-root-directory-must-not-survive'
+  $env:PGHOSTADDR = '192.0.2.73'
 
   $backupScript = Join-Path $repositoryRoot 'server\scripts\backup-neon-recovery.ps1'
   $checkpointBranch = 'backup-pre-deployment-20261130-1445'
@@ -246,7 +262,7 @@ try {
   $report = Get-Content -Raw -LiteralPath $reportFile[0].FullName | ConvertFrom-Json
   $reportedRestoredOwnershipJson = $report.restoredCatalogOwnership | ConvertTo-Json -Depth 5 -Compress
   $reportedOriginalOwnershipJson = $report.originalCatalogOwnership | ConvertTo-Json -Depth 5 -Compress
-  if ($report.disposableDatabaseDropped -ne $true -or @($report.finishedWithMigrations).Count -ne 23 -or $reportedRestoredOwnershipJson -notmatch '"owner":"medreach_tester"' -or $reportedOriginalOwnershipJson -notmatch '"owner":"neondb_owner"') {
+  if ($report.disposableDatabaseDropped -ne $true -or (@($report.finishedWithMigrations) -join '|') -cne ($allMigrations -join '|') -or $reportedRestoredOwnershipJson -notmatch '"owner":"medreach_tester"' -or $reportedOriginalOwnershipJson -notmatch '"owner":"neondb_owner"') {
     throw 'Synthetic rehearsal report did not preserve ownership provenance or cleanup evidence.'
   }
 
@@ -265,6 +281,32 @@ try {
   $outsideBackupResult = Invoke-WindowsPowerShellScript $rehearsalScript $outsideBackupArguments @()
   if ($outsideBackupResult.ExitCode -eq 0 -or (Test-Path -LiteralPath $callLog)) { throw 'An archive outside the private rehearsal directory was not refused before tool execution.' }
 
+  foreach ($sourceCount in @(23, 24)) {
+    $env:MEDREACH_SELF_TEST_SOURCE_COUNT = [string]$sourceCount
+    $releaseBackupArguments = $backupArguments + @('-ExpectedMigrationCount', [string]$sourceCount)
+    if ($sourceCount -eq 24) {
+      $env:MEDREACH_SELF_TEST_OMIT_LEDGER_DATA = '1'
+      $missingLedger = Invoke-WindowsPowerShellScript $backupScript $releaseBackupArguments $validInputs
+      $env:MEDREACH_SELF_TEST_OMIT_LEDGER_DATA = $null
+      if ($missingLedger.ExitCode -eq 0 -or $missingLedger.Stderr -notmatch 'refund ledger') { throw 'Incomplete migration-24 archive was accepted.' }
+    }
+    $existingVerifications = @(Get-ChildItem -LiteralPath $backupDirectory -Filter '*.verification.json').FullName
+    $releaseBackup = Invoke-WindowsPowerShellScript $backupScript $releaseBackupArguments $validInputs
+    if ($releaseBackup.ExitCode -ne 0) { throw "Synthetic migration-$sourceCount backup failed: $($releaseBackup.Stderr)" }
+    $releaseVerification = @(Get-ChildItem -LiteralPath $backupDirectory -Filter 'neon_recovery_pre_final_*.verification.json' |
+      Where-Object { $_.FullName -notin $existingVerifications })
+    if ($releaseVerification.Count -ne 1) { throw 'Release backup did not produce exactly one new verification file.' }
+    $releaseMetadata = Get-Content -Raw -LiteralPath $releaseVerification[0].FullName | ConvertFrom-Json
+    if (@($releaseMetadata.migrationNames).Count -ne $sourceCount) { throw 'Backup did not record the expected release prefix.' }
+    $releaseRestoreArgs = @('-BackupPath', $releaseMetadata.path, '-VerificationPath', $releaseVerification[0].FullName,
+      '-ExpectedSourceMigrationCount', [string]$sourceCount) + @($rehearsalArguments | Select-Object -Skip 4)
+    Remove-Item -LiteralPath $migrationMarker
+    $releaseRestore = Invoke-WindowsPowerShellScript $rehearsalScript $releaseRestoreArgs @()
+    if ($releaseRestore.ExitCode -ne 0 -or $releaseRestore.Stdout -notmatch "$sourceCount-to-24 migration rehearsal passed") {
+      throw "Synthetic migration-$sourceCount restore failed: $($releaseRestore.Stderr)"
+    }
+  }
+
   Write-Host 'Windows PowerShell 5.1 synthetic backup/rehearsal paths passed.'
   Write-Host 'Verified: endpoint/path refusal before tools, verify-full/pinned-CA/channel-binding environment, sanitized TLS diagnostics, 17.11 preflight refusal before database access, DPAPI credential-file execution, UTF-8 without BOM, SHA/archive metadata, original/restored ownership separation, inherited development/production target override, isolated migration target and cleanup.'
 } finally {
@@ -272,12 +314,15 @@ try {
   $env:MEDREACH_SELF_TEST_CALL_LOG = $previousCallLog
   $env:MEDREACH_SELF_TEST_MIGRATION_MARKER = $previousMarker
   $env:MEDREACH_SELF_TEST_BAD_MIGRATIONS = $previousBadMigrations
+  $env:MEDREACH_SELF_TEST_SOURCE_COUNT = $previousSourceCount
+  $env:MEDREACH_SELF_TEST_OMIT_LEDGER_DATA = $previousOmitLedgerData
   $env:DATABASE_URL = $previousDatabaseUrl
   $env:TEST_DATABASE_URL = $previousTestDatabaseUrl
   $env:NODE_OPTIONS = $previousNodeOptions
   $env:MEDREACH_SELF_TEST_TLS_FAILURE = $previousTlsFailure
   $env:MEDREACH_SELF_TEST_OLD_TOOLS = $previousOldTools
   $env:PGHOST = $previousPgHost
+  $env:PGHOSTADDR = $previousPgHostAddress
   $env:PGDATABASE = $previousPgDatabase
   $env:PGSERVICE = $previousPgService
   $env:SSL_CERT_FILE = $previousOpenSslCertFile

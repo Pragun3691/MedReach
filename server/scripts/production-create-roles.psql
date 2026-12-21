@@ -3,12 +3,19 @@
 SELECT (
   current_database() = 'neondb'
   AND current_user = 'neondb_owner'
-  AND (SELECT count(*) FROM public.pgmigrations) = 10
-  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1790400000000_secure-doctor-verification'
+  AND session_user = 'neondb_owner'
 ) AS target_ok \gset
 \if :target_ok
 \else
-  \echo 'Refusing role creation: expected neondb/neondb_owner at exactly migration 10.'
+  \echo 'Refusing role creation: expected neondb/neondb_owner.'
+  \quit 3
+\endif
+
+\ir production-check-source-history.psql
+SELECT :'expected_source_migration_count' IN ('0', '10') AS can_create_roles \gset
+\if :can_create_roles
+\else
+  \echo 'Reuse the existing restricted roles for a migration-23 upgrade.'
   \quit 3
 \endif
 

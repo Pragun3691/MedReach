@@ -1,5 +1,7 @@
 // Start existing application data only: no migrations, seeds or account creation.
 import { randomBytes } from 'node:crypto'
+import { configureAcceptanceDatabase, guardTestPool } from '../test/helpers/guard-test-pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -39,22 +41,17 @@ try {
   if (!validMode) throw new Error('Use backend or frontend')
   const branch = await new Promise((done, reject) => execFile('git', ['branch', '--show-current'], { cwd: root, windowsHide: true }, (error, stdout) => error ? reject(error) : done(stdout.trim())))
   if (branch !== 'feat/medicine-marketplace') throw new Error('Wrong branch')
+  if (mode === 'backend') configureAcceptanceDatabase(process.env)
   process.env.NODE_ENV = 'development'
   if (mode === 'backend') {
     phase('database configuration guard')
-    const target = new URL(process.env.DATABASE_URL)
-    if (!['postgres:', 'postgresql:'].includes(target.protocol) || target.hostname !== '127.0.0.1'
-        || target.port !== '5432' || target.pathname !== '/medreach_test' || target.search || target.hash
-        || process.env.PGOPTIONS || process.env.PGSERVICE || process.env.PGSERVICEFILE
-        || (process.env.DATABASE_SSL && process.env.DATABASE_SSL !== 'false') || process.env.DATABASE_SSL_CA) throw new Error('Unapproved local configuration')
     if (!process.env.SESSION_SECRET) process.env.SESSION_SECRET = randomBytes(32).toString('hex')
     if (process.env.SESSION_SECRET.length < 32) throw new Error('Invalid session configuration')
     phase('database identity and existing schema')
     const database = await import('../src/db/pool.js')
     closePool = database.closePool
-    const pool = database.getPool()
-    const identity = (await pool.query("SELECT current_database()='medreach_test' AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=5432 AS approved")).rows[0]
-    if (!identity.approved) throw new Error('Wrong connected target')
+    const pool = guardTestPool(database.getPool())
+    await assertConnectedTestDatabase(pool)
     for (const table of ['users', 'user_sessions', 'medicines', 'medicine_orders']) {
       if (!(await pool.query('SELECT to_regclass($1) IS NOT NULL AS present', [`public.${table}`])).rows[0].present) throw new Error('Required existing schema missing')
     }

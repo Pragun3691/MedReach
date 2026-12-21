@@ -19,6 +19,7 @@ const apiMocks = vi.hoisted(() => ({
   listMyDocuments: vi.fn(),
   listAppointmentDocuments: vi.fn(),
   shareAppointmentDocument: vi.fn(),
+  shareAppointmentDocuments: vi.fn(),
   revokeAppointmentDocument: vi.fn(),
   downloadAppointmentDocument: vi.fn(),
 }))
@@ -168,6 +169,11 @@ describe('AppointmentDocumentsPanel', () => {
       shareBtn.click()
       await Promise.resolve()
     })
+    expect(apiMocks.shareAppointmentDocument).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Share scan.png with Dr. Vikram Rao')
+    await act(async () => {
+      [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Confirm sharing').click()
+    })
     expect(apiMocks.shareAppointmentDocument).toHaveBeenCalledWith(55, 2)
 
     const revokeBtns = [...host.querySelectorAll('button')].filter(btn => btn.textContent === 'Revoke access')
@@ -189,6 +195,43 @@ describe('AppointmentDocumentsPanel', () => {
     expect(hiHost.textContent).toContain('साझा किए गए मेडिकल दस्तावेज़')
     expect(hiHost.textContent).toContain('बुकिंग का समय बदलने पर सहमति अपने आप आगे नहीं जाती')
     await act(async () => hiRoot.unmount())
+  })
+
+  it('waits for confirmation before sharing the displayed batch and does not share on cancel', async () => {
+    apiMocks.listAppointmentDocuments.mockResolvedValue({ documents: [] })
+    apiMocks.listMyDocuments.mockResolvedValue({ documents: sampleDocs })
+    apiMocks.shareAppointmentDocuments.mockResolvedValue({ documents: sampleDocs })
+    const { host, root } = await renderUi(<AppointmentDocumentsPanel appointment={bookedAppointment} isDoctor={false} />)
+    const clickButton = async label => {
+      await act(async () => [...host.querySelectorAll('button')].find(btn => btn.textContent === label).click())
+    }
+    await clickButton('Share all uploaded documents')
+    expect(host.textContent).toContain('Future uploads won’t be shared automatically')
+    expect(document.activeElement.textContent).toBe('Cancel')
+    expect(apiMocks.shareAppointmentDocuments).not.toHaveBeenCalled()
+    await clickButton('Cancel')
+    expect(apiMocks.shareAppointmentDocuments).not.toHaveBeenCalled()
+    expect(document.activeElement.textContent).toBe('Share all uploaded documents')
+    await clickButton('Share all uploaded documents')
+    await clickButton('Confirm sharing')
+    expect(apiMocks.shareAppointmentDocuments).toHaveBeenCalledExactlyOnceWith(55, [1, 2])
+    expect(host.textContent).toContain('All selected documents were shared')
+    await act(async () => root.unmount())
+  })
+
+  it('shows the Doctor loading and retry states without rendering stale document metadata', async () => {
+    let rejectList
+    apiMocks.listAppointmentDocuments.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectList = reject }))
+      .mockResolvedValueOnce({ documents: [sampleDocs[0]] })
+    const { host, root } = await renderUi(<AppointmentDocumentsPanel appointment={bookedAppointment} isDoctor inConsultation />)
+    expect(host.textContent).toContain('Loading shared documents')
+    expect(host.textContent).not.toContain('lab-report.pdf')
+    await act(async () => rejectList(new Error('mock network error')))
+    expect(host.querySelector('[role="alert"]').textContent).toContain('Could not load shared documents')
+    await act(async () => [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Try again').click())
+    expect(host.textContent).toContain('lab-report.pdf')
+    expect(apiMocks.listMyDocuments).not.toHaveBeenCalled()
+    await act(async () => root.unmount())
   })
 
   it('lets doctors list and download shared documents, handles 404 gracefully, and hides documents on expired appointments', async () => {

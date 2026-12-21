@@ -4,6 +4,7 @@ param(
   [Parameter(Mandatory)] [string]$VerificationPath,
   [switch]$ExecuteDisposableRehearsal,
   [string]$ApprovedRecoveryBranch = 'backup-pre-final-deployment',
+  [ValidateSet(10, 23, 24)] [int]$ExpectedSourceMigrationCount = 10,
   [string]$RehearsalPostgresBin,
   [int]$RehearsalPort,
   [string]$AdminCredentialPath,
@@ -76,8 +77,8 @@ if (-not $ExecuteDisposableRehearsal) {
   throw 'Disposable restore rehearsal is locked. Re-run with -ExecuteDisposableRehearsal after reviewing the backup verification file.'
 }
 $expectedRecoveryBranch = $ApprovedRecoveryBranch.Trim()
-if ($expectedRecoveryBranch -cne 'backup-pre-final-deployment' -and $expectedRecoveryBranch -notmatch '^backup-pre-deployment-\d{8}-\d{4}$') {
-  throw 'Approved recovery branch must be the original recovery branch or a timestamped backup-pre-deployment-YYYYMMDD-HHmm checkpoint.'
+if ($expectedRecoveryBranch -cne 'backup-pre-final-deployment' -and $expectedRecoveryBranch -notmatch '^backup-pre-(?:deployment|provisioning)-\d{8}-\d{4}$') {
+  throw 'Approved recovery branch must be the original or a timestamped deployment/provisioning recovery checkpoint.'
 }
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -110,8 +111,15 @@ if (-not $resolvedBackup.StartsWith($backupRoot, [StringComparison]::OrdinalIgno
 }
 $verification = Get-Content -Raw -LiteralPath $resolvedVerification | ConvertFrom-Json
 $verificationProperties = @($verification.PSObject.Properties.Name)
-if ($verification.branch -ne $expectedRecoveryBranch -or $verification.database -ne 'neondb' -or $verification.restoreListVerified -ne $true -or @($verification.migrationNames).Count -ne 10 -or -not ($verificationProperties -contains 'originalCatalogOwnership') -or -not ($verificationProperties -contains 'originalPublicSchemaOwner')) {
-  throw 'Backup verification metadata does not describe the approved ten-migration recovery branch.'
+$expectedAll = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File |
+  Where-Object { $_.Name -cmatch '^\d+_.+\.(js|sql)$' } | Sort-Object Name |
+  ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) })
+if ($expectedAll.Count -ne 24 -or $expectedAll[-1] -cne '1792700000000_harden-booking-payments') {
+  throw 'The rehearsal requires the reviewed migration-24 release.'
+}
+$expectedSource = @($expectedAll | Select-Object -First $ExpectedSourceMigrationCount)
+if ($verification.branch -ne $expectedRecoveryBranch -or $verification.database -ne 'neondb' -or $verification.restoreListVerified -ne $true -or -not (Test-ExactSequence $expectedSource @($verification.migrationNames)) -or -not ($verificationProperties -contains 'originalCatalogOwnership') -or -not ($verificationProperties -contains 'originalPublicSchemaOwner')) {
+  throw 'Backup verification metadata does not describe the approved recovery branch and ordered source migrations.'
 }
 if (-not [string]::Equals((Resolve-Path -LiteralPath $verification.path).Path, $resolvedBackup, [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Backup path does not match its verification metadata.'
@@ -186,10 +194,11 @@ $restrictedPointer = [IntPtr]::Zero
 $previousPassword = [Environment]::GetEnvironmentVariable('PGPASSWORD', 'Process')
 $previousDatabaseUrl = [Environment]::GetEnvironmentVariable('DATABASE_URL', 'Process')
 $previousDatabaseSsl = [Environment]::GetEnvironmentVariable('DATABASE_SSL', 'Process')
+$previousDatabaseSslCa = [Environment]::GetEnvironmentVariable('DATABASE_SSL_CA', 'Process')
 $previousNodeEnvironment = [Environment]::GetEnvironmentVariable('NODE_ENV', 'Process')
 $previousNodeOptions = [Environment]::GetEnvironmentVariable('NODE_OPTIONS', 'Process')
 $previousTestDatabaseUrl = [Environment]::GetEnvironmentVariable('TEST_DATABASE_URL', 'Process')
-$postgresOverrideNames = @('PGHOST','PGDATABASE','PGUSER','PGPORT','PGSERVICE','PGSERVICEFILE','PGOPTIONS','PGSSLMODE','PGSSLROOTCERT','PGSSLCERT','PGSSLKEY','PGSSLCRL')
+$postgresOverrideNames = @('PGHOST','PGHOSTADDR','PGDATABASE','PGUSER','PGPORT','PGSERVICE','PGSERVICEFILE','PGOPTIONS','PGSSLMODE','PGSSLROOTCERT','PGSSLCERT','PGSSLKEY','PGSSLCRL','PGREPLICATION','PGCHANNELBINDING','NODE_PG_FORCE_NATIVE')
 $previousPostgresOverrides = @{}
 foreach ($overrideName in $postgresOverrideNames) {
   $previousPostgresOverrides[$overrideName] = [Environment]::GetEnvironmentVariable($overrideName, 'Process')
@@ -217,13 +226,13 @@ try {
   if ($adminIdentityParts.Count -ne 7 -or $adminIdentityParts[0] -cne $maintenanceDatabase -or $adminIdentityParts[1] -cne $adminRole -or $adminIdentityParts[2] -cne $localHost -or $adminIdentityParts[3] -cne "$localPort" -or ($adminIdentityParts[4] -cne 'true' -and $adminIdentityParts[5] -cne 'true') -or $serverVersionNumber -lt 170012) {
     throw 'The isolated maintenance target must be exact loopback template1 on PostgreSQL 17.12+, with database-creation authority. No database was created.'
   }
-  $roleFlags = @(Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "SELECT rolsuper::text || '|' || rolcreatedb::text || '|' || rolcreaterole::text FROM pg_roles WHERE rolname='$restrictedRole';")
-  if ($roleFlags.Count -ne 1 -or $roleFlags[0] -ne 'false|false|false') { throw 'The rehearsal role is missing or is not restricted.' }
+  $roleFlags = @(Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "SELECT (rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid))::text FROM pg_roles r WHERE rolname='$restrictedRole';")
+  if ($roleFlags.Count -ne 1 -or $roleFlags[0] -cne 'true') { throw 'The rehearsal role is missing or is not restricted.' }
   Invoke-PsqlChecked $adminPlain $adminRole $maintenanceDatabase "CREATE DATABASE $databaseName OWNER $restrictedRole;" | Out-Null
   $created = $true
 
-  $connectedIdentity = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName "SELECT current_database() || '|' || current_user || '|' || host(inet_server_addr()) || '|' || inet_server_port()::text || '|' || rolsuper::text || '|' || rolcreatedb::text || '|' || rolcreaterole::text FROM pg_roles WHERE rolname=current_user;")
-  $expectedIdentity = "$databaseName|$restrictedRole|$localHost|$localPort|false|false|false"
+  $connectedIdentity = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName "SELECT current_database() || '|' || current_user || '|' || session_user || '|' || host(inet_server_addr()) || '|' || inet_server_port()::text || '|' || (NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid))::text FROM pg_roles r WHERE rolname=session_user;")
+  $expectedIdentity = "$databaseName|$restrictedRole|$restrictedRole|$localHost|$localPort|true"
   if ($connectedIdentity.Count -ne 1 -or $connectedIdentity[0] -cne $expectedIdentity) {
     throw 'The generated rehearsal database did not resolve to the exact restricted loopback target.'
   }
@@ -237,10 +246,12 @@ try {
   }
 
   $beforeMigrations = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName 'SELECT name FROM public.pgmigrations ORDER BY id;')
-  $expectedTen = Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File | Sort-Object Name | Select-Object -First 10 | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) }
-  if ($beforeMigrations.Count -ne 10 -or -not (Test-ExactSequence $expectedTen $beforeMigrations)) {
-    throw 'Restored migration history does not match repository migrations 1-10.'
+  if (-not (Test-ExactSequence $expectedSource $beforeMigrations)) {
+    throw 'Restored migration history does not match the approved repository prefix.'
   }
+  $ledgerRowsBefore = if ($ExpectedSourceMigrationCount -eq 24) {
+    @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName 'SELECT count(*) FROM public.booking_processed_refunds;')
+  } else { @('0') }
   $beforeCounts = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName "SELECT json_build_object('users',(SELECT count(*) FROM users),'patients',(SELECT count(*) FROM patient_profiles),'doctors',(SELECT count(*) FROM doctor_profiles),'appointments',(SELECT count(*) FROM appointments),'slots',(SELECT count(*) FROM slots))::text;")
   $catalogInventory = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName "SELECT coalesce(json_agg(json_build_object('schema',n.nspname,'name',c.relname,'kind',c.relkind,'owner',r.rolname,'extension',e.extname) ORDER BY n.nspname,c.relname),'[]'::json)::text FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner LEFT JOIN pg_depend d ON d.classid='pg_class'::regclass AND d.objid=c.oid AND d.deptype='e' LEFT JOIN pg_extension e ON e.oid=d.refobjid WHERE n.nspname='public' AND c.relkind IN ('r','p','S','v','m','f');")
   $restoredObjects = @($catalogInventory[0] | ConvertFrom-Json)
@@ -251,18 +262,21 @@ try {
   $encodedPassword = [Uri]::EscapeDataString($restrictedPlain)
   [Environment]::SetEnvironmentVariable('DATABASE_URL', "postgresql://${encodedRole}:${encodedPassword}@${localHost}:$localPort/$databaseName", 'Process')
   [Environment]::SetEnvironmentVariable('DATABASE_SSL', 'false', 'Process')
+  [Environment]::SetEnvironmentVariable('DATABASE_SSL_CA', $null, 'Process')
   [Environment]::SetEnvironmentVariable('NODE_ENV', 'production', 'Process')
   [Environment]::SetEnvironmentVariable('NODE_OPTIONS', $null, 'Process')
   [Environment]::SetEnvironmentVariable('TEST_DATABASE_URL', $null, 'Process')
   $migrationStopwatch = [Diagnostics.Stopwatch]::StartNew()
   & $nodeCommand (Join-Path $repositoryRoot 'server\scripts\migrate.js') production 2>&1 | Out-Null
   $migrationStopwatch.Stop()
-  if ($LASTEXITCODE -ne 0) { throw 'The 10-to-23 repository migration rehearsal failed; details are withheld.' }
+  if ($LASTEXITCODE -ne 0) { throw 'The migration-24 repository rehearsal failed; details are withheld.' }
 
   $afterMigrations = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName 'SELECT name FROM public.pgmigrations ORDER BY id;')
-  if ($afterMigrations.Count -ne 23) { throw 'The rehearsal did not finish with exactly 23 migrations.' }
-  $expectedAll = Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'server\migrations') -File | Sort-Object Name | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) }
   if (-not (Test-ExactSequence $expectedAll $afterMigrations)) { throw 'Final rehearsal migration history differs from the repository.' }
+  $ledgerRowsAfter = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName 'SELECT count(*) FROM public.booking_processed_refunds;')
+  if (@($ledgerRowsBefore).Count -ne 1 -or $ledgerRowsAfter.Count -ne 1 -or $ledgerRowsAfter[0] -cne @($ledgerRowsBefore)[0]) {
+    throw 'The migrated refund ledger count does not match the expected source state.'
+  }
   $afterCounts = @(Invoke-PsqlChecked $restrictedPlain $restrictedRole $databaseName "SELECT json_build_object('users',(SELECT count(*) FROM users),'patients',(SELECT count(*) FROM patient_profiles),'doctors',(SELECT count(*) FROM doctor_profiles),'appointments',(SELECT count(*) FROM appointments),'slots',(SELECT count(*) FROM slots))::text;")
   if ($beforeCounts[0] -cne $afterCounts[0]) { throw 'Core record counts changed during the migration rehearsal.' }
 
@@ -272,6 +286,7 @@ try {
     repositoryHead = (git -C $repositoryRoot rev-parse HEAD).Trim()
     startedWithMigrations = $beforeMigrations
     finishedWithMigrations = $afterMigrations
+    refundLedgerRows = [long]$ledgerRowsAfter[0]
     coreCountsBefore = ($beforeCounts[0] | ConvertFrom-Json)
     coreCountsAfter = ($afterCounts[0] | ConvertFrom-Json)
     originalCatalogOwnership = $verification.originalCatalogOwnership
@@ -292,6 +307,7 @@ try {
 } finally {
   [Environment]::SetEnvironmentVariable('DATABASE_URL', $previousDatabaseUrl, 'Process')
   [Environment]::SetEnvironmentVariable('DATABASE_SSL', $previousDatabaseSsl, 'Process')
+  [Environment]::SetEnvironmentVariable('DATABASE_SSL_CA', $previousDatabaseSslCa, 'Process')
   [Environment]::SetEnvironmentVariable('NODE_ENV', $previousNodeEnvironment, 'Process')
   [Environment]::SetEnvironmentVariable('NODE_OPTIONS', $previousNodeOptions, 'Process')
   [Environment]::SetEnvironmentVariable('TEST_DATABASE_URL', $previousTestDatabaseUrl, 'Process')
@@ -320,5 +336,5 @@ if (-not $dropped) { throw "Rehearsal finished but disposable database cleanup i
 $completedReport = Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json
 $completedReport | Add-Member -NotePropertyName disposableDatabaseDropped -NotePropertyValue $true
 Write-Utf8NoBom $reportPath ($completedReport | ConvertTo-Json -Depth 8)
-Write-Host 'Restore and 10-to-23 migration rehearsal passed; the disposable database was dropped.'
+Write-Host "Restore and $ExpectedSourceMigrationCount-to-24 migration rehearsal passed; the disposable database was dropped."
 Write-Host "Private report: $reportPath"

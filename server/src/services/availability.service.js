@@ -50,12 +50,13 @@ function translateDataError(error, { exposeConflictCount = false } = {}) {
 
   if (error.code === 'AVAILABILITY_EXCEPTION_BOOKED_CONFLICT') {
     const conflictCount = Number(error.details?.conflictCount)
+    const includesReservations = error.details?.includesReservations === true
     throw new AppError(
       409,
       'AVAILABILITY_EXCEPTION_BOOKED_CONFLICT',
-      'Availability exception overlaps a booked appointment',
-      exposeConflictCount && Number.isInteger(conflictCount) && conflictCount > 0
-        ? { conflictCount }
+      includesReservations ? 'Availability exception overlaps a reserved slot' : 'Availability exception overlaps a booked appointment',
+      includesReservations || (exposeConflictCount && Number.isInteger(conflictCount) && conflictCount > 0)
+        ? { ...(exposeConflictCount ? { conflictCount } : {}), ...(includesReservations ? { includesReservations } : {}) }
         : null,
     )
   }
@@ -97,7 +98,7 @@ function translateDataError(error, { exposeConflictCount = false } = {}) {
   }
 
   if (error.code === 'AVAILABILITY_BLOCK_PROTECTED') {
-    throw new AppError(409, 'AVAILABILITY_BLOCK_PROTECTED', 'Availability with appointment history cannot be deleted')
+    throw new AppError(409, 'AVAILABILITY_BLOCK_PROTECTED', 'Availability with a reservation or appointment or payment history is protected')
   }
 
   throw error
@@ -159,6 +160,7 @@ export function createAvailabilityService(repository = availabilityRepository, c
           const hasAppointmentHistory = Boolean(row.slot_has_appointment_history)
           const isActive = Boolean(row.slot_is_active)
           const isBooked = Boolean(row.slot_is_booked)
+          const isReserved = Boolean(row.slot_is_reserved)
           const isExceptionBlocked = Boolean(row.slot_is_exception_blocked)
           block.slots.push({
             id: Number(row.slot_id),
@@ -166,14 +168,16 @@ export function createAvailabilityService(repository = availabilityRepository, c
             endAt: row.slot_end_at,
             isActive,
             isBooked,
+            ...(isReserved ? { isReserved } : {}),
             hasAppointmentHistory,
             isExceptionBlocked,
             isBookable: isActive
               && new Date(row.slot_start_at) > now
               && !isBooked
+              && !isReserved
               && !isExceptionBlocked,
           })
-          block.isProtected ||= hasAppointmentHistory
+          block.isProtected ||= hasAppointmentHistory || Boolean(row.slot_has_payment_history)
         }
       }
 

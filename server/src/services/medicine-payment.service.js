@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto'
 import { AppError } from '../errors/app-error.js'
 import { medicinePaymentRepository } from '../data-access/medicine-payment.repository.js'
 import { canonicalCheckout } from './medicine-order.service.js'
-import { defaultPaymentProvider } from './razorpay.service.js'
+import { medicineRefundNeedsReview } from '../lib/refund-outcome.js'
+import { defaultPaymentProvider, isDefiniteRefundRejection, refundRequestError } from './razorpay.service.js'
 
 export function mapMedicinePayment(row) {
   return {id:String(row.id),status:row.status,refundStatus:row.refund_status,orderId:row.order_id?String(row.order_id):null,
     amountPaise:Number(row.amount_paise),currency:row.currency,
     capturedAmountPaise:row.captured_amount_paise==null?null:Number(row.captured_amount_paise),capturedCurrency:row.captured_currency??null,
+    refundReviewRequired:medicineRefundNeedsReview(row),
     mode:'test',expiresAt:row.expires_at,
     failureCode:row.failure_code,refundFailureCode:row.refund_failure_code,createdAt:row.created_at}
 }
@@ -16,8 +18,40 @@ export function createMedicinePaymentService({repository=medicinePaymentReposito
     const config=provider.getClientConfig()
     const live=new Date(row.expires_at).getTime()>Date.now()
     return {payment:mapMedicinePayment(row),order:await repository.order(row),
-      ...(includeCheckout&&live&&row.status==='checkout_started'&&row.provider_order_id?{checkout:{keyId:config.keyId,orderId:row.provider_order_id,amountPaise:Number(row.amount_paise),currency:'INR',mode:'test'}}:{})}
+      ...(includeCheckout&&config.enabled&&live&&row.status==='checkout_started'&&row.provider_order_id?{checkout:{keyId:config.keyId,orderId:row.provider_order_id,amountPaise:Number(row.amount_paise),currency:'INR',mode:'test'}}:{})}
   }
+  async function recover(row) {
+    if (!row.provider_order_id && ['creating', 'uncertain', 'expired', 'cancelled'].includes(row.status)) {
+      const receipt = `mr_med_${row.id}`
+      const found = await provider.findOrderByReceipt(receipt)
+      if (found) {
+        if (typeof found.id !== 'string' || !found.id.trim() || found.receipt !== receipt
+            || found.amount !== Number(row.amount_paise) || found.currency !== row.currency) {
+          throw new AppError(409, 'PAYMENT_ORDER_MISMATCH', 'The provider order did not match the checkout.')
+        }
+        row = await repository.attach(row.id, found)
+      }
+    }
+    if (row.provider_order_id && !row.provider_payment_id) {
+      const candidates = await provider.fetchOrderPayments(row.provider_order_id)
+      const captures = candidates.filter(payment => payment.status === 'captured')
+      if (captures.length > 1 || candidates.some(payment => payment.orderId !== row.provider_order_id
+          || typeof payment.id !== 'string' || !payment.id.trim())) {
+        throw new AppError(503, 'PAYMENT_CAPTURE_UNCERTAIN', 'Payment status requires reconciliation before checkout can continue.')
+      }
+      if (captures.length === 1) {
+        const [payment] = captures
+        if (!Number.isSafeInteger(payment.amount) || payment.amount <= 0 || !/^[A-Z]{3}$/.test(payment.currency ?? '')) {
+          throw new AppError(503, 'PAYMENT_CAPTURE_UNCERTAIN', 'Captured payment details could not be verified.')
+        }
+        row = await repository.capture(row.id, payment)
+      } else if (candidates.some(payment => payment.status !== 'failed')) {
+        throw new AppError(503, 'PAYMENT_CAPTURE_UNCERTAIN', 'Payment has not reached a final status. Check the original attempt again.')
+      }
+    }
+    return row
+  }
+
   return {
     async create(patientId,input) {
       const config=provider.getClientConfig()
@@ -25,31 +59,28 @@ export function createMedicinePaymentService({repository=medicinePaymentReposito
       const payload=canonicalCheckout(input),hash=createHash('sha256').update(JSON.stringify(payload)).digest('hex')
       const reservation=await repository.reserve(patientId,input.idempotencyKey,hash,payload)
       let row=reservation.payment
-      if(row.provider_order_id||!['creating','uncertain'].includes(row.status)||new Date(row.expires_at)<=new Date())return result(row,true)
+      if (reservation.reused) {
+        const recovered = await recover(row)
+        if (!recovered.provider_order_id && ['creating', 'uncertain'].includes(recovered.status)) {
+          throw new AppError(503, 'PAYMENT_ORDER_UNCERTAIN', 'Payment order creation is still being reconciled. Retry the original checkout.')
+        }
+        return result(recovered, true)
+      }
+      if(new Date(row.expires_at)<=new Date())return result(row)
       const receipt=`mr_med_${row.id}`
       let order
       try {
-        // A retry never creates another provider order: reconcile the original receipt.
-        if(reservation.reused)order=await provider.findOrderByReceipt(receipt)
-        else order=await provider.createOrder({amountPaise:Number(row.amount_paise),currency:'INR',receipt,notes:{purpose:'medicine',medicinePaymentId:String(row.id)}})
-        if(!order?.id)throw new AppError(503,'PAYMENT_ORDER_UNCERTAIN','Payment order creation is still being reconciled. Retry the original checkout.')
+        order=await provider.createOrder({amountPaise:Number(row.amount_paise),currency:'INR',receipt,notes:{purpose:'medicine',medicinePaymentId:String(row.id)}})
+        if(typeof order?.id !== 'string' || !order.id.trim())throw new AppError(503,'PAYMENT_ORDER_UNCERTAIN','Payment order creation is still being reconciled. Retry the original checkout.')
         if(order.amount!==Number(row.amount_paise)||order.currency!=='INR'||order.receipt && order.receipt!==receipt)throw new AppError(409,'PAYMENT_ORDER_MISMATCH','The provider order did not match the checkout.')
         row=await repository.attach(row.id,order)
       } catch(error){await repository.uncertain(row.id);throw error}
       return result(row,true)
     },
-    async reconcile(patientId,key) {
-      let row=await repository.find({patientId,key})
-      if(row&&!row.provider_order_id&&['creating','uncertain'].includes(row.status)){
-        const found=await provider.findOrderByReceipt(`mr_med_${row.id}`)
-        if(found?.id&&found.amount===Number(row.amount_paise)&&found.currency===row.currency) row=await repository.attach(row.id,found)
-      }
-      if(row?.provider_order_id&&!row.provider_payment_id){
-        const candidates=await provider.fetchOrderPayments(row.provider_order_id)
-        const captured=candidates.find(payment=>payment.orderId===row.provider_order_id&&payment.status==='captured')
-        if(captured)row=await repository.capture(row.id,captured)
-      }
-      return row?{resolved:true,...await result(row,true)}:{resolved:false}
+    async reconcile(patientId, key) {
+      const row = await repository.find({ patientId, key })
+      if (!row) return { resolved: false }
+      return { resolved: true, ...await result(await recover(row), true) }
     },
     async verify(patientId,{razorpayOrderId,razorpayPaymentId,razorpaySignature}) {
       const row=await repository.find({patientId,orderId:razorpayOrderId})
@@ -70,17 +101,31 @@ export function createMedicinePaymentService({repository=medicinePaymentReposito
       if(payload.event==='payment.captured'&&entity.status==='captured'&&Number.isSafeInteger(entity.amount)&&entity.amount>0){
         await repository.capture(row.id,{id:entity.id,orderId:entity.order_id,amount:entity.amount,currency:entity.currency,status:entity.status},info)
       }else if(payload.event==='payment.failed')await repository.failed(row.id,info)
-      else if(payload.event==='refund.processed'&&refund.status==='processed')await repository.refundResult(row.id,{id:refund.id,paymentId:refund.payment_id,amount:refund.amount,currency:refund.currency,status:refund.status},info)
+      else if(payload.event==='refund.processed'){
+        if(refund?.status!=='processed')throw new AppError(400,'WEBHOOK_PAYLOAD_INVALID','Invalid processed refund details.')
+        await repository.refundResult(row.id,{id:refund.id,paymentId:refund.payment_id,amount:refund.amount,currency:refund.currency,status:refund.status},info)
+      }
       return {handled:true,medicinePayment:true}
     },
     async list(patientId){return {payments:(await repository.list(patientId)).map(row=>({...mapMedicinePayment(row),status:['creating','uncertain','checkout_started'].includes(row.status)&&new Date(row.expires_at)<=new Date()?'expired':row.status}))}},
-    async refunds(){return {payments:(await repository.refunds()).map(mapMedicinePayment)}},
+    async refunds() {
+      const rows = await repository.refunds()
+      return { payments: rows.map(row => ({
+        ...mapMedicinePayment(row),
+        providerPaymentId: row.provider_payment_id,
+        providerRefundId: row.provider_refund_id,
+      })) }
+    },
     async refund(adminId,id){
       const row=await repository.beginRefund(id,adminId)
       try {
-        const refund=await provider.createRefund({paymentId:row.provider_payment_id,amountPaise:Number(row.captured_amount_paise),idempotencyKey:`mr_med_refund_${row.id}`,notes:{purpose:'medicine',medicinePaymentId:String(row.id)}})
+        const refund=await provider.createRefund({paymentId:row.provider_payment_id,amountPaise:Number(row.captured_amount_paise),notes:{purpose:'medicine',medicinePaymentId:String(row.id)}})
         return {payment:mapMedicinePayment(await repository.refundResult(id,refund))}
-      }catch(error){await repository.refundFailure(id,error.status!==502);throw error}
+      } catch (error) {
+        const uncertain = !isDefiniteRefundRejection(error)
+        await repository.refundFailure(id, uncertain)
+        throw refundRequestError(uncertain)
+      }
     },
   }
 }

@@ -110,6 +110,13 @@ describe('Patient purchasing routes',()=>{
     for(const call of api.placeMedicineOrder.mock.calls){expect(call[0]).toBe(original);expect(call[2]).toBe('1')}
     expect(cart.items).toEqual([])
   })
+  it('retains the original checkout key when capture verification returns a conflict',async()=>{
+    api.placeMedicineOrder.mockRejectedValueOnce({status:409,code:'PAYMENT_NOT_CAPTURED',uncertainOutcome:true})
+    await mount('/checkout');await click('Pay with Razorpay · Test Mode')
+    expect(localStorage.getItem(pendingCheckoutKey('1'))).toBe(api.placeMedicineOrder.mock.calls[0][0].idempotencyKey)
+    expect(button('Retry original checkout')).toBeDefined()
+    expect(cart.count).toBe(2)
+  })
   it.each([{status:401},{status:403},{status:403,code:'CSRF_INVALID'}])('permits fresh review after a definitive initial rejection %j',async failure=>{
     api.placeMedicineOrder.mockRejectedValueOnce(failure)
     await mount('/checkout');await click('Pay with Razorpay · Test Mode')

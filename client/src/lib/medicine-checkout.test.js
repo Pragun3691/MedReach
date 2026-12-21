@@ -47,7 +47,7 @@ describe('medicine Test Mode gateway boundary',()=>{
   })
   it('retains verification failure for recovery rather than reporting success',async()=>{
     api.verify.mockRejectedValue(Object.assign(new Error('Invalid signature'),{code:'PAYMENT_SIGNATURE_INVALID'}))
-    const pending=openMedicineCheckout(api,result);const rejected=expect(pending).rejects.toMatchObject({code:'PAYMENT_SIGNATURE_INVALID'});await flush();await options.handler({});await rejected
+    const pending=openMedicineCheckout(api,result);const rejected=expect(pending).rejects.toMatchObject({code:'PAYMENT_SIGNATURE_INVALID',uncertainOutcome:true});await flush();await options.handler({});await rejected
   })
   it('does not reopen the gateway for an already fulfilled result',async()=>{
     expect(await openMedicineCheckout(api,{order:{id:'10'}})).toEqual({order:{id:'10'}});expect(loadRazorpayCheckout).not.toHaveBeenCalled()

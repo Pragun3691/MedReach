@@ -216,6 +216,7 @@ export function AdminRefundsPage() {
               const isExpanded = expandedIds.has(item.id)
               const isConfirming = confirmId === item.id
               const canIssue = ['refund_required', 'refund_failed', 'partially_refunded'].includes(item.refundStatus)
+                && !item.refundReviewRequired
                 && Number(item.outstandingRefundPaise ?? 0) > 0
               const isRetry = item.refundStatus === 'refund_failed'
 
@@ -259,6 +260,9 @@ export function AdminRefundsPage() {
                   {item.refundFailureReason && item.refundFailureReason !== actionError && (
                     <p className="verification-notice" role="status">{item.refundFailureReason}</p>
                   )}
+                  {(item.refundStatus === 'refund_pending' || item.refundReviewRequired) && (
+                    <p className="verification-notice">{t('adminRefunds.manualReview')}</p>
+                  )}
 
                   {isExpanded && (
                     <dl className="verification-details sm:grid-cols-3 border-t border-[#d6d6c9] pt-4">
@@ -280,6 +284,14 @@ export function AdminRefundsPage() {
                         label={t('payment.refundRef')}
                         value={item.razorpayRefundId}
                       />
+                      {item.pendingRefundId && item.pendingRefundId !== item.razorpayRefundId && (
+                        <CopyableTransactionRow
+                          copiedLabel={t('payment.copied')}
+                          copyLabel={t('payment.copyId')}
+                          label={t('adminRefunds.pendingRefundRef')}
+                          value={item.pendingRefundId}
+                        />
+                      )}
                     </dl>
                   )}
 

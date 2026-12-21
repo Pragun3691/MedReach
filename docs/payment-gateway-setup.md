@@ -13,13 +13,15 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 2. **Server-Authoritative Order & Temporary Slot Reservation (`POST /api/payments/orders`):**
    - The client sends only `{ slotId, idempotencyKey? }`. Amount (`amount_paise`) and `fee_snapshot_inr` are computed exclusively on the server from `COALESCE(ab.effective_fee, dp.default_fee)`.
    - `booking_payments` creates a 10-minute temporary reservation (`status = 'created' -> 'checkout_started'`, `reservation_expires_at`), enforced by partial unique index `booking_payments_active_slot_unique` and excluded from public slot availability.
-   - A Razorpay Test Mode order (`currency: 'INR'`) is created server-side via `POST https://api.razorpay.com/v1/orders`. If provider order creation fails or times out, the reservation is marked `failed` immediately so the slot is released.
+   - MedReach creates the Razorpay Test Mode order server-side. A missing response leaves the attempt eligible for lookup by its original receipt, including after expiry. An empty lookup does not release the reservation early or trigger another provider order for that attempt.
 3. **Authoritative Backend Verification (`POST /api/payments/verify`):**
    - Checkout callback parameters (`razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature`) are verified using `crypto.timingSafeEqual` on `HMAC-SHA256(orderId + '|' + paymentId, RAZORPAY_KEY_SECRET)`.
    - The backend then fetches the authoritative payment from Razorpay (`GET /v1/payments/:id`) and verifies `order_id`, `amount`, `currency === 'INR'`, and `status === 'captured'`.
    - Only inside the PostgreSQL transaction that locks the payment and slot is the `appointments` row created (`status = 'booked'`).
 4. **Checkout Cancellation & Late Payment Reconciliation:**
-   - Dismissing Razorpay Checkout calls `POST /api/payments/:paymentId/cancel-checkout`, releasing the slot reservation (`cancelled_checkout`).
+   - The booking dialog keeps its attempt key for the signed-in Patient and slot in browser session storage. After checkout opens, a dismissal, payment error or lost callback leaves **Check payment status** available. Patients who have closed the dialog can use **Find a missing booking payment** on Appointments.
+   - Recovery checks the saved order for an authoritative capture. If the order was never attached, it first verifies the original receipt, amount and currency. A recovered capture uses the same transaction and slot checks as a normal capture.
+   - When the provider order and payment history agree that checkout was never attempted or that all attempts failed, the dialog may offer **Continue original checkout**. This checks the provider again and can renew an expired hold under the slot lock. It reuses the same order. An unresolved verification callback stays in recovery. If browser storage is lost, the server can direct the Patient back to the original attempt.
    - If a reservation expires and another patient books the slot before a late payment succeeds, MedReach does **not** double-book and does **not** discard the payment: it records `status = 'reconciliation_required'`, `refund_status = 'refund_required'`, and notifies the patient.
 5. **Signed Webhooks (`POST /api/payments/webhooks/razorpay`):**
    - Mounted **before** `express.json()` using `express.raw({ type: 'application/json' })` so `X-Razorpay-Signature` is verified against the exact raw request bytes.
@@ -34,7 +36,8 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 | `GET /api/payments/config` | Public | Returns `{ enabled, provider, mode: 'test', keyId }` (never secrets). |
 | `POST /api/payments/orders` | Patient + CSRF + Rate Limit | Creates/reuses idempotent slot reservation & Razorpay order. |
 | `POST /api/payments/verify` | Patient + CSRF + Rate Limit | Verifies HMAC signature + authoritative Razorpay payment, confirms appointment. |
-| `POST /api/payments/:paymentId/cancel-checkout` | Patient + CSRF | Releases active checkout reservation on modal dismiss/failure. |
+| `POST /api/payments/reconcile` | Patient + CSRF + Rate Limit | Checks the owner's attempt by payment ID or idempotency key, and confirms a verified capture if available. |
+| `POST /api/payments/:paymentId/cancel-checkout` | Patient + CSRF | Explicitly releases an active checkout reservation. |
 | `GET /api/payments/me` | Patient | Lists the authenticated patient's payment records. |
 | `GET /api/payments/:paymentId` | Patient (owner only) | Fetches a single payment record. |
 | `POST /api/payments/webhooks/razorpay` | Raw Body + Webhook HMAC | Idempotent async handling for `payment.captured`, `payment.failed`, `refund.processed`. |
@@ -74,8 +77,8 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 ## 5. Manual Test Scenarios (Test Mode)
 
 1. **Success:** Open a paid doctor slot -> verify **Test mode** badge and ₹ fee breakdown -> click **Pay ₹X & Book** -> complete Razorpay Test Mode UPI/Card success -> verify backend redirects to `/appointments/:id` with **Paid (Test Mode)** status and Razorpay references.
-2. **Checkout Cancellation:** Open Razorpay Checkout -> close the modal -> confirm reservation is released and retry message appears.
-3. **Failure & Retry:** Trigger Razorpay Test Mode card failure -> confirm failure state and ability to retry.
+2. **Checkout Dismissal:** Close the Razorpay modal and use **Check payment status**. Verify MedReach checks the original attempt and leaves it recoverable.
+3. **Lost Callback:** Complete a test payment with the callback unavailable, then use **Find a missing booking payment** on Appointments. Confirm exactly one booking or the refund-required outcome if the slot is no longer available.
 4. **Cancellation & Refund-Required:** Cancel a paid booked appointment -> confirm `/appointments/:id` shows **Refund required** and explicitly notes refunds are not processed automatically.
 
 ---
@@ -86,6 +89,15 @@ MedReach keeps payment state (`booking_payments`) separate from appointment clin
 - When an operator issues a refund in the Razorpay Test Mode Dashboard, the `refund.processed` webhook updates `refund_status = 'refunded'` and stores `razorpay_refund_id`.
 - **Known limitations:**
   - Live-mode payments (`rzp_live_*`), doctor payouts, wallets, and subscriptions are out of scope for this MVP.
-  - **Razorpay Test Mode Refund API Rejection:** Admin-initiated refunds via `POST /v1/payments/{id}/refund` with `X-Refund-Idempotency` can fail against a Test Mode account with `400 BAD_REQUEST_ERROR` when Test Mode merchant balance is below the requested refund amount after simulated fees. Failed refund attempts remain `refund_failed` in PostgreSQL with a sanitized `refund_failure_reason` without altering `refunded_paise` or performing unsafe retries; refunds issued in the Razorpay Dashboard sync via the `refund.processed` webhook.
+  - The refund request has one local in-flight attempt. It does not send a provider idempotency header. MedReach permits another request after a validated provider refund reports `failed` or the adapter recognizes a structured insufficient-balance rejection. Transport errors, timeouts including stalled response bodies, malformed replies and unclassified rejections require reconciliation before another request.
   - **External Webhooks & SMS Delivery:** `RAZORPAY_WEBHOOK_SECRET` is required in deployed environments for live external webhook delivery (`POST /api/payments/webhooks/razorpay`), and real mobile OTP SMS delivery is deferred for this project (transactional email uses Gmail API).
 - **Production activation requirements:** Remove or explicitly parameterize the `mode = 'test'` DB check and `rzp_test_*` guard only after full KYC, production webhook TLS verification, automated refund/settlement reconciliation, and legal/compliance review.
+
+## 7. Manual refund reconciliation
+
+1. Open the appointment **Payment refund queue** or the medicine **Payment attempts** in the Admin UI. For appointments, expand **Transaction details**. Use the provider payment ID to locate the original capture in the authorized Razorpay **Test Mode** dashboard. Check the account, payment and order IDs, currency and captured amount.
+2. Review every refund for that payment. For each refund, compare its ID, amount, currency and status with the local record. Use an existing refund ID or the request time when available. An empty search or a missing webhook gives no confirmation of rejection. Leave an unknown, mismatched or pending outcome in review.
+3. If the provider shows a matching processed refund, check delivery of the original signed `refund.processed` event. Use provider event redelivery if available and authorized, then refresh the Admin queue. Keep the case in review if delivery, identity, amount or ledger totals cannot be established. For medicine, a matching full INR refund is required.
+4. Use the Admin retry action only when MedReach recorded a definitive rejection or a verified failed attempt. Older failed records without that evidence, unresolved pending cases, and capture or ledger mismatches require an authorized operator to review and approve a case-specific correction. The Admin UI cannot clear these holds. Avoid a dashboard refund, database edits or a new MedReach refund while the original outcome is unclear.
+
+Keep transaction references in the restricted operator record. Exclude patient data, credentials and raw provider payloads from logs or support messages.

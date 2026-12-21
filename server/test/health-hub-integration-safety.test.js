@@ -12,7 +12,7 @@ import { assertLiveLocalDevDatabase, assertLocalDevDatabaseConfig } from '../src
 
 describe('central Health Hub safety compatibility', () => {
   it('rejects booking and payment reservation even if an author-only Doctor acquires a slot', async () => {
-    const query = vi.fn(async sql => ({ rows: sql.includes('FROM slots s') ? [{
+    const query = vi.fn(async sql => ({ rows: sql.includes('FROM slots') ? [{
       id: 1, doctor_id: '10', doctor_email: HEALTH_HUB_AUTHOR_EMAIL,
       is_active: true, is_future: true, doctor_is_enabled: true, verification_status: 'approved',
       is_booked: false, is_reserved: false, is_exception_blocked: false, effective_fee: '0.00', default_fee: '0.00',

@@ -41,14 +41,14 @@ export function errorHandler(error, _request, response, next) {
     'request.aborted': 400,
     'request.size.invalid': 400,
   }
-  if (Object.hasOwn(parserErrors, error.type)) {
+  if (Object.hasOwn(parserErrors, error?.type)) {
     response.status(parserErrors[error.type]).json({
       error: { code: 'INVALID_REQUEST_BODY', message: 'Request body is invalid or unsupported' },
     })
     return
   }
 
-  console.error(error)
+  console.error('Unhandled API request error')
   response.status(500).json({
     error: {
       code: 'INTERNAL_SERVER_ERROR',

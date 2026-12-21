@@ -8,11 +8,11 @@ MedReach is a college-project telehealth demonstration connecting Doctor discove
 
 | Role | Implemented workflows |
 | --- | --- |
-| Patient | Authentication/recovery, Google onboarding, profile, approved Doctor discovery, availability, free booking or verified Test Mode appointment payment, cancellation, private documents/sharing, consultation/prescription history, medicine cart/entitlement/checkout/order recovery, Health Hub and notifications |
-| Doctor | Onboarding/profile, credential submission, availability/rules/exceptions, appointment/consultation lifecycle, JaaS token eligibility, clinical notes/prescriptions, article drafts/covers/submission/revisions |
-| Admin | Doctor credential review/audits, article moderation/history, medicine inventory and simulated fulfillment, appointment/medicine refund queues |
+| Patient | Authentication/recovery, Google onboarding, profile, approved Doctor discovery, availability, free booking or verified Test Mode appointment payment with checkout recovery, cancellation, private documents, individual/bulk consent-based sharing and revocation during video consultations, consultation/prescription history, medicine cart/entitlement/verified checkout/order recovery, Health Hub and notifications |
+| Doctor | Onboarding/profile, credential submission, availability/rules/exceptions, appointment/consultation lifecycle, JaaS token eligibility, active consultation document viewer alongside unsaved notes/prescriptions, article drafts/covers/submission/revisions |
+| Admin | Doctor credential review/audits, article moderation/history, medicine inventory and simulated fulfillment, appointment/medicine refund queues with attempt tracking and partial-refund visibility |
 
-See the [feature-status matrix](docs/FEATURE-STATUS.md) for verified, partial and deferred boundaries. Real SMS and mandatory DocSentry scanning remain deferred. Doctor/Admin workspaces retain some English text. Normal paid execution requires Razorpay Test Mode; live-money operations are outside this checkpoint.
+See the [feature-status matrix](docs/FEATURE-STATUS.md) for verified, partial and deferred boundaries. Real SMS remains deferred. **DocSentry is a disabled-by-default, synthetic-only local ML prototype** (no upload, consultation or download hooks; never quarantines or approves real files — see [DocSentry prototype](docs/docsentry-local-prototype.md)). Doctor/Admin workspaces retain some English text. Normal paid execution requires Razorpay Test Mode; live-money operations are outside this checkpoint.
 
 ## Stack and architecture
 
@@ -27,7 +27,7 @@ flowchart LR
   S -. configured adapters .-> P[Google / Gmail / Razorpay Test Mode / JaaS]
 ```
 
-`client/` contains pages, components, contexts/hooks, API helpers, translations, assets and tests. `server/src/` separates routes, controllers, services, validation, security, data access, storage and jobs. `server/migrations/` holds 23 ordered changes. `server/scripts/` holds explicit operator commands. `docs/` contains current guides and preserved dated evidence. See [architecture](docs/ARCHITECTURE.md), [schema](docs/DATABASE.md), [API](docs/API.md) and [ten diagrams](docs/DIAGRAMS.md).
+`client/` contains pages, components, contexts/hooks, API helpers, translations, assets and tests. `server/src/` separates routes, controllers, services, validation, security, data access, storage and jobs. `server/migrations/` holds 24 ordered changes (including migration 24's transactional webhook deduplication, refund attempt/processed ledger and active slot-reservation index). `server/scripts/` holds explicit operator commands, including least-privilege production role preparation/finalization, Neon backup/restore rehearsal and the standalone synthetic DocSentry demo. `docs/` contains current guides and preserved dated evidence. See [architecture](docs/ARCHITECTURE.md), [schema](docs/DATABASE.md), [API](docs/API.md) and [ten diagrams](docs/DIAGRAMS.md).
 
 ## Local installation and startup
 
@@ -41,7 +41,7 @@ npm run install:deps
 
 Keep connection/provider secrets server-side. Keep TEST_DATABASE_URL in a separate test shell. Use PAYMENT_ENFORCEMENT=required normally and verified TLS externally. See [environment configuration](docs/ENVIRONMENT.md).
 
-For a **new approved local installation**, inspect migration SQL, target, effects, backup and recovery first; then use `npm --prefix server run migrate:up`. Existing verified development already has all 23 migrations. Do not repeat migrations/seeds unnecessarily or use down/reset to repair a mismatch. Production migrations require specific owner approval.
+For an approved application database installation, inspect the SQL, target, effects and recovery plan before `npm --prefix server run migrate:up`. The last recorded development check predates migration 24. Use the [isolated test lab](docs/POSTGRES-17-DOCKER-TEST.md) for fresh and upgrade testing. Production migrations require specific owner approval and the [deployment runbook](docs/deployment-readiness.md).
 
 ```powershell
 # Separate development terminals:
@@ -67,16 +67,31 @@ A secure stdin helper prepares one dedicated Patient, one additional approved fi
 ```powershell
 # Securely configure TEST_DATABASE_URL for local medreach_test / medreach_tester.
 # Verify actual identity and restricted role before destructive tests.
-npm --prefix server test -- --testTimeout=15000
-npm --prefix client test -- --testTimeout=15000 --maxWorkers=2
+# Or use the isolated Docker PostgreSQL 17.12 lab (docs/POSTGRES-17-DOCKER-TEST.md).
+npm --prefix server test
+npm --prefix client test
 npm run lint
 npm run build
 git diff --check
 ```
 
-Server tests do not load normal .env, strip provider credentials and never fall back to development. See [testing](docs/TESTING.md), [actual final evidence](docs/FINAL-RELEASE-READINESS.md) and [mandatory engineering safeguards](AGENTS.md). Passing tests do not certify production readiness.
+Verified release-candidate checks (all external providers mocked; isolated synthetic PostgreSQL 17.12 Docker lab for backend integration tests):
 
-Private uploads have bounded deterministic validation, ownership/sharing controls and safe download headers. Validated is not guaranteed malware-free. Three moderate migration-tool advisories remain without a compatible upstream fix. See [security](docs/SECURITY.md), [upload review](docs/UPLOAD-SECURITY-REVIEW.md) and [measured disabled DocSentry assessment](docs/docsentry-feasibility.md).
+- **2,312 passing tests, 0 failed, 0 skipped**:
+  - Backend: **91/91 files, 1,443/1,443 tests** (`192.69s`, fresh 24-migration install).
+  - Frontend: **63/63 files, 869/869 tests** (`75.77s`).
+- `npm run lint`: **0 warnings, 0 errors**.
+- `npm run build`: succeeded (`2.15s`; existing `>500 kB` chunk-size notice).
+- Migration `23 → 24` upgrade and fresh `0 → 24` install both verified with restricted roles (`medreach_app`, `medreach_migrator`, `medreach_provisioner`), append-only `booking_processed_refunds` grants, `pg_dump -Fc` and `pg_restore`.
+- Phase 6C browser acceptance verified registration, login, doctor discovery, dismissed checkout recovery (same provider order), mocked medicine checkout, PDF upload/individual & bulk sharing/revocation/denied download, mocked live video room with unsaved draft persistence, responsive layouts (`360–1440 px`), keyboard focus and Admin queues.
+
+Server tests do not load normal `.env`, strip provider credentials and never fall back to development. See [testing](docs/TESTING.md), [isolated Docker lab](docs/POSTGRES-17-DOCKER-TEST.md), [actual final evidence](docs/FINAL-RELEASE-READINESS.md) and [mandatory engineering safeguards](AGENTS.md). Passing automated tests do not certify production readiness.
+
+### DocSentry synthetic-only prototype
+
+DocSentry is implemented strictly as an **offline, disabled-by-default, synthetic-only local prototype** (`npm --prefix server run docsentry:local` with explicit `DOCSENTRY_LOCAL_ENABLED=true` and trusted local checkouts). It has **no hook into MedReach uploads, video consultations or downloads**, accepts no user file arguments, and never approves, rejects, quarantines or shares real files. A harmless synthetic text PDF produced a high-risk false alert (`0.9808`), and each cold subprocess takes ~15–21 s and ~177–210 MiB peak RSS. Real-file scanning remains deferred pending privacy/review workflow approval, OS-enforced isolation and Linux container benchmarking.
+
+Private uploads rely on bounded deterministic validation, ownership/sharing controls and safe download headers. Validated is not guaranteed malware-free. After patching `cross-spawn` (`7.0.6 → 7.1.2`, critical resolved) and `react-router` / `react-router-dom` (`7.18.3 → 7.18.8`, high resolved; client now has 0 vulnerabilities), **2 moderate** migration-tool advisories remain in `server` (`glob@13.0.7` and `minimatch@10.2.6` via `node-pg-migrate@9.0.0`, invoked with `useGlob: false`). See [security](docs/SECURITY.md), [upload review](docs/UPLOAD-SECURITY-REVIEW.md), [DocSentry local prototype](docs/docsentry-local-prototype.md) and [measured feasibility assessment](docs/docsentry-feasibility.md).
 
 ## Synthetic screenshots
 
@@ -94,4 +109,4 @@ Verified Git identities and handoffs support this contribution summary: **Pragun
 
 ## Limitations and next priorities
 
-Owner work remains for least-privilege database roles, production privacy/clinical/pharmacy policies, real OAuth/mail/video/payment-webhook acceptance, backup restoration drills, monitoring and scheduler behavior on sleeping free instances. A settled retry verified all six requested widths, including actual 1440px, across the recorded role pages. Full assistive-technology and all-role Hindi acceptance are incomplete. The production build warns about a large initial JavaScript chunk. Prioritize these measured gaps and compatible security updates; optional SMS or an advisory ML worker requires deliberate privacy/scope approval.
+Render + Neon deployment is prepared, not verified live. Owner work remains for applying least-privilege database roles in production, live Razorpay Test Mode webhook and JaaS provider acceptance, production privacy/clinical/pharmacy policies, backup restoration drills on the target host, monitoring and scheduler behavior on sleeping free instances. Remaining dependency exposure is limited to 2 moderate `node-pg-migrate@9.0.0` transitive advisories (`glob` / `minimatch`, migration-CLI-only with `useGlob: false`). The production build emits a chunk-size notice (`>500 kB`). Real SMS delivery and real-file DocSentry scanning remain deferred. Full assistive-technology and all-role Hindi acceptance are incomplete.

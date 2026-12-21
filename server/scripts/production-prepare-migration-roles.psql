@@ -28,25 +28,27 @@
 SELECT (
   current_database() = :'expected_database'
   AND current_user = :'expected_owner'
-  AND (SELECT count(*) FROM public.pgmigrations) = 10
-  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1790400000000_secure-doctor-verification'
+  AND session_user = :'expected_owner'
 ) AS target_ok \gset
 \if :target_ok
 \else
-  \echo 'Refusing ownership preparation: target identity or migration-10 history mismatch.'
+  \echo 'Refusing ownership preparation: target database or owner identity mismatch.'
   \quit 3
 \endif
 
+\ir production-check-source-history.psql
+
 SELECT (
   count(*) = 3
-  AND bool_and(rolcanlogin)
+  AND bool_and(rolcanlogin OR (:'expected_source_migration_count' = '23' AND rolname <> :'application_role'))
   AND NOT bool_or(rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication OR rolbypassrls)
+  AND NOT bool_or(EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = pg_roles.oid))
 ) AS roles_ok
 FROM pg_roles
 WHERE rolname IN (:'migration_role', :'application_role', :'provisioning_role') \gset
 \if :roles_ok
 \else
-  \echo 'Refusing ownership preparation: all three login roles must exist with restricted attributes.'
+  \echo 'Refusing ownership preparation: all three restricted roles must exist without role memberships.'
   \quit 3
 \endif
 
@@ -54,12 +56,29 @@ SET lock_timeout = '10s';
 SET statement_timeout = '60s';
 BEGIN;
 
-GRANT :"migration_role" TO :"expected_owner" WITH ADMIN OPTION;
+SELECT :'expected_source_migration_count' = '23' AS upgrade_source \gset
+\if :upgrade_source
+  SELECT count(*) > 0 AND bool_and(c.relowner = to_regrole(:'migration_role')) AS owners_ok
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('r','p','S','v','m','f')
+    AND NOT EXISTS (SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e') \gset
+  \if :owners_ok
+  \else
+    ROLLBACK;
+    \echo 'Refusing migration-23 preparation: migration role must already own all application relations and sequences.'
+    \quit 3
+  \endif
+  ALTER ROLE :"migration_role" LOGIN;
+\endif
+
+GRANT :"migration_role" TO :"expected_owner" WITH ADMIN FALSE, SET TRUE, INHERIT TRUE;
 GRANT CONNECT ON DATABASE :"expected_database" TO :"migration_role", :"application_role", :"provisioning_role";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC, :"application_role", :"provisioning_role";
 GRANT USAGE, CREATE ON SCHEMA public TO :"migration_role";
 GRANT USAGE ON SCHEMA public TO :"application_role", :"provisioning_role";
 
+\if :transfer_legacy
 ALTER TABLE public.appointments OWNER TO :"migration_role";
 ALTER SEQUENCE public.appointments_id_seq OWNER TO :"migration_role";
 ALTER TABLE public.availability_blocks OWNER TO :"migration_role";
@@ -91,12 +110,15 @@ ALTER SEQUENCE public.specializations_id_seq OWNER TO :"migration_role";
 ALTER TABLE public.user_sessions OWNER TO :"migration_role";
 ALTER TABLE public.users OWNER TO :"migration_role";
 ALTER SEQUENCE public.users_id_seq OWNER TO :"migration_role";
+\endif
 
-ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role"
+  REVOKE ALL ON TABLES FROM PUBLIC, :"application_role", :"provisioning_role";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role"
+  REVOKE ALL ON SEQUENCES FROM PUBLIC, :"application_role", :"provisioning_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"application_role", :"provisioning_role";
+  REVOKE ALL ON TABLES FROM PUBLIC, :"application_role", :"provisioning_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO :"application_role", :"provisioning_role";
+  REVOKE ALL ON SEQUENCES FROM PUBLIC, :"application_role", :"provisioning_role";
 
 COMMIT;

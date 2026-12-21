@@ -93,6 +93,26 @@ describe('payment mutation CSRF API helpers', () => {
       }),
     ])
   })
+  it('forwards retry evidence and keeps paymentId separate from idempotencyKey in createPaymentOrder', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'pay-csrf-r1' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ payment: { id: 1 } }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrfToken: 'pay-csrf-r2' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ payment: { id: 1 } }), { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+
+    await createPaymentOrder(300, 'idem-123456', { resume: 'unattempted' })
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/payments/orders', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ slotId: 300, idempotencyKey: 'idem-123456', resume: 'unattempted' }),
+    }))
+
+    await createPaymentOrder(300, 'idem-ignored', { paymentId: 42, resume: 'failed' })
+    expect(fetch).toHaveBeenNthCalledWith(4, '/api/payments/orders', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ slotId: 300, paymentId: 42, resume: 'failed' }),
+    }))
+  })
 })
 
 describe('availability exception API helpers', () => {

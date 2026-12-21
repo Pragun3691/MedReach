@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../hooks/useLanguage.js'
 import {
   downloadAppointmentDocument,
@@ -6,6 +6,7 @@ import {
   listMyDocuments,
   revokeAppointmentDocument,
   shareAppointmentDocument,
+  shareAppointmentDocuments,
 } from '../lib/api.js'
 
 function formatDocSize(bytes, locale) {
@@ -33,12 +34,15 @@ function formatDate(value, locale) {
   }).format(new Date(value))
 }
 
-export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
+export function AppointmentDocumentsPanel({ appointment, isDoctor, inConsultation = false }) {
   const { locale, t } = useLanguage()
   const [requestVersion, setRequestVersion] = useState(0)
   const [state, setState] = useState({ key: null, shared: [], owned: [], error: null })
   const [busyId, setBusyId] = useState(null)
   const [feedback, setFeedback] = useState(null)
+  const [consent, setConsent] = useState(null)
+  const consentCancel = useRef(null)
+  const consentTrigger = useRef(null)
 
   const isEligible = appointment.status === 'booked' && !appointment.consultationFlow?.consultationFinishedAt
   const shouldFetch = !isDoctor || isEligible
@@ -50,48 +54,75 @@ export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
     const controller = new AbortController()
     const currentKey = requestKey
 
-    const requests = isDoctor || !isEligible
-      ? [listAppointmentDocuments(appointment.id, controller.signal), Promise.resolve({ documents: [] })]
-      : [listAppointmentDocuments(appointment.id, controller.signal), listMyDocuments(controller.signal)]
-
-    Promise.all(requests)
-      .then(([sharedRes, ownedRes]) => {
-        setState({
-          key: currentKey,
-          shared: sharedRes.documents ?? [],
-          owned: ownedRes.documents ?? [],
-          error: null,
-        })
-      })
-      .catch(error => {
-        if (error.name !== 'AbortError') {
+    let pending = false
+    async function load() {
+      if (pending) return
+      pending = true
+      try {
+        const [sharedRes, ownedRes] = await Promise.all([
+          listAppointmentDocuments(appointment.id, controller.signal),
+          isDoctor || !isEligible ? { documents: [] } : listMyDocuments(controller.signal),
+        ])
+        if (!controller.signal.aborted) {
+          setState({ key: currentKey, shared: sharedRes.documents ?? [], owned: ownedRes.documents ?? [], error: null })
+        }
+      } catch (error) {
+        if (!controller.signal.aborted && error.name !== 'AbortError') {
           setState({ key: currentKey, shared: [], owned: [], error })
         }
-      })
+      } finally {
+        pending = false
+      }
+    }
 
-    return () => controller.abort()
-  }, [appointment.id, isDoctor, isEligible, requestKey, shouldFetch])
+    load()
+    const timer = isDoctor && inConsultation ? window.setInterval(load, 10_000) : null
+    return () => {
+      controller.abort()
+      if (timer !== null) window.clearInterval(timer)
+    }
+  }, [appointment.id, inConsultation, isDoctor, isEligible, requestKey, shouldFetch])
 
   const loading = shouldFetch && state.key !== requestKey
   const sharedIds = new Set(state.shared.map(item => item.id))
   const unsharedOwned = state.owned.filter(item => !sharedIds.has(item.id))
 
-  async function handleShare(docId) {
-    if (busyId !== null) return
-    setBusyId(`share:${docId}`)
+  useEffect(() => {
+    if (consent) consentCancel.current?.focus()
+  }, [consent])
+
+  function requestConsent(event, documents, all = false) {
+    consentTrigger.current = event.currentTarget
+    setConsent({ all, documents })
+  }
+
+  function cancelConsent() {
+    setConsent(null)
+    consentTrigger.current?.focus()
+  }
+
+  async function handleShare() {
+    if (busyId !== null || !isEligible || !consent || loading || state.error) return
+    const { all, documents: selected } = consent
+    setConsent(null)
+    setBusyId(all ? 'share:all' : `share:${selected[0].id}`)
     setFeedback(null)
     try {
-      const { document } = await shareAppointmentDocument(appointment.id, docId)
+      const documents = all
+        ? (await shareAppointmentDocuments(appointment.id, selected.map(doc => doc.id))).documents
+        : [(await shareAppointmentDocument(appointment.id, selected[0].id)).document]
+      const updatedIds = new Set(documents.map(doc => doc.id))
       setState(current => ({
         ...current,
-        shared: [document, ...current.shared.filter(item => item.id !== docId)],
+        shared: [...documents, ...current.shared.filter(item => !updatedIds.has(item.id))],
       }))
-      setFeedback({ type: 'success', key: 'docShare.patientShareSuccess' })
+      setFeedback({ type: 'success', key: all ? 'docShare.patientShareAllSuccess' : 'docShare.patientShareSuccess' })
     } catch (error) {
       setFeedback({
         type: 'error',
         ...(error.message ? { rawMessage: error.message } : { key: 'docShare.patientActionError' }),
       })
+      if (error.status === 404 || error.status === 409) reload()
     } finally {
       setBusyId(null)
     }
@@ -131,6 +162,7 @@ export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
           shared: current.shared.filter(item => item.id !== doc.id),
         }))
         setFeedback({ type: 'error', key: 'docShare.doctorUnavailable' })
+        if (inConsultation) reload()
       } else {
         setFeedback({
           type: 'error',
@@ -166,11 +198,17 @@ export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
 
         {isEligible && !loading && state.error && (
           <div className="mt-3">
-            <p className="text-xs text-red-700">{t('docShare.doctorLoadError')}</p>
+            <p className="text-xs text-red-700" role="alert">{t(state.error.status === 404 ? 'docShare.doctorExpiredCopy' : 'docShare.doctorLoadError')}</p>
             <button className="mt-2 rounded-lg bg-[#0F2747] px-3 py-1.5 text-xs font-semibold text-white" onClick={reload} type="button">
               {t('common.tryAgain')}
             </button>
           </div>
+        )}
+
+        {inConsultation && isEligible && !state.error && (
+          <button className="consultation-secondary-button mt-3" disabled={loading || busyId !== null} onClick={reload} type="button">
+            {t('docShare.refresh')}
+          </button>
         )}
 
         {isEligible && !loading && !state.error && state.shared.length === 0 && (
@@ -276,11 +314,29 @@ export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
             )}
           </div>
 
+          {isEligible && state.owned.length === 0 && <p className="mt-3 text-xs text-[#5B6B76]">{t('docShare.patientNoUploads')}</p>}
+
           {isEligible && unsharedOwned.length > 0 && (
             <div className="mt-5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5B6B76]">
                 {t('docShare.patientAvailableToShare')}
               </h3>
+              <button className="consultation-secondary-button mt-2" disabled={busyId !== null} onClick={event => requestConsent(event, unsharedOwned, true)} type="button">
+                {busyId === 'share:all' ? t('docShare.patientSharing') : t('docShare.patientShareAll')}
+              </button>
+              {consent && (
+                <div aria-label={t('docShare.confirmShare')} className="mt-3 rounded-xl border border-[#D9D1C5] bg-[#F8F6F1] p-3" role="group">
+                  <p className="text-sm text-[#0F2747]">
+                    {consent.all
+                      ? t('docShare.consentAll', { name: appointment.doctor.fullName, count: consent.documents.length })
+                      : t('docShare.consentOne', { name: appointment.doctor.fullName, filename: consent.documents[0].filename })}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button className="consultation-secondary-button" onClick={cancelConsent} ref={consentCancel} type="button">{t('dialog.cancel')}</button>
+                    <button className="consultation-primary-button" disabled={busyId !== null} onClick={handleShare} type="button">{t('docShare.confirmShare')}</button>
+                  </div>
+                </div>
+              )}
               <ul className="mt-2 divide-y divide-[#EAE5DA] rounded-xl border border-[#D9D1C5] bg-[#FCFBF8]">
                 {unsharedOwned.map(doc => (
                   <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between" key={doc.id}>
@@ -293,7 +349,7 @@ export function AppointmentDocumentsPanel({ appointment, isDoctor }) {
                     <button
                       className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-[#2C7A68] px-3 text-xs font-semibold text-white hover:bg-[#226152] disabled:opacity-60"
                       disabled={busyId !== null}
-                      onClick={() => handleShare(doc.id)}
+                      onClick={event => requestConsent(event, [doc])}
                       type="button"
                     >
                       {busyId === `share:${doc.id}` ? t('docShare.patientSharing') : t('docShare.patientShareButton')}

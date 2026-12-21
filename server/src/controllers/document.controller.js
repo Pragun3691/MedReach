@@ -1,5 +1,5 @@
 import { appointmentIdSchema } from '../validation/appointment.schemas.js'
-import { documentIdSchema } from '../validation/document.schemas.js'
+import { appointmentDocumentBatchSchema, documentIdSchema } from '../validation/document.schemas.js'
 
 import { formatAttachmentDisposition, untrustedDocumentHeaders } from '../security/document-validation.js'
 
@@ -52,6 +52,13 @@ export function createDocumentController(service) {
       const documentId = documentIdSchema.parse(request.params.documentId)
       const document = await service.shareForAppointment(request.authUser.id, appointmentId, documentId)
       response.status(200).json({ document })
+    },
+
+    async shareBatchForAppointment(request, response) {
+      const appointmentId = appointmentIdSchema.parse(request.params.appointmentId)
+      const { documentIds } = appointmentDocumentBatchSchema.parse(request.body)
+      const documents = await service.shareBatchForAppointment(request.authUser.id, appointmentId, documentIds)
+      response.status(200).json({ documents })
     },
 
     async revokeForAppointment(request, response) {

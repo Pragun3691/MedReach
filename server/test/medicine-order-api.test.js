@@ -6,14 +6,21 @@ import { AppError } from '../src/errors/app-error.js'
 
 const token = 'e'.repeat(64)
 const body = { idempotencyKey: 'demo-checkout-key-0001', expectedTotalAmount: '2.50', items: [{ medicineId: '9007199254740993', quantity: 1, expectedUnitPrice: '2.50' }] }
-function context(role = 'patient', replay = false, error) {
+function context(role = 'patient', replay = false, error, allowSimulatedOrders = true) {
   const calls = []
-  const medicineOrders = createMedicineOrderService({ async place(...args) { calls.push(args); if (error) throw error; return { order: { id: '9007199254740994', status: 'placed', totalAmount: '2.50', items: [] }, idempotentReplay: replay } } })
+  const medicineOrders = createMedicineOrderService({ async place(...args) { calls.push(args); if (error) throw error; return { order: { id: '9007199254740994', status: 'placed', totalAmount: '2.50', items: [] }, idempotentReplay: replay } } }, { allowSimulatedOrders })
   const app = createApp({ medicineOrders, auth: { async getSessionUser() { return { id: 7, role, isEnabled: true } } },
     sessionMiddleware(req, _res, next) { req.session = role ? { userId: 7, csrfToken: token } : {}; next() } })
   return { app, calls }
 }
 describe('transactional order API', () => {
+  it('blocks ordinary direct checkout without invoking the order writer', async () => {
+    const { app, calls } = context('patient', false, undefined, false)
+    const result = await request(app).post('/api/marketplace/orders').set('X-CSRF-Token', token).send(body)
+    expect(result.status).toBe(409)
+    expect(result.body.error.code).toBe('MEDICINE_PAYMENT_REQUIRED')
+    expect(calls).toEqual([])
+  })
   it.each([null,'doctor','admin','patient'])('protects reconciliation with authentication, Patient role and CSRF: %s',async role=>{
     const {app}=context(role)
     const response=await request(app).post('/api/marketplace/orders/reconcile').send({idempotencyKey:body.idempotencyKey})

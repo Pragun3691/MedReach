@@ -5,6 +5,7 @@ import { down as paymentMigrationDown } from '../migrations/1792100000000_add-bo
 import { down as refundMigrationDown } from '../migrations/1792100000100_add-payment-refund-tracking.js'
 import { createApp } from '../src/app.js'
 import { appointmentRepository } from '../src/data-access/appointment.repository.js'
+import { createPaymentRepository } from '../src/data-access/payment.repository.js'
 import { getPool } from '../src/db/pool.js'
 import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { hashPassword } from '../src/security/password.js'
@@ -70,7 +71,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
   const testKeySecret = 'test_key_secret_for_vitest_only'
   const testWebhookSecret = 'test_webhook_secret_for_vitest_only'
 
-  function createMockedApp(fetchImpl) {
+  function createMockedApp(fetchImpl, repository) {
     const provider = createRazorpayProvider({
       PAYMENT_PROVIDER: 'razorpay',
       RAZORPAY_KEY_ID: testKeyId,
@@ -78,7 +79,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       RAZORPAY_WEBHOOK_SECRET: testWebhookSecret,
     }, fetchImpl)
     return createApp({
-      payments: createPaymentService({ provider }),
+      payments: createPaymentService({ provider, repository }),
     })
   }
 
@@ -154,9 +155,127 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     return { agent, csrf }
   }
 
+  it('retries an early signed capture and rolls back the event and booking on transient fulfillment failure', async () => {
+    let failNotification = true
+    const repository = createPaymentRepository(() => ({
+      query: pool.query.bind(pool),
+      async connect() {
+        const client = await pool.connect()
+        return {
+          release: () => client.release(),
+          query(sql, values) {
+            if (failNotification && sql.includes('INSERT INTO notifications')) {
+              failNotification = false
+              return client.query('SELECT 1 / 0')
+            }
+            return client.query(sql, values)
+          },
+        }
+      },
+    }))
+    const app = createMockedApp(vi.fn().mockRejectedValue(new Error('unexpected provider call')), repository)
+    const email = 'early-payment@example.test'
+    await registerAndLoginPatient(app, email)
+    const { rows: [patient] } = await pool.query('SELECT id FROM users WHERE email = $1', [email])
+    const { payment } = await repository.createSlotReservation({ patientId: patient.id, slotId: paidSlotId })
+    const body = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: {
+        id: 'pay_early_fixture', order_id: 'order_early_fixture', amount: 50000, currency: 'INR', status: 'captured',
+      } } },
+    })
+    const deliver = () => request(app).post('/api/payments/webhooks/razorpay')
+      .set('Content-Type', 'application/json')
+      .set('X-Razorpay-Event-Id', 'early-capture-fixture')
+      .set('X-Razorpay-Signature', signWebhook(body, testWebhookSecret))
+      .send(body)
+    async function counts() {
+      return (await pool.query(`SELECT
+        (SELECT count(*)::int FROM payment_webhook_events) AS events,
+        (SELECT count(*)::int FROM appointments) AS appointments,
+        (SELECT count(*)::int FROM notifications WHERE type = 'appointment_booked') AS notifications`)).rows[0]
+    }
+
+    await deliver().expect(503).expect(response => {
+      expect(response.body.error.code).toBe('WEBHOOK_PAYMENT_NOT_ASSOCIATED')
+    })
+    expect(await counts()).toEqual({ events: 0, appointments: 0, notifications: 0 })
+    await repository.attachOrder({ paymentId: payment.id, razorpayOrderId: 'order_early_fixture' })
+    await deliver().expect(500)
+    expect(await counts()).toEqual({ events: 0, appointments: 0, notifications: 0 })
+    expect(await repository.findByOrderId('order_early_fixture')).toMatchObject({ status: 'checkout_started', appointment_id: null })
+
+    const responses = await Promise.all([deliver().expect(200), deliver().expect(200)])
+    expect(responses.map(response => response.body)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ confirmed: true }), expect.objectContaining({ duplicate: true }),
+    ]))
+    expect(await counts()).toEqual({ events: 1, appointments: 1, notifications: 2 })
+  })
+
+  it('withholds checkout when the provider order association is not persisted', async () => {
+    const repository = createPaymentRepository(() => pool)
+    const attachOrder = vi.spyOn(repository, 'attachOrder').mockResolvedValueOnce(null)
+    const providerFetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 'order_unattached_fixture', amount: 50000, currency: 'INR', status: 'created',
+    }), { status: 200 }))
+    const app = createMockedApp(providerFetch, repository)
+    const { agent, csrf } = await registerAndLoginPatient(app, 'unattached-payment@example.test')
+    const response = await agent.post('/api/payments/orders').set('X-CSRF-Token', csrf)
+      .send({ slotId: paidSlotId, idempotencyKey: 'unattached-order-fixture' }).expect(503)
+    expect(response.body.error.code).toBe('PAYMENT_ORDER_UNCERTAIN')
+    expect(response.body.checkout).toBeUndefined()
+    expect(attachOrder).toHaveBeenCalledOnce()
+    expect(providerFetch).toHaveBeenCalledOnce()
+    expect(await repository.findByOrderId('order_unattached_fixture')).toBeNull()
+    expect((await pool.query('SELECT status FROM booking_payments')).rows).toEqual([{ status: 'uncertain' }])
+  })
+
+  it('hides an uncertain hold, then records late capture for refund without displacing the replacement hold', async () => {
+    const repository = createPaymentRepository(() => pool)
+    const { createAvailabilityRepository } = await import('../src/data-access/availability.repository.js')
+    const app = createMockedApp(vi.fn().mockRejectedValue(new Error('unexpected provider call')), repository)
+    const first = 'first-hold@example.test'
+    const second = 'second-hold@example.test'
+    await registerAndLoginPatient(app, first)
+    const other = await registerAndLoginPatient(app, second)
+    const patients = (await pool.query('SELECT id FROM users WHERE email IN ($1, $2) ORDER BY email', [first, second])).rows
+    const held = (await repository.createSlotReservation({ patientId: patients[0].id, slotId: paidSlotId })).payment
+    await repository.markOrderUncertain({ paymentId: held.id, failureCode: 'PAYMENT_ORDER_UNCERTAIN' })
+    const { rows: [slot] } = await pool.query(
+      "SELECT to_char(start_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day FROM slots WHERE id = $1",
+      [paidSlotId],
+    )
+    const publicSlots = await request(app).get(`/api/doctors/${doctorId}/slots?date=${slot.day}`).expect(200)
+    expect(publicSlots.body.items.map(entry => entry.id)).not.toContain(paidSlotId)
+    const availability = createAvailabilityRepository(() => pool)
+    const doctorSlots = await availability.listForDoctor(doctorId, new Date())
+    expect(doctorSlots.find(entry => Number(entry.slot_id) === paidSlotId)?.slot_is_reserved).toBe(true)
+    await expect(repository.createSlotReservation({ patientId: patients[1].id, slotId: paidSlotId }))
+      .rejects.toMatchObject({ code: 'SLOT_UNAVAILABLE' })
+    await other.agent.post('/api/appointments').set('X-CSRF-Token', other.csrf).send({ slotId: paidSlotId }).expect(409)
+
+    await repository.attachOrder({ paymentId: held.id, razorpayOrderId: 'order_late_hold_fixture' })
+    await pool.query("UPDATE booking_payments SET reservation_expires_at = clock_timestamp() - interval '1 second' WHERE id = $1", [held.id])
+    const replacement = (await repository.createSlotReservation({ patientId: patients[1].id, slotId: paidSlotId })).payment
+    const body = JSON.stringify({
+      event: 'payment.captured', payload: { payment: { entity: {
+        id: 'pay_late_hold_fixture', order_id: 'order_late_hold_fixture', amount: 50000, currency: 'INR', status: 'captured',
+      } } },
+    })
+    const capture = await request(app).post('/api/payments/webhooks/razorpay')
+      .set('Content-Type', 'application/json').set('X-Razorpay-Signature', signWebhook(body, testWebhookSecret))
+      .send(body).expect(200)
+    expect(capture.body.reconciliationRequired).toBe(true)
+    expect(await repository.findByOrderId('order_late_hold_fixture')).toMatchObject({
+      status: 'reconciliation_required', refund_status: 'refund_required', appointment_id: null,
+    })
+    expect((await pool.query('SELECT status FROM booking_payments WHERE id = $1', [replacement.id])).rows[0].status).toBe('created')
+  })
+
   it('completes paid booking with server-authoritative fee, idempotency, payment details, and refund-required cancellation', async () => {
     let orderCounter = 0
     const mockFetch = async (url, init) => {
+      if (url.endsWith('/orders/order_test_1/payments')) return Response.json({ items: [] })
       if (url.endsWith('/orders')) {
         orderCounter += 1
         const body = JSON.parse(init.body)
@@ -264,28 +383,35 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
 
   it('rejects order mismatch, amount mismatch, currency mismatch, uncaptured payment, and provider timeout', async () => {
     let providerResponse = { id: 'pay_bad', order_id: 'order_wrong', amount: 50000, currency: 'INR', status: 'captured' }
-    let failOrder = false
+    let receiptFound = false
+    let creates = 0
     const app = createMockedApp(async url => {
       if (url.endsWith('/orders')) {
-        if (failOrder) throw new Error('ETIMEDOUT')
-        return new Response(JSON.stringify({ id: 'order_check_1', amount: 50000, currency: 'INR', status: 'created' }), { status: 200 })
+        creates += 1
+        throw new Error('ETIMEDOUT')
       }
+      if (url.includes('/orders?receipt=')) {
+        const receipt = new URL(url).searchParams.get('receipt')
+        return Response.json({ items: receiptFound ? [{ id: 'order_check_1', receipt, amount: 50000, currency: 'INR' }] : [] })
+      }
+      if (url.endsWith('/orders/order_check_1/payments')) return Response.json({ items: [] })
       return new Response(JSON.stringify(providerResponse), { status: 200 })
     })
     const patient = await registerAndLoginPatient(app, 'pat.mismatch@example.test')
 
-    // Provider timeout releases slot reservation cleanly
-    failOrder = true
+    // A timeout keeps the attempt until its receipt becomes visible.
+    const booking = { slotId: paidSlotId, idempotencyKey: 'provider-timeout-fixture' }
     await patient.agent.post('/api/payments/orders')
       .set('X-CSRF-Token', patient.csrf)
-      .send({ slotId: paidSlotId })
+      .send(booking)
       .expect(503)
 
-    failOrder = false
+    receiptFound = true
     await patient.agent.post('/api/payments/orders')
       .set('X-CSRF-Token', patient.csrf)
-      .send({ slotId: paidSlotId })
+      .send(booking)
       .expect(201)
+    expect(creates).toBe(1)
 
     const sig = signCheckout('order_check_1', 'pay_bad', testKeySecret)
 
@@ -295,6 +421,14 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .send({ razorpayOrderId: 'order_check_1', razorpayPaymentId: 'pay_bad', razorpaySignature: sig })
       .expect(409)
     expect(r1.body.error.code).toBe('PAYMENT_ORDER_MISMATCH')
+
+    providerResponse = { id: 'pay_other', order_id: 'order_check_1', amount: 50000, currency: 'INR', status: 'captured' }
+    await patient.agent.post('/api/payments/verify')
+      .set('X-CSRF-Token', patient.csrf)
+      .send({ razorpayOrderId: 'order_check_1', razorpayPaymentId: 'pay_bad', razorpaySignature: sig })
+      .expect(409).expect(response => {
+        expect(response.body.error.code).toBe('PAYMENT_ORDER_MISMATCH')
+      })
 
     // Amount mismatch
     providerResponse = { id: 'pay_bad', order_id: 'order_check_1', amount: 100, currency: 'INR', status: 'captured' }
@@ -328,6 +462,10 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
         orderSeq += 1
         return new Response(JSON.stringify({ id: `order_late_${orderSeq}`, amount: 50000, currency: 'INR', status: 'created' }), { status: 200 })
       }
+      if (url.endsWith('/orders/order_late_1/payments')) return Response.json({ items: [] })
+      if (url.endsWith('/orders/order_late_1')) {
+        return Response.json({ id: 'order_late_1', amount: 50000, currency: 'INR', status: 'created', attempts: 0, amount_paid: 0, amount_due: 50000 })
+      }
       return new Response(JSON.stringify({ id: 'pay_late_1', order_id: 'order_late_2', amount: 50000, currency: 'INR', status: 'captured' }), { status: 200 })
     })
 
@@ -353,7 +491,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .send({})
       .expect(200)
 
-    // Patient B reserves, then reservation expires, then Patient A reserves & captures first
+    // Patient B reserves and expires. Patient A renews the original order and captures first.
     const patBOrder = await patB.agent.post('/api/payments/orders')
       .set('X-CSRF-Token', patB.csrf)
       .send({ slotId: paidSlotId })
@@ -362,8 +500,10 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
 
     const patAOrder = await patA.agent.post('/api/payments/orders')
       .set('X-CSRF-Token', patA.csrf)
-      .send({ slotId: paidSlotId })
+      .send({ slotId: paidSlotId, paymentId: cancelledOrder.body.payment.id, resume: 'unattempted' })
       .expect(201)
+    expect(patAOrder.body.checkout.orderId).toBe(cancelledOrder.body.checkout.orderId)
+    expect(orderSeq).toBe(2)
 
     // Simulate backend restart before webhook arrives for Patient A
     const restartedApp = makeApp()
@@ -418,7 +558,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     // Refund processed webhook updates refund_status to refunded
     const refundBody = JSON.stringify({
       event: 'refund.processed',
-      payload: { refund: { entity: { id: 'rfnd_test_1', payment_id: 'pay_late_1' } } },
+      payload: { refund: { entity: { id: 'rfnd_test_1', payment_id: 'pay_late_1', amount: 50000, currency: 'INR', status: 'processed' } } },
     })
     await request(restartedApp)
       .post('/api/payments/webhooks/razorpay')
@@ -640,6 +780,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
           items: receiptFound ? [{ id: 'order_reconciled_1', receipt, amount: 50000, currency: 'INR', status: 'created' }] : [],
         }), { status: 200 })
       }
+      if (url.endsWith('/orders/order_reconciled_1/payments')) return Response.json({ items: [] })
       if (url.includes('/payments/pay_rec_1/refund')) {
         return new Response(JSON.stringify({
           id: 'rfnd_admin_1',
@@ -730,7 +871,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     expect(dupRefund.body.error.code).toBe('REFUND_NOT_ELIGIBLE')
   })
 
-  it('sends durable X-Refund-Idempotency across retries, handles ambiguous 503 timeouts, blocks concurrent refunds, tracks partial refunds, and deduplicates webhooks', async () => {
+  it('retries a definite rejection, blocks ambiguous and concurrent refunds, tracks partial refunds, and deduplicates webhooks', async () => {
     const refundIdempotencyHeaders = []
     let refundMode = 'reject_502'
     let releaseSlowRefund = null
@@ -768,7 +909,7 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
             payment_id: 'pay_idem_1',
             amount: 20000,
             currency: 'INR',
-            status: 'processed',
+            status: 'pending',
           }), { status: 200 })
         }
         return new Response(JSON.stringify({
@@ -825,18 +966,18 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
     await admin.post('/api/auth/login').send({ email: 'admin.idem@example.test', password: 'AdminIdem2026!' }).expect(200)
     const adminCsrf = await getCsrf(admin)
 
-    // 1. Explicit 502 rejection (e.g. 400 BAD_REQUEST_ERROR insufficient balance) -> refund_failed with sanitized reason; retry sends exact same X-Refund-Idempotency key
+    // 1. A structured balance rejection records a sanitized failure and permits a retry.
     refundMode = 'reject_502'
     const failedRefundRes = await admin.post(`/api/admin/payments/${created.body.payment.id}/refund`)
       .set('X-CSRF-Token', adminCsrf)
       .send({})
       .expect(502)
-    expect(failedRefundRes.body.error.message).toContain('enough balance')
+    expect(failedRefundRes.body.error.code).toBe('REFUND_PROVIDER_REJECTED')
 
     const afterFail = await pool.query('SELECT refund_status, refunded_paise, refund_failure_reason FROM booking_payments WHERE id = $1', [created.body.payment.id])
     expect(afterFail.rows[0].refund_status).toBe('refund_failed')
     expect(afterFail.rows[0].refunded_paise).toBe(0)
-    expect(afterFail.rows[0].refund_failure_reason).toContain('enough balance')
+    expect(afterFail.rows[0].refund_failure_reason).toContain('Check the payment and provider balance')
 
     // 2. Concurrent slow partial refund: second request blocked with 409 REFUND_NOT_ELIGIBLE
     refundMode = 'slow_partial'
@@ -856,30 +997,30 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .expect(409)
     expect(concurrentReq.body.error.code).toBe('REFUND_NOT_ELIGIBLE')
 
-    releaseSlowRefund()
+    // The signed partial refund arrives before the provider responds to the Admin request.
+    const dupWebhookBody = JSON.stringify({
+      event: 'refund.processed',
+      payload: { refund: { entity: { id: 'rfnd_partial_1', payment_id: 'pay_idem_1', amount: 20000, currency: 'INR', status: 'processed' } } },
+    })
+    const dupSig = signWebhook(dupWebhookBody, testWebhookSecret)
+    try {
+      await request(app)
+        .post('/api/payments/webhooks/razorpay')
+        .set('Content-Type', 'application/json')
+        .set('X-Razorpay-Signature', dupSig)
+        .set('X-Razorpay-Event-Id', 'evt_partial_dup_2')
+        .send(dupWebhookBody)
+        .expect(200)
+      expect((await pool.query('SELECT refunded_paise FROM booking_payments WHERE id = $1', [created.body.payment.id])).rows[0].refunded_paise).toBe(20000)
+    } finally {
+      releaseSlowRefund()
+    }
     const partialRes = await firstReq
     expect(partialRes.status).toBe(200)
     expect(partialRes.body.payment.refundStatus).toBe('partially_refunded')
     expect(partialRes.body.payment.refundedPaise).toBe(20000)
     expect(partialRes.body.payment.outstandingRefundPaise).toBe(30000)
-
-    // Both attempts for refund at refunded_paise=0 reused the exact same durable key
-    expect(refundIdempotencyHeaders[0]).toBe(`medreach_refund_${created.body.payment.id}_0`)
-    expect(refundIdempotencyHeaders[1]).toBe(`medreach_refund_${created.body.payment.id}_0`)
-
-    // 3. Duplicate refund.processed webhook for rfnd_partial_1 does not double-count refunded_paise
-    const dupWebhookBody = JSON.stringify({
-      event: 'refund.processed',
-      payload: { refund: { entity: { id: 'rfnd_partial_1', payment_id: 'pay_idem_1', amount: 20000 } } },
-    })
-    const dupSig = signWebhook(dupWebhookBody, testWebhookSecret)
-    await request(app)
-      .post('/api/payments/webhooks/razorpay')
-      .set('Content-Type', 'application/json')
-      .set('X-Razorpay-Signature', dupSig)
-      .set('X-Razorpay-Event-Id', 'evt_partial_dup_1')
-      .send(dupWebhookBody)
-      .expect(200)
+    expect(refundIdempotencyHeaders).toEqual([null, null])
     await request(app)
       .post('/api/payments/webhooks/razorpay')
       .set('Content-Type', 'application/json')
@@ -897,14 +1038,14 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
       .set('X-CSRF-Token', adminCsrf)
       .send({})
       .expect(503)
-    expect(refundIdempotencyHeaders[2]).toBe(`medreach_refund_${created.body.payment.id}_20000`)
+    expect(refundIdempotencyHeaders).toEqual([null, null, null])
 
     const afterTimeout = await pool.query('SELECT refund_status FROM booking_payments WHERE id = $1', [created.body.payment.id])
     expect(afterTimeout.rows[0].refund_status).toBe('refund_pending')
 
     const finalWebhookBody = JSON.stringify({
       event: 'refund.processed',
-      payload: { refund: { entity: { id: 'rfnd_partial_2', payment_id: 'pay_idem_1', amount: 30000 } } },
+      payload: { refund: { entity: { id: 'rfnd_partial_2', payment_id: 'pay_idem_1', amount: 30000, currency: 'INR', status: 'processed' } } },
     })
     await request(app)
       .post('/api/payments/webhooks/razorpay')
@@ -916,6 +1057,13 @@ describe.skipIf(!hasDatabase)('Booking payments PostgreSQL & API integration', (
 
     const finalRow = await pool.query('SELECT refunded_paise, refund_status FROM booking_payments WHERE id = $1', [created.body.payment.id])
     expect(finalRow.rows[0]).toEqual({ refunded_paise: 50000, refund_status: 'refunded' })
+
+    // An older refund with a third delivery ID cannot be counted after a newer refund.
+    await request(app).post('/api/payments/webhooks/razorpay')
+      .set('Content-Type', 'application/json').set('X-Razorpay-Signature', dupSig)
+      .set('X-Razorpay-Event-Id', 'evt_partial_dup_after_newer_refund').send(dupWebhookBody).expect(200)
+    const ledger = await pool.query('SELECT amount_paise FROM booking_processed_refunds ORDER BY provider_refund_id')
+    expect(ledger.rows).toEqual([{ amount_paise: 20000 }, { amount_paise: 30000 }])
   })
 
   it('rejects receipt-based order reconciliation when receipt, amount, or currency mismatches', async () => {

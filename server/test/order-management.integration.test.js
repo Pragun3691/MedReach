@@ -35,7 +35,7 @@ describe.skipIf(!testDatabaseUrl)('order management cancellation and notificatio
     }
     management = createOrderManagementService(createOrderManagementRepository(() => pool))
     adminId = (await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES ('Demo Admin','management-admin@example.test','synthetic','admin') RETURNING id")).rows[0].id
-    orders = createMedicineOrderService(createMedicineOrderRepository(() => pool))
+    orders = createMedicineOrderService(createMedicineOrderRepository(() => pool), { allowSimulatedOrders: true })
     repository = createCheckoutService(createCheckoutRepository(() => pool))
     catalog = createMedicineService(createMedicineRepository(() => pool))
     doctorId = (await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES ('Demo Doctor','clinical-doctor@example.test','synthetic','doctor') RETURNING id")).rows[0].id

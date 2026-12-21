@@ -53,13 +53,31 @@ function PreCallDialog({ appointment, pending, error, forceEnglish, onClose, onJ
   </section></div>
 }
 
-function VideoRoom({ appointment, clinicalWorkspace, isDoctor, session, localJoined, participantConnected, error, onBegin, onClose, onConferenceLeft, onLocalJoined, onParticipantJoined, onParticipantLeft, onVideoError, t }) {
-  const inProgress = Boolean(appointment.consultationFlow.consultationStartedAt)
+function VideoRoom({ appointment, renderClinicalWorkspace, isDoctor, session, localJoined, participantConnected, error, onBegin, onClose, onConferenceLeft, onLocalJoined, onParticipantJoined, onParticipantLeft, onVideoError, t }) {
+  const [section, setSection] = useState('notes')
+  const inProgress = Boolean(appointment.consultationFlow.consultationStartedAt && !appointment.consultationFlow.consultationFinishedAt)
+  const showSidebar = !isDoctor || inProgress
+  const showDocuments = !isDoctor || section === 'documents'
   return <div aria-labelledby="room-heading" aria-modal="true" className="consultation-room-shell" role="dialog">
     <header className="consultation-room-header"><div><p>{isDoctor ? 'MedReach consultation' : t('consultation.medreach')}</p><h2 id="room-heading">{isDoctor ? appointment.patient.fullName : appointment.doctor.fullName}</h2></div><button onClick={onClose} type="button">{isDoctor ? 'Leave room' : t('consultation.leave')}</button></header>
-    <div aria-live="polite" className="consultation-room-status"><strong>{localJoined ? (isDoctor ? 'Connected to consultation room' : t('consultation.connected')) : (isDoctor ? 'Connecting to consultation room…' : t('consultation.connecting'))}</strong><span>{participantConnected ? (isDoctor ? 'Patient connected' : t('consultation.doctorConnected')) : (isDoctor ? 'Waiting for patient to connect' : t('consultation.waitingDoctor'))}</span></div>
-    {error && <p className="consultation-room-error" role="alert">{error}</p>}
-    <div className={isDoctor && inProgress ? 'active-consultation-layout' : 'active-consultation-layout active-consultation-layout--video-only'}><JaasMeeting className="consultation-room-frame" onConferenceLeft={onConferenceLeft} onError={onVideoError} onLocalJoined={onLocalJoined} onParticipantJoined={onParticipantJoined} onParticipantLeft={onParticipantLeft} session={session} />{isDoctor && inProgress && clinicalWorkspace}</div>
+    <div>
+      <div aria-live="polite" className="consultation-room-status"><strong>{localJoined ? (isDoctor ? 'Connected to consultation room' : t('consultation.connected')) : (isDoctor ? 'Connecting to consultation room…' : t('consultation.connecting'))}</strong><span>{participantConnected ? (isDoctor ? 'Patient connected' : t('consultation.doctorConnected')) : (isDoctor ? 'Waiting for patient to connect' : t('consultation.waitingDoctor'))}</span></div>
+      {error && <p className="consultation-room-error" role="alert">{error}</p>}
+    </div>
+    <div className={showSidebar ? 'active-consultation-layout' : 'active-consultation-layout active-consultation-layout--video-only'}>
+      <JaasMeeting className="consultation-room-frame" onConferenceLeft={onConferenceLeft} onError={onVideoError} onLocalJoined={onLocalJoined} onParticipantJoined={onParticipantJoined} onParticipantLeft={onParticipantLeft} session={session} />
+      {showSidebar && <aside aria-label={isDoctor ? 'Consultation workspace' : t('docShare.patientTitle')} className="consultation-room-tools">
+        {isDoctor && <div aria-label="Workspace sections" className="consultation-room-tools__sections" role="group">
+          {[['notes', 'Notes'], ['prescriptions', 'Prescriptions'], ['documents', 'Documents']].map(([value, label]) => (
+            <button aria-pressed={section === value} className="consultation-secondary-button" key={value} onClick={() => setSection(value)} type="button">{label}</button>
+          ))}
+        </div>}
+        {isDoctor && <div className="consultation-room-tools__clinical" hidden={showDocuments}>
+          {renderClinicalWorkspace(section)}
+        </div>}
+        {showDocuments && <AppointmentDocumentsPanel appointment={appointment} inConsultation isDoctor={isDoctor} />}
+      </aside>}
+    </div>
     {isDoctor && <footer className="consultation-room-footer"><div><strong>{inProgress ? 'Consultation in progress' : 'Clinical consultation not started'}</strong><span>{inProgress ? 'Leaving the video room will not finish this consultation.' : 'Entering the room does not begin the MedReach Consultation.'}</span></div>{!inProgress && appointment.consultationFlow.canBeginConsultation && <button className="consultation-primary-button" onClick={onBegin} type="button">Begin consultation →</button>}</footer>}
   </div>
 }
@@ -87,7 +105,8 @@ export function AppointmentDetailPage() {
   const connectedParticipantId = useRef(null)
   const videoJoinPending = useRef(false)
   const refresh = useCallback(() => setVersion(value => value + 1), [])
-  const requestKey = `${appointmentId}:${version}`
+  const appointmentScope = `${currentUser.role}:${currentUser.id}:${appointmentId}`
+  const requestKey = `${appointmentScope}:${version}`
   const isDoctor = currentUser.role === 'doctor'
   const t = isDoctor ? (key, values) => translateMessage('en', key, values) : languageState.t
   const locale = isDoctor ? 'en-IN' : languageState.locale
@@ -95,13 +114,15 @@ export function AppointmentDetailPage() {
   useEffect(() => {
     const controller = new AbortController()
     const key = requestKey
-    getAppointment(appointmentId, controller.signal).then(({ appointment }) => { setNowMs(Date.now()); setState({ key, appointment, error: null }) }).catch(error => {
-      if (error.name !== 'AbortError') setState({ key, appointment: null, error })
+    getAppointment(appointmentId, controller.signal).then(({ appointment }) => {
+      if (!controller.signal.aborted) { setNowMs(Date.now()); setState({ key, appointment, error: null }) }
+    }).catch(error => {
+      if (!controller.signal.aborted && error.name !== 'AbortError') setState({ key, appointment: null, error })
     })
     return () => controller.abort()
   }, [appointmentId, requestKey])
 
-  const appointment = state.key?.startsWith(`${appointmentId}:`) ? state.appointment : null
+  const appointment = state.key?.startsWith(`${appointmentScope}:`) ? state.appointment : null
   const loading = !appointment && state.key !== requestKey
   const shouldPollAppointment = !isDoctor && appointment?.status === 'booked' && (
     Boolean(appointment.consultationFlow.readyAt)
@@ -129,15 +150,17 @@ export function AppointmentDetailPage() {
   const shouldLoadClinical = Boolean(consultationId) && (isDoctor || (
     appointment.status === 'completed' && appointment.consultationFlow.consultationFinishedAt
   ))
-  const clinicalKey = `${consultationId ?? 'none'}:${clinicalVersion}`
+  const clinicalKey = `${appointmentScope}:${consultationId ?? 'none'}:${clinicalVersion}`
   useEffect(() => {
     if (!shouldLoadClinical) return undefined
     const controller = new AbortController()
     const key = clinicalKey
     getAppointmentConsultation(appointment.id, controller.signal)
-      .then(({ consultation }) => setClinicalState({ key, consultation, error: '' }))
+      .then(({ consultation }) => {
+        if (!controller.signal.aborted) setClinicalState({ key, consultation, error: '' })
+      })
       .catch(error => {
-        if (error.name !== 'AbortError') setClinicalState({ key, consultation: null, error: error.message })
+        if (!controller.signal.aborted && error.name !== 'AbortError') setClinicalState({ key, consultation: null, error: error.message })
       })
     return () => controller.abort()
   }, [appointment, clinicalKey, shouldLoadClinical])
@@ -161,12 +184,12 @@ export function AppointmentDetailPage() {
   }
 
   async function enterRoom() {
-    if (action.pending || videoSession || videoJoinPending.current) return
+    if (action.pending || videoSession?.scope === appointmentScope || videoJoinPending.current) return
     videoJoinPending.current = true
     setAction({ pending: 'video', error: '' })
     try {
       const session = await getAppointmentVideoSession(appointment.id)
-      setVideoSession(session); setPreCallOpen(false); setVideoError(''); setLocalJoined(false); setParticipantConnected(false); connectedParticipantId.current = null
+      setVideoSession({ scope: appointmentScope, session }); setPreCallOpen(false); setVideoError(''); setLocalJoined(false); setParticipantConnected(false); connectedParticipantId.current = null
     } catch (error) {
       setAction({ pending: '', error: error.code === 'VIDEO_CONFIGURATION_UNAVAILABLE' ? t('consultation.videoUnavailable') : error.message })
       if (error.status === 409) refresh()
@@ -227,22 +250,33 @@ export function AppointmentDetailPage() {
     }
   }
 
-  const sharedDocsPanel = appointment ? <AppointmentDocumentsPanel appointment={appointment} isDoctor={isDoctor} /> : null
-  const clinicalRecord = shouldLoadClinical && clinicalState.key === clinicalKey && clinicalState.consultation
-    ? isDoctor
-      ? <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} sharedDocuments={sharedDocsPanel} />
-      : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} appointmentId={appointment.id} />
+  const sharedDocsPanel = appointment ? <AppointmentDocumentsPanel appointment={appointment} isDoctor={isDoctor} key={appointmentScope} /> : null
+  const hasClinicalRecord = shouldLoadClinical && clinicalState.key === clinicalKey && clinicalState.consultation
+  function renderClinicalWorkspace(section = 'all') {
+    if (hasClinicalRecord) {
+      return <ClinicalWorkspace consultation={clinicalState.consultation} error={clinicalState.error} key={`${clinicalKey}:${clinicalRevision}`} onFinish={finishClinicalConsultation} onSave={saveClinicalDraft} pending={clinicalPending} sharedDocuments={section === 'all' ? sharedDocsPanel : null} visibleSection={section} />
+    }
+    return clinicalState.key !== clinicalKey
+      ? <p className="clinical-loading" role="status">Loading consultation record…</p>
+      : <div className="consultation-action-error" role="alert">
+        <p>We couldn’t load this consultation record.</p>
+        <button className="consultation-secondary-button" onClick={() => setClinicalVersion(value => value + 1)} type="button">Try again</button>
+      </div>
+  }
+  const clinicalRecord = hasClinicalRecord
+    ? isDoctor ? renderClinicalWorkspace() : <PatientConsultationRecord consultation={clinicalState.consultation} doctor={appointment.doctor} appointmentId={appointment.id} />
     : null
-  const activeVideoSession = appointment?.status === 'booked' ? videoSession : null
+  const activeVideoSession = appointment?.status === 'booked' && !appointment.consultationFlow.consultationFinishedAt
+    && videoSession?.scope === appointmentScope ? videoSession.session : null
 
   return <div className="appointment-detail-page min-h-screen"><PublicHeader editorial /><main className="appointment-detail-shell">
     <Link className="appointment-detail-back" to={isDoctor ? '/doctor/appointments' : '/appointments'}><span aria-hidden="true">←</span> {t('appointments.back')}</Link>
     {loading && <div aria-label={t('appointments.loadingDetails')} className="appointment-detail-loading animate-pulse"><div /><div /></div>}
     {!loading && state.error && <section className="appointment-detail-error"><h1>{t('appointments.detailError')}</h1><p>{state.error.message}</p><button onClick={refresh} type="button">{t('common.tryAgain')}</button></section>}
     {appointment && <AppointmentWorkspace action={action} appointment={appointment} clinicalWorkspace={activeVideoSession ? null : clinicalRecord} isDoctor={isDoctor} language={isDoctor ? 'en' : languageState.language} locale={locale} nowMs={nowMs} onCancel={() => setCancellationOpen(true)} onDeviceCheck={() => setDeviceCheckOpen(true)} onJoin={() => { setAction({ pending: '', error: '' }); setPreCallOpen(true) }} onMarkNoShow={() => setConfirmation('no-show')} onMarkReady={() => runAction('ready', () => markAppointmentReady(appointment.id))} onOpenRoom={() => runAction('open-room', () => openAppointmentRoom(appointment.id))} t={t} />}
-    {appointment && (!isDoctor || !shouldLoadClinical) && sharedDocsPanel}
-    {shouldLoadClinical && clinicalState.key !== clinicalKey && <p className="clinical-loading">{isDoctor ? 'Loading consultation record…' : t('consultation.loadingRecord')}</p>}
-    {shouldLoadClinical && clinicalState.key === clinicalKey && !clinicalState.consultation && <p className="consultation-action-error" role="alert">{isDoctor ? 'We couldn’t load this consultation record. Please try again later.' : t('consultation.recordError')}</p>}
+    {appointment && !activeVideoSession && (!isDoctor || !hasClinicalRecord) && sharedDocsPanel}
+    {!activeVideoSession && shouldLoadClinical && clinicalState.key !== clinicalKey && <p className="clinical-loading">{isDoctor ? 'Loading consultation record…' : t('consultation.loadingRecord')}</p>}
+    {!activeVideoSession && shouldLoadClinical && clinicalState.key === clinicalKey && !clinicalState.consultation && <p className="consultation-action-error" role="alert">{isDoctor ? 'We couldn’t load this consultation record. Please try again later.' : t('consultation.recordError')}</p>}
   </main><PublicFooter />
   {cancellationOpen && appointment && (
     <CancellationDialog
@@ -255,7 +289,7 @@ export function AppointmentDetailPage() {
   )}
   {deviceCheckOpen && <DeviceCheckDialog forceEnglish={isDoctor} onClose={() => setDeviceCheckOpen(false)} />}
   {preCallOpen && appointment && <PreCallDialog appointment={appointment} error={action.error} forceEnglish={isDoctor} onClose={() => setPreCallOpen(false)} onJoin={enterRoom} pending={action.pending === 'video'} t={t} />}
-  {activeVideoSession && appointment && <VideoRoom appointment={appointment} clinicalWorkspace={clinicalRecord} error={videoError} isDoctor={isDoctor} localJoined={localJoined} onBegin={() => setConfirmation('begin')} onClose={leaveRoom} onConferenceLeft={leaveRoom} onLocalJoined={() => setLocalJoined(true)} onParticipantJoined={participantJoined} onParticipantLeft={participantLeft} onVideoError={error => setVideoError(error.message)} participantConnected={participantConnected} session={activeVideoSession} t={t} />}
+  {activeVideoSession && appointment && <VideoRoom appointment={appointment} renderClinicalWorkspace={renderClinicalWorkspace} error={videoError} isDoctor={isDoctor} key={appointmentScope} localJoined={localJoined} onBegin={() => setConfirmation('begin')} onClose={leaveRoom} onConferenceLeft={leaveRoom} onLocalJoined={() => setLocalJoined(true)} onParticipantJoined={participantJoined} onParticipantLeft={participantLeft} onVideoError={error => setVideoError(error.message)} participantConnected={participantConnected} session={activeVideoSession} t={t} />}
   {confirmation === 'begin' && <ConfirmDialog confirmLabel="Begin consultation" heading="Begin clinical consultation?" message="This starts the MedReach consultation record for this appointment." onCancel={() => setConfirmation(null)} onConfirm={confirmAction} pending={action.pending === 'begin'} />}
   {confirmation === 'no-show' && appointment && <ConfirmDialog confirmLabel="Mark as no-show" heading="Mark patient as a no-show?" message={appointment.consultationFlow.readyAt ? `This patient marked themselves ready at ${stateTime(appointment.consultationFlow.readyAt)}. Are you sure you want to mark them as a no-show?` : 'The Patient will be notified that this appointment was marked as a no-show.'} onCancel={() => setConfirmation(null)} onConfirm={confirmAction} pending={action.pending === 'no-show'} />}
   </div>

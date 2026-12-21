@@ -2,6 +2,7 @@ import { serializeLegacyBigintId } from '../lib/marketplace-ids.js'
 import { randomUUID } from 'node:crypto'
 import { getPool } from '../db/pool.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
+import { heldBookingPayment } from './booking-reservation.js'
 
 const requestedRangeExceptionSql = activeAvailabilityExceptionExistsSql({
   doctorId: '$1',
@@ -357,12 +358,18 @@ function conflictTime(value) {
 
 async function assertNoBookedExceptionConflict(client, exception) {
   const result = await client.query(
-    `SELECT slot.start_at, slot.end_at
-     FROM appointments appointment
-     JOIN slots slot ON slot.id = appointment.slot_id
+    `SELECT slot.start_at, slot.end_at, EXISTS (
+       SELECT 1 FROM booking_payments WHERE slot_id = slot.id AND ${heldBookingPayment}
+     ) AS has_payment_hold
+     FROM slots slot
      JOIN availability_blocks block ON block.id = slot.availability_block_id
      WHERE block.doctor_id = $1
-       AND appointment.status = 'booked'
+       AND (
+         EXISTS (SELECT 1 FROM appointments appointment
+           WHERE appointment.slot_id = slot.id AND appointment.status = 'booked')
+         OR EXISTS (SELECT 1 FROM booking_payments
+           WHERE slot_id = slot.id AND ${heldBookingPayment})
+       )
        AND (slot.start_at AT TIME ZONE 'Asia/Kolkata')::date = $2::date
        AND (
          $3::boolean = TRUE
@@ -384,6 +391,7 @@ async function assertNoBookedExceptionConflict(client, exception) {
   if (result.rowCount > 0) {
     throw new AvailabilityDataError('AVAILABILITY_EXCEPTION_BOOKED_CONFLICT', {
       conflictCount: result.rowCount,
+      ...(result.rows.some(row => row.has_payment_hold) ? { includesReservations: true } : {}),
       conflicts: result.rows.map(row => ({
         startAt: conflictTime(row.start_at),
         endAt: conflictTime(row.end_at),
@@ -434,14 +442,17 @@ async function assertNoActiveExceptionRangeOverlap(client, range) {
 
 async function assertNoBookedExceptionRangeConflict(client, range) {
   const result = await client.query(
-    `SELECT COUNT(*)::int AS conflict_count
-     FROM appointments appointment
-     JOIN slots slot ON slot.id = appointment.slot_id
-     JOIN availability_blocks block ON block.id = slot.availability_block_id
-     WHERE block.doctor_id = $1
-       AND appointment.status = 'booked'
-       AND (slot.start_at AT TIME ZONE 'Asia/Kolkata')::date
-         BETWEEN $2::date AND $3::date`,
+    `SELECT COUNT(*) FILTER (WHERE booked OR reserved)::int AS conflict_count,
+            bool_or(reserved) AS includes_reservations
+     FROM (
+       SELECT EXISTS (SELECT 1 FROM appointments appointment
+                WHERE appointment.slot_id = slot.id AND appointment.status = 'booked') AS booked,
+              EXISTS (SELECT 1 FROM booking_payments
+                WHERE slot_id = slot.id AND ${heldBookingPayment}) AS reserved
+       FROM slots slot JOIN availability_blocks block ON block.id = slot.availability_block_id
+       WHERE block.doctor_id = $1
+         AND (slot.start_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date
+     ) conflicts`,
     [range.doctorId, range.startDate, range.endDate],
   )
   const conflictCount = Number(result.rows[0].conflict_count)
@@ -449,6 +460,7 @@ async function assertNoBookedExceptionRangeConflict(client, range) {
   if (conflictCount > 0) {
     throw new AvailabilityDataError('AVAILABILITY_EXCEPTION_BOOKED_CONFLICT', {
       conflictCount,
+      ...(result.rows[0].includes_reservations ? { includesReservations: true } : {}),
     })
   }
 }
@@ -533,12 +545,15 @@ export function createAvailabilityRepository(databaseProvider = getPool) {
              WHERE appointment.slot_id = slot.id
                AND appointment.status = 'booked'
            ) AS slot_is_booked,
+           EXISTS (SELECT 1 FROM booking_payments
+             WHERE slot_id = slot.id AND ${heldBookingPayment}) AS slot_is_reserved,
            ${listedSlotExceptionSql} AS slot_is_exception_blocked,
            EXISTS (
              SELECT 1
              FROM appointments appointment_history
              WHERE appointment_history.slot_id = slot.id
-           ) AS slot_has_appointment_history
+           ) AS slot_has_appointment_history,
+           EXISTS (SELECT 1 FROM booking_payments WHERE slot_id = slot.id) AS slot_has_payment_history
          FROM users u
          JOIN doctor_profiles profile ON profile.user_id = u.id
          LEFT JOIN doctor_verifications verification ON verification.doctor_id = u.id
@@ -954,6 +969,16 @@ export function createAvailabilityRepository(databaseProvider = getPool) {
           [ruleId, doctorId],
         )
 
+        const holds = await client.query(
+          `SELECT 1 FROM booking_payments
+           WHERE ${heldBookingPayment} AND slot_id IN (
+             SELECT slot.id FROM slots slot JOIN availability_blocks block ON block.id = slot.availability_block_id
+             WHERE block.recurring_rule_id = $1 AND block.doctor_id = $2 AND slot.end_at > $3
+           ) LIMIT 1`,
+          [ruleId, doctorId, now],
+        )
+        if (holds.rowCount > 0) throw new AvailabilityDataError('AVAILABILITY_BLOCK_PROTECTED')
+
         await client.query(
           `UPDATE slots slot
            SET is_active = FALSE
@@ -977,6 +1002,9 @@ export function createAvailabilityRepository(databaseProvider = getPool) {
                FROM appointments appointment
                JOIN slots history_slot ON history_slot.id = appointment.slot_id
                WHERE history_slot.availability_block_id = block.id
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM booking_payments WHERE slot_id = slot.id
              )`,
           [ruleId, doctorId, now],
         )
@@ -1033,6 +1061,10 @@ export function createAvailabilityRepository(databaseProvider = getPool) {
           `SELECT 1
            FROM appointments appointment
            JOIN slots slot ON slot.id = appointment.slot_id
+           WHERE slot.availability_block_id = $1
+           UNION ALL
+           SELECT 1 FROM booking_payments
+           JOIN slots slot ON slot.id = booking_payments.slot_id
            WHERE slot.availability_block_id = $1
            LIMIT 1`,
           [blockId],
