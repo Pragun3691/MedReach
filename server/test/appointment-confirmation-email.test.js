@@ -99,6 +99,7 @@ describe('Appointment booking confirmation emails', () => {
       provider: {
         verifyCheckoutSignature: () => true,
         fetchPayment: vi.fn().mockResolvedValue({
+          id: 'pay_test_1',
           orderId: 'order_test_1',
           amount: 55000,
           currency: 'INR',

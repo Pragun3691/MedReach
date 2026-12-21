@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   finishAppointmentConsultation: vi.fn(), getAppointmentConsultation: vi.fn(), getAppointmentVideoSession: vi.fn(),
   listAppointmentDocuments: vi.fn(), listMyDocuments: vi.fn(), markAppointmentNoShow: vi.fn(), markAppointmentReady: vi.fn(),
   openAppointmentRoom: vi.fn(), revokeAppointmentDocument: vi.fn(), saveAppointmentConsultation: vi.fn(), shareAppointmentDocument: vi.fn(),
+  shareAppointmentDocuments: vi.fn(),
 }))
 const meetingLifecycle = vi.hoisted(() => ({ mount: vi.fn(), unmount: vi.fn() }))
 vi.mock('../lib/api.js', () => api)
@@ -257,6 +258,70 @@ describe('Appointment pre-consultation experience', () => {
     await click(button(host, 'Cancel'))
     await click(button(host, 'Enter consultation room')); await click([...host.querySelectorAll('button')].filter(item => item.textContent.includes('Join consultation')).at(-1)); await click(button(host, 'Simulate conference leave'))
     expect(api.beginAppointmentConsultation).not.toHaveBeenCalled(); expect(api.finishAppointmentConsultation).not.toHaveBeenCalled(); expect(api.markAppointmentNoShow).not.toHaveBeenCalled(); expect(host.querySelector('[data-testid="jaas-meeting"]')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('keeps the call and draft mounted while the Doctor switches sections and shared access changes', async () => {
+    const started = '2030-01-01T09:56:00.000Z'
+    const active = appointment({ roomOpenedAt: started, consultationId: 9000, consultationStartedAt: started })
+    api.getAppointmentConsultation.mockResolvedValue({ consultation: {
+      consultationId: 9000, startedAt: started, finishedAt: null, notes: '', prescriptionItems: [],
+      followUp: null, editable: true,
+    } })
+    api.listAppointmentDocuments.mockResolvedValue({ documents: [{
+      id: 3, filename: 'visit.pdf', mimeType: 'application/pdf', byteSize: 100,
+    }] })
+    const { host, root } = await renderPage(doctor, [active])
+    await click(button(host, 'Enter consultation room'))
+    await click([...host.querySelectorAll('button')].filter(item => item.textContent.includes('Join consultation')).at(-1))
+    const room = host.querySelector('.consultation-room-shell')
+    const meeting = room.querySelector('[data-testid="jaas-meeting"]')
+    const notes = room.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(notes, 'Unsaved note')
+      notes.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(button(room, 'Prescriptions'))
+    expect(notes.closest('section').hidden).toBe(true)
+    await click(button(room, 'Documents'))
+    expect(room.textContent).toContain('visit.pdf')
+    expect(api.listMyDocuments).not.toHaveBeenCalled()
+    api.downloadAppointmentDocument.mockResolvedValueOnce()
+    await click(button(room, 'Download'))
+    expect(api.downloadAppointmentDocument).toHaveBeenCalledWith(42, 3, 'visit.pdf')
+    api.listAppointmentDocuments.mockResolvedValue({ documents: [] })
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(room.textContent).not.toContain('visit.pdf')
+    expect(room.textContent).toContain('No medical documents have been shared')
+    await click(button(room, 'Notes'))
+    expect(room.querySelector('textarea')).toBe(notes)
+    expect(notes.value).toBe('Unsaved note')
+    expect(room.querySelector('[data-testid="jaas-meeting"]')).toBe(meeting)
+    expect(meetingLifecycle.mount).toHaveBeenCalledTimes(1)
+    expect(meetingLifecycle.unmount).not.toHaveBeenCalled()
+    expect(api.getAppointmentVideoSession).toHaveBeenCalledTimes(1)
+    await act(async () => root.unmount())
+  })
+
+  it('shares an explicitly confirmed document batch from inside the Patient video room', async () => {
+    const started = '2030-01-01T09:56:00.000Z'
+    const active = appointment({ roomOpenedAt: started, consultationId: 9000, consultationStartedAt: started })
+    const documents = [
+      { id: 3, filename: 'visit.pdf', mimeType: 'application/pdf', byteSize: 100 },
+      { id: 4, filename: 'visit.png', mimeType: 'image/png', byteSize: 100 },
+    ]
+    api.listMyDocuments.mockResolvedValue({ documents })
+    api.shareAppointmentDocuments.mockResolvedValue({ documents })
+    const { host, root } = await renderPage(patient, [active])
+    await click(button(host, 'Join consultation'))
+    await click([...host.querySelectorAll('button')].filter(item => item.textContent.includes('Join consultation')).at(-1))
+    const room = host.querySelector('.consultation-room-shell')
+    await click(button(room, 'Share all uploaded documents'))
+    expect(api.shareAppointmentDocuments).not.toHaveBeenCalled()
+    await click(button(room, 'Confirm sharing'))
+    expect(api.shareAppointmentDocuments).toHaveBeenCalledExactlyOnceWith(42, [3, 4])
+    expect(api.getAppointmentConsultation).not.toHaveBeenCalled()
+    expect(meetingLifecycle.unmount).not.toHaveBeenCalled()
     await act(async () => root.unmount())
   })
 

@@ -1,6 +1,6 @@
-# Production database backup and migration preparation — 30 November 2026
+# Production database backup and migration preparation
 
-This is an **offline preparation record**, not evidence that Neon was contacted or that a deployment/migration occurred. The approved source is only Neon project `medreach-db`, recovery branch `backup-pre-final-deployment`, database `neondb`. The production branch is excluded. Render service `medreach` is currently outside this task and must not be changed.
+This runbook targets migration 24. Its recorded real restore and role rehearsal below are dated evidence for the earlier 10→23 release. Before any new operation, obtain approval for the exact recovery branch, source migration count, target and operation. Run backup reads against the approved checkpoint branch. Run restoration only on the separately isolated rehearsal instance.
 
 Repository checkpoint reviewed: `2899eb5a43a3c17018b8bb5cf17ba83831afde5f`. PostgreSQL 17.11 `pg_dump`, `pg_restore`, `psql`, `createdb` and `dropdb` remain installed at `C:\Program Files\PostgreSQL\17\bin`; that installation was not upgraded or reconfigured. The owner completed the gated read-only recovery-branch backup. Its archive and verification record are identified below; no further Neon connection is needed for the local rehearsal.
 
@@ -24,11 +24,11 @@ The first owner attempt stopped safely with `certificate verify failed`: Neon do
 - `C:\Users\pragu\medreach_backups\mozilla-cacert-427c064216761a1e.pem`
 - `C:\Users\pragu\medreach_backups\mozilla-cacert-427c064216761a1e.pem.verification.json`
 
-The script requires that explicit PEM path, pins its full SHA-256 and certificate count, re-parses all certificates, rechecks valid ISRG Root X1/X2, and requires the adjacent source/checksum validation record. It refuses a pooler/IP/non-Neon host, any database other than `neondb`, a branch name other than `backup-pre-final-deployment`, or an incorrect explicit owner-approval phrase. Before the first connection, the direct hostname's first DNS label must exactly equal the recovery branch endpoint ID copied separately from Neon; pooled hostnames therefore fail. The approval phrase includes both branch and endpoint ID.
+The script requires the pinned PEM, its adjacent validation record and the exact approved branch. It accepts the historical branch or a timestamped deployment/provisioning checkpoint via `-ApprovedRecoveryBranch`. Supply `-ExpectedMigrationCount 10`, `23` or `24` according to the verified source state. It requires `neondb` and the exact direct hostname and endpoint ID. The approval phrase names the branch and endpoint ID.
 
 PostgreSQL 17 libpq is required. The script removes service/option/client-certificate/protocol and OpenSSL trust-path overrides, then sets `PGSSLMODE=verify-full`, `PGSSLROOTCERT` to the validated pinned PEM and `PGCHANNELBINDING=require`. It supplies the exact DNS hostname to libpq. The connection must therefore chain to the explicit reviewed CA bundle, match the endpoint hostname and establish SCRAM channel binding; any failure is terminal and reported through a sanitized category without echoing raw endpoint/provider errors. Never change this to `require`, `prefer`, `verify-ca`, `channel_binding=disable/prefer`, a pooled host or an unreviewed root. See Neon's [Windows/libpq trust-store analysis](https://neon.com/blog/postgres-needs-better-connection-security-defaults), curl's [Mozilla CA extract documentation](https://curl.se/docs/caextract.html), and PostgreSQL's [`verify-full`](https://www.postgresql.org/docs/17/libpq-ssl.html), [`PGSSLROOTCERT`/`PGCHANNELBINDING`](https://www.postgresql.org/docs/17/libpq-envars.html) documentation. The branch label itself remains an owner assertion from the Neon UI; the pre-connect technical binding is endpoint ID ↔ direct hostname. If the UI does not show that endpoint on `backup-pre-final-deployment`, stop.
 
-After TLS/authentication, a read-only transaction verifies the connected database, role and PostgreSQL 17 major version. A second read-only transaction requires exactly the first ten repository migration names in order; fixed-length element-by-element comparison handles null/empty output safely under StrictMode. Original public catalog relation/sequence owners and the public schema owner are recorded separately in the private verification JSON before the custom-format, compressed, no-owner/no-ACL `pg_dump`. The script creates a timestamped archive and sanitized verification JSON only in the existing private `medreach_backups` directory outside Git. `pg_restore --list`, non-empty entry count, byte length and SHA-256 are verified. It does not run a migration or SQL write against Neon.
+After TLS/authentication, the backup verifies the connected identity and compares every migration name against the requested ordered repository prefix. The private record includes the original relation/schema owners, archive size and SHA-256. A migration-24 archive must contain both the refund ledger definition and table-data entry in `pg_restore --list`. The backup command reads only.
 
 `pg_dump` necessarily takes ordinary `ACCESS SHARE` locks and reads catalog/table contents. `--lock-wait-timeout=10s` makes it fail instead of waiting indefinitely. The backup role supplied by the owner may be privileged, but the scripted source operations remain read-only; a dedicated backup role is preferable when Neon supports the required access. No source credentials are retained.
 
@@ -42,7 +42,7 @@ Updating only `pg_restore` is not sufficient for this existing archive because t
 
 The rehearsal script now requires an explicit PostgreSQL binary directory and isolated port. It rejects the known existing ports 5432 and 55459, verifies both tools are major 17 minor 12+, then connects only to loopback `template1` and verifies the actual server reports `server_version_num >= 170012` **before creating any database**. A mismatched tool or server stops without a create/restore/drop operation. The synthetic Windows PowerShell 5.1 harness proves 17.11 tools are refused before the first database connection.
 
-Current evidence:
+Historical evidence from 30 November 2026:
 
 - private archive `neon_recovery_pre_final_20261130_135626.dump`: 70,518 bytes; SHA-256 `617035e0902f3e288127f36734c58b499af360eef642c382fbe159b654e7e09d`; size and checksum still match the original verification record;
 - the established PostgreSQL 17.11 cluster was restarted from `C:\Users\pragu\AppData\Local\Temp\medreach_browser_pg` with its recorded loopback/55459 options; a read-only `template1` query returned no database matching `medreach_restore_%`, independently verifying cleanup of the failed rehearsal;
@@ -64,13 +64,14 @@ The owner executed the real archive rehearsal and reported `C:\Users\pragu\medre
 
 The original ownership record contains 31 public tables/sequences, all owned by `neondb_owner`; `public` is owned by `pg_database_owner`. The no-owner restore correctly recorded the same 31 objects as owned by `medreach_rehearsal_runner`. The JSON inventory is represented as an object containing `value` and `Count`; consumers must inspect its 31-element `value` collection rather than mistake the wrapper for one catalog object.
 
-Run the real restoration/migration rehearsal in a private Windows PowerShell 5.1 terminal with transcription disabled. This is the exact prepared command:
+After approval, run the restoration rehearsal in a private Windows PowerShell terminal with transcription disabled. The following command selects the historical migration-10 archive. For a migration-23 or migration-24 archive, replace both file paths and pass the exact `-ApprovedRecoveryBranch` and `-ExpectedSourceMigrationCount 23` or `24`.
 
 ```powershell
 Set-Location C:\dev\MedReach
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\server\scripts\rehearse-neon-restore.ps1 `
   -BackupPath 'C:\Users\pragu\medreach_backups\neon_recovery_pre_final_20261130_135626.dump' `
   -VerificationPath 'C:\Users\pragu\medreach_backups\neon_recovery_pre_final_20261130_135626.verification.json' `
+  -ExpectedSourceMigrationCount 10 `
   -RehearsalPostgresBin 'C:\dev\pg-rehearsal\17.12\pgsql\bin' `
   -RehearsalPort 55460 `
   -AdminCredentialPath 'C:\dev\pg-rehearsal\credentials\admin.credential.xml' `
@@ -82,12 +83,12 @@ The DPAPI files can be decrypted only by the same Windows account on this machin
 
 Do not substitute the development database. The script:
 
-1. Restricts both input files to the private backup directory and rechecks archive SHA-256, size, branch/database identity and ten migration names.
+1. Restricts both input files to the private backup directory and rechecks archive SHA-256, size, branch/database identity and the requested ordered 10, 23 or 24 names.
 2. Imports the prepared same-user DPAPI credentials (or, when both file options are omitted, prompts privately for the two roles/passwords). It verifies the exact explicit loopback port and `template1` maintenance connection, PostgreSQL 17.12+ server version and database-creation authority, then verifies that the restricted role is not superuser and lacks `CREATEDB`/`CREATEROLE`. It never connects to the development database `postgres` and refuses known existing ports 5432/55459.
 3. Uses the administrative role on `template1` only to create one unpredictable `medreach_restore_*` database owned by the restricted role.
 4. Restores with `--no-owner --no-privileges --exit-on-error` as the restricted role.
-5. Compares the restored `pgmigrations` names/order with repository migrations 1–10 and captures only aggregate counts for users, Patients, Doctors, appointments and slots.
-6. Clears inherited PostgreSQL service/host/database/user/port overrides, `NODE_OPTIONS` and `TEST_DATABASE_URL`; replaces `DATABASE_URL` with a percent-encoded URL containing only the restricted credentials and generated loopback database; and sets local TLS false. It invokes `node server/scripts/migrate.js production`, the exact Node command declared by `migrate:production`, without npm, `--env-file` or `server/.env`. The runner therefore cannot inherit a configured development/remote target. It requires all 23 names in repository order and unchanged core aggregate counts.
+5. Compares the restored ledger with the exact source prefix and records core aggregate counts. For a migration-24 archive it records the restored refund ledger count.
+6. Clears inherited PostgreSQL target overrides, `NODE_OPTIONS`, `TEST_DATABASE_URL` and the inherited TLS CA. It injects only the generated loopback target for `node server/scripts/migrate.js production` and applies pending files. It requires all 24 names in repository order, unchanged core aggregates and the expected refund ledger count. The ledger starts empty for a 10→24 or 23→24 transition. A 24→24 rehearsal must preserve the restored ledger count.
 7. Writes a sanitized private rehearsal report and drops only the exact generated disposable database from `template1` with `WITH (FORCE)`. A cleanup failure is reported as an owner action; never broaden the drop target.
 
 The rehearsal temporarily holds the local password in process memory and a percent-encoded `DATABASE_URL` in that process environment because the application migration runner requires it. It does not load or overwrite `server/.env`, connect to Neon, or connect to/use the development database. Original Neon owners in the backup attestation are explicitly distinct from restored owners: `--no-owner` assigns restored application objects to `medreach_rehearsal_runner`; neither result is represented as the other. The archive contains production-like records and remains sensitive even though the report contains aggregates only.
@@ -100,7 +101,7 @@ The repository harness is operator-development evidence only; it never contains 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\server\scripts\test-database-preparation-scripts.ps1
 ```
 
-The harness compiled local fake `psql`/`pg_dump`/`pg_restore`/`node` executables in a unique Windows temporary directory, exercised both scripts end to end, then validated and removed only that directory. Passing cases covered the pinned CA/checksum/X.509 validation, effective `verify-full` + explicit PEM + `channel_binding=require` environment, DPAPI credential-file execution, archive/attestation creation, restoration, migrations 10→23, aggregate preservation, ownership provenance and cleanup. Refusal cases covered endpoint-ID/hostname mismatch before any tool call, a sanitized synthetic TLS certificate failure, an empty migration list under StrictMode, PostgreSQL 17.11 tools before any database connection, and a backup outside the private directory before any tool call. It also injected development-shaped `DATABASE_URL`/`TEST_DATABASE_URL`, production-shaped `PGHOST`/`PGDATABASE`/`PGSERVICE`, `NODE_OPTIONS` and untrusted OpenSSL CA overrides; the fake processes proved they were cleared/replaced with only the pinned CA and generated loopback database. UTF-8 output was verified BOM-free and archive SHA-256/size were rechecked. The real initializer success path was executed with PostgreSQL 17.12; Windows PowerShell 5.1 refusal tests proved it rejects existing targets, known ports and 17.11 binaries without creating alternate directories. This validates orchestration and guards, not the still-owner-gated real restore/migration result.
+The current harness uses local fake executables to cover 10→24, 23→24 and 24→24. It checks checkpoint and TLS guards, archive metadata, ledger entries, ordered history, isolated environment injection and cleanup. Its results verify script orchestration only. Actual migration-24 restoration remains pending.
 
 ## Migration history comparison
 
@@ -119,7 +120,7 @@ The approved read-only recovery backup observed exactly ten migration names. The
 
 Any missing, extra, reordered or renamed entry stops the backup workflow. Do not fake `pgmigrations` or manually replay files.
 
-## Review of pending migrations 11–23
+## Review of migrations 11–24
 
 The project runner uses the fixed repository directory, `useGlob:false`, order checking, advisory locking and one transaction for the entire pending batch. All pending work is upward-only in production. Most migrations intentionally refuse `down`; even the Marketplace migration that defines `down` must not be used for production rollback. Recovery is an owner-approved restore or reviewed forward correction.
 
@@ -138,6 +139,7 @@ The project runner uses the fixed repository directory, `useGlob:false`, order c
 | 21 | `1792400000000_create-medical-news-schema` | Creates news sources/items and inserts two fixed CDC source rows. | Second deliberate data insert, limited to the new source table; it does not fetch the network or ingest news during migration. Down exists but production rollback remains restore/forward-fix only. |
 | 22 | `1792500000000_create-article-cover-objects` | Requires article metadata only operationally; creates bounded PostgreSQL cover-blob table. | New table/check only, no conversion of old cover paths/bytes. Forward-only. |
 | 23 | `1792600000000_add-medicine-payments` | Requires Marketplace medicines/orders and clinical prescription items. Adds medicine payment, inventory/Rx reservation and webhook-event tables. Historical simulated orders intentionally remain without payment rows. | New constrained tables/FKs/indexes only; no provider calls, stock changes, payment fabrication or backfill. Forward-only. |
+| 24 | `1792700000000_harden-booking-payments` | Adds in-flight refund fields and a processed-refund ledger. Expires stale holds, includes uncertain holds in slot uniqueness, and flags legacy partial refunds for review. | Pause writes and run the [migration-24 preflight](DATABASE.md#migration-24-preflight). Existing paid/refunded amounts and appointment rows remain intact. Forward-only. |
 
 The all-or-nothing runner reduces partial-version risk but holds all migration locks until commit. Rehearsal timing and archive size must be recorded before choosing a maintenance window. A failed batch rolls back database changes; it does not make an old application version automatically compatible with a newer successful schema.
 
@@ -146,11 +148,33 @@ The all-or-nothing runner reduces partial-version risk but holds all migration l
 Do not use `neondb_owner` for Render, migrations after the controlled window, or synthetic provisioning. Three exact scripts now implement the reviewed split:
 
 - `production-create-roles.psql` creates `medreach_migrator`, `medreach_app` and `medreach_provisioner` with hidden `psql` password prompts and `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`;
-- `production-prepare-migration-roles.psql` verifies database/owner/migration-10 identity, explicitly transfers only the 31 inventoried tables/sequences to the migrator, establishes default privileges, and never uses `REASSIGN OWNED`;
-- `production-finalize-database-roles.psql` requires migration 23 and migrator ownership of every non-extension public relation/sequence, grants application/provisioning DML on the 43 application tables and 33 application sequences, gives only the provisioner read access to `pgmigrations`, denies schema creation, disables migrator login and removes temporary owner membership;
-- `production-lock-provisioner.psql` disables the provisioning login after demo data/accounts are complete.
+- `production-prepare-migration-roles.psql` verifies an empty source or the exact migration-10 or migration-23 history. It transfers the reviewed legacy objects only at migration 10, verifies existing migrator ownership at migration 23 and clears broad default grants before creating new tables.
+- `production-finalize-database-roles.psql` verifies the exact migration-24 history and migrator ownership. The ledger grants the application `SELECT` and `INSERT`. PUBLIC and the provisioner receive no ledger privileges. Existing application-table and sequence allowlists remain explicit. Finalization disables migrator login and revokes temporary owner access.
+- `production-lock-provisioner.psql` checks all 24 ordered names before disabling the provisioning login. Close provisioning sessions before invoking it.
 
-The same parameterized prepare/finalize SQL was rehearsed against a restored migration-10 archive in a generated database on isolated port 55460. A restricted migrator applied all 13 pending migrations; all final application objects were migrator-owned. Both application and provisioner roles completed transactional insert/update/delete checks, the provisioner read migration history, and the application role was denied both public-schema DDL and migration-history reads. The migrator was disabled. The generated database and roles were then dropped; final catalog counts for their prefixes were zero. The local administrative role is a superuser, so `pg_has_role` reports implicit membership in every role; production membership removal is instead enforced by the explicit `REVOKE` statement and should be verified against `pg_auth_members` by `neondb_owner`.
+The dated migration-23 rehearsal used a superuser local administrator. Rehearse the revised scripts with the production-shaped role creator before approval. PostgreSQL 17 may preserve an automatic `ADMIN TRUE, SET FALSE, INHERIT FALSE` grant to a non-superuser role creator. It gives administrative authority but no automatic use of the migrator's privileges. The temporary grant must lose both `SET` and inheritance after finalization. [PostgreSQL 17 role attributes](https://www.postgresql.org/docs/17/role-attributes.html)
+
+### Post-finalization read-only checks
+
+Run in the confirmed owner session after finalization. The first result must be true. The ledger ACL must show only its owner and the application grant. In the membership result, any automatic creator entry must have both `inherit_option` and `set_option` false. The provisioner should already be `NOLOGIN` for an upgrade without approved provisioning or after lockdown.
+
+```psql
+\i C:/dev/MedReach/server/scripts/production-migration-history.psql
+BEGIN READ ONLY;
+SELECT array_agg(name::text ORDER BY id) = string_to_array(:'release_migrations', ',')
+  AS exact_release_history FROM public.pgmigrations;
+\dp public.booking_processed_refunds
+SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+  FROM pg_roles WHERE rolname IN ('medreach_migrator','medreach_app','medreach_provisioner')
+  ORDER BY rolname;
+SELECT m.admin_option, m.inherit_option, m.set_option
+  FROM pg_auth_members m
+  WHERE m.roleid = 'medreach_migrator'::regrole AND m.member = 'neondb_owner'::regrole;
+SELECT count(*) AS provisioning_sessions FROM pg_stat_activity WHERE usename = 'medreach_provisioner';
+ROLLBACK;
+```
+
+On a disposable rehearsal target, also verify effective access as the actual application/provisioning logins. The application must be able to read/insert the ledger with synthetic foreign keys, inside a rolled-back transaction. Its ledger update/delete/truncate and provisioning-role reads/inserts must be denied. Run the same checks after restoring an archive and reapplying the production grants, since the no-ACL archive does not recreate roles.
 
 ## Dependency advisories and remaining blockers
 

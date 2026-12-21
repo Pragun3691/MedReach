@@ -147,8 +147,11 @@ Draft Save locks the appointment, consultation, then selected medicine rows in a
 | DELETE | `/documents/:documentId` | Patient + CSRF | Deletes an owned document and removes its appointment shares while preserving audit history. |
 | GET | `/appointments/:appointmentId/documents` | Patient or Doctor | Owning Patient sees shared documents (even after appointment ends); assigned Doctor sees shared metadata only while appointment is active (`booked`). |
 | POST | `/appointments/:appointmentId/documents/:documentId/share` | Patient + CSRF | Grants appointment-scoped consent for an owned document to the assigned Doctor on an eligible appointment. |
+| POST | `/appointments/:appointmentId/documents/share` | Patient + CSRF | Grants consent for a confirmed batch of 1–10 distinct owned document IDs in `{ "documentIds": [...] }`. The batch succeeds atomically. |
 | DELETE | `/appointments/:appointmentId/documents/:documentId/share` | Patient + CSRF | Revokes appointment-scoped access for the specified document. |
 | GET | `/appointments/:appointmentId/documents/:documentId/download` | Doctor | Downloads an explicitly shared document for an active (`booked`) assigned appointment (`Cache-Control: no-store`, `Content-Disposition: attachment`). |
+
+Inside the video room Patients can confirm sharing a single document or all uploaded documents currently shown. The batch endpoint grants only the submitted IDs. If any file is missing or belongs to another Patient, the entire request returns 404 with no grants. Future uploads require their own consent. Doctors can switch between notes, prescriptions, and shared documents while the call remains connected. The document view refreshes every ten seconds while open, and each download checks the current grant independently.
 
 ## Medicine catalog
 
@@ -173,7 +176,7 @@ All paths below are relative to /api. Patient ownership and optional X-Marketpla
 | GET | /marketplace/eligibility | Current Patient prescription eligibility |
 | GET | /marketplace/prescription-sync | Completed prescription synchronization source |
 | POST | /marketplace/checkout/preview | Current server-calculated checkout preview |
-| POST | /marketplace/orders | Legacy simulated placement only when policy deliberately permits; normal required execution uses payment intent |
+| POST | /marketplace/orders | Returns `409 MEDICINE_PAYMENT_REQUIRED` in the application, including when Razorpay is unavailable. Isolated fixtures can inject a simulated order service. |
 | POST | /marketplace/orders/reconcile | Recover legacy order by idempotency key |
 | GET | /marketplace/payments/me | Patient payment attempts |
 | POST | /marketplace/payments/orders | Create/reuse intent, reserve stock and entitlement |
@@ -200,10 +203,19 @@ Exact schemas/registered paths: server/src/routes/checkout.routes.js, order-mana
 | GET | /payments/:paymentId | Patient owner |
 | POST | /payments/orders | Patient + CSRF; idempotent slot reservation/provider order |
 | POST | /payments/verify | Patient + CSRF; signature and authoritative capture |
+| POST | /payments/reconcile | Patient + CSRF + rate limit; look up the owner's attempt by `idempotencyKey` or `paymentId` and recover verified capture |
 | POST | /payments/:paymentId/cancel-checkout | Patient + CSRF; reconcile/release |
 | GET | /admin/payments/refunds | Admin refund queue |
 | POST | /admin/payments/:paymentId/refund | Admin + CSRF; intentional provider refund |
 | POST | /payments/webhooks/razorpay | Raw uninflated JSON ≤256 KiB, X-Razorpay-Signature; shared booking/medicine dispatch |
+
+Appointment webhook deduplication commits with the payment or booking update. Repeated deliveries of a committed event are acknowledged as duplicates. A supported event whose payment cannot yet be matched receives `503 WEBHOOK_PAYMENT_NOT_ASSOCIATED` and can be retried with the same event ID. Invalid appointment capture details receive `400 WEBHOOK_PAYLOAD_INVALID`.
+
+Unexpired uncertain appointment payments hold their slot until they resolve or expire. A late capture that finds another valid reservation enters refund reconciliation. Appointment processed refunds require a provider refund ID, matching payment ID, positive INR amount and processed status. The provider refund ID is counted once across provider responses and webhook event IDs. Historical partials without a refund ledger and mismatched captures require manual reconciliation before Admin refund submission.
+
+Recovery can associate an exact provider receipt and finalize a verified capture on an existing attempt. It never creates a provider order or returns checkout credentials. The Patient can check outstanding attempts from Appointments even after leaving checkout. If recovery cannot establish a capture, the attempt remains unconfirmed. See [manual refund reconciliation](payment-gateway-setup.md#7-manual-refund-reconciliation) for Admin handling of unclear refund outcomes.
+
+For the booking dialog, recovery by idempotency key or by payment ID with `checkRetry: true` may return `checkoutRetry` with `unattempted` or `failed` when the provider order and its payments agree there is no outstanding charge. To continue, send the same evidence as `resume` to `POST /payments/orders` with the slot ID and original key or payment ID. The server rechecks provider evidence and slot availability and can renew the original reservation. If a new browser has lost its key, order creation returns the owner's existing unresolved `recoveryPaymentId` so the dialog can recover it.
 
 No external payment/refund was initiated in final stabilization. Payment success cannot be inferred from a browser callback alone. See [appointment payments](payment-gateway-setup.md).
 

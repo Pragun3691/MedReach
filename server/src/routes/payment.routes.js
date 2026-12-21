@@ -34,6 +34,7 @@ export function createPaymentRouter(service, authenticate) {
   router.get('/:paymentId', authenticate, authorizeRoles('patient'), controller.getMine)
   router.post('/orders', authenticate, authorizeRoles('patient'), requireCsrf, paymentLimiter, controller.createOrder)
   router.post('/verify', authenticate, authorizeRoles('patient'), requireCsrf, paymentLimiter, controller.verify)
+  router.post('/reconcile', authenticate, authorizeRoles('patient'), requireCsrf, paymentLimiter, controller.reconcile)
   router.post('/:paymentId/cancel-checkout', authenticate, authorizeRoles('patient'), requireCsrf, controller.cancelCheckout)
 
   return router

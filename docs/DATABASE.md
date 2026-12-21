@@ -1,6 +1,6 @@
 # Database and migrations
 
-Canonical schema summary, 30 November 2026. Derived from all 23 ordered migration files and read-only local public-schema metadata. No remote database was contacted. Exact column types, nullability and 62 foreign-key definitions are in [schema inventory](evidence/schema-inventory.json). There are 44 public tables including pgmigrations.
+The repository defines 24 ordered migrations and 45 public tables including `pgmigrations`. The 30 November 2026 [schema inventory](evidence/schema-inventory.json) describes the 44-table migration-23 snapshot. Migration 24 is described below. Its connected schema has yet to be verified.
 
 ## Tables
 
@@ -15,7 +15,8 @@ Canonical schema summary, 30 November 2026. Derived from all 23 ordered migratio
 | article_revisions | id, article_id, revision_number, article_version, category_id, language, title, summary, body_markdown, cover_image_key, cover_image_mime, cover_image_size_bytes, cover_image_alt, change_type, created_by_user_id, created_at |
 | availability_blocks | id, doctor_id, start_at, end_at, effective_fee, created_at, updated_at, recurring_rule_id |
 | availability_exceptions | id, doctor_id, exception_date, all_day, start_time, end_time, created_at, removed_at, exception_group_id |
-| booking_payments | id, patient_id, doctor_id, slot_id, appointment_id, idempotency_key, provider, mode, status, refund_status, amount_paise, fee_snapshot_inr, currency, razorpay_order_id, razorpay_payment_id, razorpay_refund_id, failure_code, failure_reason, reservation_expires_at, captured_at, refund_requested_at, refunded_at, created_at, updated_at, refunded_paise, refund_failure_reason, refund_initiated_by_user_id, refund_initiated_at |
+| booking_payments | id, patient_id, doctor_id, slot_id, appointment_id, idempotency_key, provider, mode, status, refund_status, amount_paise, fee_snapshot_inr, currency, razorpay_order_id, razorpay_payment_id, razorpay_refund_id, failure_code, failure_reason, reservation_expires_at, captured_at, refund_requested_at, refunded_at, created_at, updated_at, refunded_paise, refund_failure_reason, refund_initiated_by_user_id, refund_initiated_at, refund_attempt_id, refund_attempt_provider_id, refund_legacy_review_required |
+| booking_processed_refunds | provider_refund_id (primary key), booking_payment_id (restrict-delete foreign key to booking_payments), amount_paise (positive), currency (INR), recorded_at |
 | consultation_prescription_items | id, consultation_id, position, medicine_name, dosage, frequency, duration, instructions, created_at, medicine_id, authorized_quantity |
 | consultations | id, appointment_id, started_at, finished_at, created_at, updated_at, notes, follow_up_interval, follow_up_unit, follow_up_target_at |
 | doctor_credential_audit_events | id, doctor_id, actor_user_id, document_id, document_type, event_type, created_at |
@@ -53,7 +54,7 @@ Canonical schema summary, 30 November 2026. Derived from all 23 ordered migratio
 
 ## Ordering and preservation
 
-Migrations are ordered by timestamp/name, tracked in pgmigrations and serialized by the migration runner. The integrated sequence adds authentication, booking, consultation, recurring availability/exceptions, verification/documents, recovery/OAuth, booking payments/refunds, Marketplace, Health Hub/news/covers, then medicine payments. The final file is 1792600000000_add-medicine-payments.js. Do not edit previously applied migrations or run a down/reset to repeat a task.
+Migrations are ordered by timestamp/name, tracked in pgmigrations and serialized by the migration runner. The inventory above describes the November 2026 checkpoint. The final migration in source adds appointment reservation and refund protections. Do not edit previously applied migrations or run a down/reset to repeat a task.
 
 | Order | Migration |
 | --- | --- |
@@ -80,6 +81,34 @@ Migrations are ordered by timestamp/name, tracked in pgmigrations and serialized
 | 21 | 1792400000000_create-medical-news-schema.js |
 | 22 | 1792500000000_create-article-cover-objects.js |
 | 23 | 1792600000000_add-medicine-payments.js |
+| 24 | 1792700000000_harden-booking-payments.js |
+
+### Migration 24 preflight
+
+After verifying the approved target and its exact ordered migration-23 ledger, run these aggregate queries inside a read-only transaction. Review the results before authorizing migration 24. Pause payment writes for the migration and ensure a target-bound backup has been verified and can be restored.
+
+```sql
+SELECT count(*) AS slots_with_overlapping_live_holds
+FROM (
+  SELECT slot_id FROM booking_payments
+  WHERE status IN ('created', 'checkout_started', 'uncertain')
+    AND reservation_expires_at > clock_timestamp()
+  GROUP BY slot_id HAVING count(*) > 1
+) conflicts;
+
+SELECT
+  count(*) FILTER (WHERE status IN ('created', 'checkout_started', 'uncertain')
+    AND reservation_expires_at <= clock_timestamp()) AS expired_holds,
+  count(*) FILTER (WHERE refunded_paise > 0 AND refunded_paise < amount_paise) AS legacy_partial_refunds,
+  count(*) FILTER (WHERE refund_status = 'refund_pending') AS pending_refunds,
+  count(*) FILTER (WHERE failure_code IN ('WEBHOOK_AMOUNT_CURRENCY_MISMATCH', 'PAYMENT_ORDER_MISMATCH'))
+    AS mismatch_review_cases
+FROM booking_payments;
+```
+
+Resolve overlapping live holds before migration. Review pending refunds and record their reconciliation plan before changing the application version. The migration locks `booking_payments`, expires only stale holds, adds a unique slot index that includes uncertain holds, and flags legacy partial refunds for review. It preserves appointment rows, payment amounts, and recorded refund totals. It creates an empty `booking_processed_refunds` ledger with one row per confirmed provider refund ID and adds nullable fields for tracking in-flight refund responses. There is no provider call or inferred refund history.
+
+The migration is forward-only. A duplicate live hold aborts the transactional migration. For post-commit recovery, use the verified backup and an owner-approved [restore procedure](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md). Production finalization grants the application role ledger `SELECT` and `INSERT` only. The provisioner and PUBLIC have no ledger access. A migration-24 backup must include its table definition and data entry.
 
 ## Important relationships and invariants
 

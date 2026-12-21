@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createDatabaseConfig } from '../config/database.js'
 import { assertSafeTestDatabaseUrl, assertConnectedTestDatabase } from '../config/test-database.js'
+import { isExactMigrationHistory, readReleaseMigrationNames } from '../db/migration-history.js'
 
 export function provisioningConfig(manifest, environment, { authorized = false } = {}) {
   if (!manifest || manifest.version !== 1 || !['local', 'production-demo', 'test'].includes(manifest.mode)) throw new Error('Invalid provisioning manifest.')
@@ -29,7 +30,7 @@ export async function verifyProvisioningTarget(pool, manifest) {
   if (manifest.mode === 'test') await assertConnectedTestDatabase(pool)
   if (manifest.mode === 'local' && identity.address?.split('/')[0] !== '127.0.0.1') throw new Error('Local provisioning must use loopback.')
   const migrations = (await pool.query('SELECT name FROM pgmigrations ORDER BY id')).rows.map(row => row.name)
-  if (migrations.length !== 23 || migrations.at(-1) !== '1792600000000_add-medicine-payments') throw new Error('Apply and verify all 23 ordered migrations separately before provisioning.')
+  if (!isExactMigrationHistory(migrations, await readReleaseMigrationNames())) throw new Error('Apply and verify all 24 ordered migrations separately before provisioning.')
   return { database: identity.db, role: identity.role, schema: identity.schema, migrations: migrations.length }
 }
 
@@ -38,6 +39,7 @@ export async function verifyProvisioningBackup(manifest, { now = Date.now() } = 
   if (manifest.mode === 'test') return
   const backup = manifest.backup
   if (!backup || backup.confirmedTarget !== `${manifest.host}:${manifest.port}/${manifest.database}` || !backup.restoreListVerified || !/^[a-f0-9]{64}$/.test(backup.sha256 ?? '')) throw new Error('Target-bound, restore-list-verified backup confirmation is required for writes.')
+  if (!isExactMigrationHistory(backup.migrationNames, await readReleaseMigrationNames())) throw new Error('The provisioning backup must attest to all 24 ordered migrations.')
   const age = now - Date.parse(backup.createdAt)
   if (!Number.isFinite(age) || age < 0 || age > 86400000) throw new Error('Backup confirmation must be less than 24 hours old.')
   const info = await stat(backup.path)

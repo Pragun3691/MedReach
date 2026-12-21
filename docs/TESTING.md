@@ -1,12 +1,62 @@
 # Testing and verification
 
-Canonical guide, 30 November 2026. Historical counts in earlier handoffs are dated evidence. [Final release readiness](FINAL-RELEASE-READINESS.md) records the final actual runs; availability of a command does not prove it passed.
+Historical counts in earlier handoffs are dated evidence. [Final release readiness](FINAL-RELEASE-READINESS.md) records the November 2026 runs. These results predate the stricter test isolation checks.
 
 ## Mandatory database boundary
 
-Use an explicit TEST_DATABASE_URL for a disposable loopback database named medreach_test (or guarded medreach_test_*), with restricted medreach_tester role. Never use DATABASE_URL, development postgres, production, Neon or a replacement development database as a fixture. Confirm actual current_database, current_user, server address/port and role flags before database-dependent tests. The test role must not be superuser, create databases or create roles. Keep credentials in a private environment/secret store, not shell history, source or output.
+Only the disposable database `medreach_test` on `127.0.0.1:55459` is approved. Both the login and effective role must be `medreach_tester`. The guard rejects alternate ports, names (including suffixes), host aliases, URL options, fragments and inherited PostgreSQL connection overrides. Never use development `postgres`, a replacement development cluster, production or Neon. Keep credentials out of commands, history, files and output.
 
-The established local target is 127.0.0.1:55459/medreach_test. Configure TEST_DATABASE_URL securely in a separate shell. Test setup does not load server/.env, strips real provider credentials, disables email/news and maps only explicit TEST_DATABASE_URL to its database connection. With no explicit test URL, database suites skip rather than fall back; a release regression must report and resolve those skips. Server workers are limited to one because several suites intentionally truncate the disposable test schema. Unique-schema migration/provisioning/browser tests clean up only their own test schema after identity checks.
+The [shared guard](../server/src/config/test-database.js) requires one complete server identity row. SUPERUSER, CREATEDB, CREATEROLE, REPLICATION and BYPASSRLS must all be false. No explicit role grant is approved. Rejecting every direct membership also blocks paths to inherited or assumable roles through intermediate groups. Missing metadata, a null server address, ambiguous results and lookup errors stop execution. Do not grant privileges to get past a refusal.
+
+Vitest disables env-file loading, strips real provider credentials, disables email/news and maps only an explicit `TEST_DATABASE_URL` to the application connection. Without it the setup removes inherited `DATABASE_URL` and database suites skip. Report any skips. The test-only pool wrapper verifies the exact client on each checkout, including secondary pools, transaction clients and teardown queries. Direct migration clients must pass the same guard before use and again before cleanup. Always pass a verified client to the migration runner. Do not introduce an independent connection via a runner URL.
+
+For mocked safety coverage only, use a clean shell without database URLs, PostgreSQL overrides or provider credentials and run `npm --prefix server test -- test/test-database-safety.test.js`.
+
+If the existing disposable credentials are unavailable, use the [PostgreSQL 17 Docker lab](POSTGRES-17-DOCKER-TEST.md) after approval. It provides the same connected loopback address and port inside an isolated network namespace.
+
+## Read-only preflight
+
+1. Obtain approval to inspect the existing disposable local instance. Confirm the endpoint and that its contents are disposable with the owner. In a separate clean process supply only `TEST_DATABASE_URL` from private storage and set `NODE_ENV` to `test`. Leave normal database settings, PostgreSQL overrides, provider credentials and env files out of the process.
+2. From the repository root use the following PowerShell check. It opens one client, checks identity and compares the ordered public migration ledger with the repository. It prints no connection details. It performs no migration, seed, cleanup or application startup.
+
+```powershell
+Push-Location server
+try {
+  @'
+import pg from 'pg'
+import { readdir } from 'node:fs/promises'
+import { assertSafeTestDatabaseUrl, assertConnectedTestDatabase } from './src/config/test-database.js'
+let client
+try {
+  if (process.env.NODE_ENV !== 'test') throw new Error()
+  const { connectionString } = assertSafeTestDatabaseUrl(process.env.TEST_DATABASE_URL)
+  client = new pg.Client({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 5000 })
+  await client.connect()
+  await client.query('BEGIN READ ONLY')
+  await assertConnectedTestDatabase(client)
+  console.log('Approved test identity and privileges verified')
+  const files = (await readdir('migrations')).filter(f => /^\d+_.+\.js$/.test(f)).sort()
+  const { rows } = await client.query('SELECT name FROM public.pgmigrations ORDER BY id')
+  if (files.length !== 24 || rows.length !== files.length ||
+      rows.some((row, i) => row.name !== files[i].slice(0, -3))) throw new Error()
+  await client.query('ROLLBACK')
+  console.log('All 24 public migration names match in order')
+} catch {
+  console.error('Preflight failed. Stop before running database tests.')
+  process.exitCode = 1
+} finally {
+  if (client) await client.end().catch(() => { process.exitCode = 1 })
+}
+'@ | node --input-type=module
+  if ($LASTEXITCODE -ne 0) { throw 'Disposable database preflight failed' }
+} finally { Pop-Location }
+```
+
+3. Stop on a mismatch, missing credentials, inaccessible catalog or missing schema. Confirm the existing restricted account and disposable schema with the owner. Any repair or migration requires a separate review and approval. A matching ledger does not establish the contents are disposable.
+
+## Authorized regression
+
+Only proceed after approval for destructive tests. Several suites truncate public test tables with cascading deletes. Server workers are limited to one. Migration, provisioning and browser tests create and clean up dedicated schemas. A failed identity check may intentionally leave a schema behind. Reverify the target and exact owned schema before any separately approved cleanup.
 
 ```powershell
 npm --prefix server test -- --testTimeout=15000
@@ -22,7 +72,7 @@ The root npm test runs both suites but still requires the explicit safe test env
 
 Server Vitest tests under server/test use unit stubs, Supertest HTTP contracts and actual local PostgreSQL transactions/constraints. Focused areas include auth/roles/CSRF/ownership, Google nonce replay, verification/recovery, booking/payment capture/refunds/idempotency, clinical/document sharing, upload validation/resources/quotas/headers, catalog money/stock/Rx concurrency, Health Hub moderation/revisions/covers, RSS security and provisioning guards.
 
-migration-runner.integration.test.js applies all 23 migrations to a fresh unique schema, then tests an upgrade from 22 while checking previous rows and relationships. It also checks repeat migration application is empty. demo-provisioning.integration.test.js installs an isolated schema, runs read-only planning and repeated multi-module provisioning, verifies no fabricated payment rows and verifies three distinct private evaluation password hashes/idempotency. Synthetic PDFs are inert/valid; no malware or real medical documents are test fixtures.
+migration-runner.integration.test.js applies all 24 migrations to a fresh unique schema and tests an upgrade from 23 while checking prior rows and relationships. It also checks repeat migration application is empty. demo-provisioning.integration.test.js installs an isolated schema, runs read-only planning and repeated multi-module provisioning, verifies no fabricated payment rows and verifies three distinct private evaluation password hashes/idempotency. Synthetic PDFs are inert/valid; no malware or real medical documents are test fixtures.
 
 Client Vitest uses jsdom, React act/createRoot and mocked API responses. It covers role routes, forms, cart and prescription synchronization, cross-tab identity handling, checkout recovery, moderation/editor workflows, localization and modal focus behavior. These tests do not prove real browser rendering, assistive-technology behavior or provider delivery.
 
@@ -32,7 +82,7 @@ Build first. With explicit restricted TEST_DATABASE_URL, run `npm --prefix serve
 
 Record actual window.innerWidth, document clientWidth/scrollWidth, page/role and screenshots. Requested viewport dimensions are not proof that a resize took effect. A second browser tab can change which tab receives a browser-scoped override. Close secondary tabs before layout measurements; retain failed requests/retries in evidence. Screenshots may lag a resize, so distinguish settled visual inspection from DOM measurement. The initial rapid resize reported the preceding1280px width; a later separate settled retry measured actual 1440px across the recorded Patient/Doctor/Admin pages. Preserve cream/navy/teal and Patient navigation order.
 
-Close the helper cleanly after acceptance; if Windows process termination prevents signal cleanup, verify the exact owned schema and restricted test identity before dropping only that schema. Never leave a fake provider server running as the normal local API. The normal API uses port 3000, required Test Mode policy and the unchanged existing credentials.
+Close the helper cleanly after acceptance. Cleanup verifies the connection before dropping the browser schema and attempts to close the pool even if verification or deletion fails. If cleanup fails or Windows terminates the process before signal handling, verify the exact owned schema and restricted test identity before dropping only that schema. Keep the fake provider server separate from the normal local API on port 3000.
 
 ## Practical new regression
 

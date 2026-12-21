@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { MigrationBuilder } from 'node-pg-migrate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { assertConnectedTestDatabase, assertSafeTestDatabaseUrl } from '../src/config/test-database.js'
 import { createDatabaseConfig } from '../src/config/database.js'
 import { up as upPublicDiscovery } from '../migrations/1788175200000_create-public-discovery-schema.js'
 import { up as upAuthentication } from '../migrations/1788175300000_create-authentication-schema.js'
@@ -113,7 +114,6 @@ describeWithPostgres('medicine marketplace migration PostgreSQL constraints', ()
   let orderItemId
 
   beforeAll(async () => {
-    const { assertConnectedTestDatabase, assertSafeTestDatabaseUrl } = await import('../src/config/test-database.js')
     assertSafeTestDatabaseUrl(databaseUrl)
 
     pool = new Pool({
@@ -196,6 +196,7 @@ describeWithPostgres('medicine marketplace migration PostgreSQL constraints', ()
   afterAll(async () => {
     if (!client) return
     try {
+      await assertConnectedTestDatabase(client)
       await client.query('RESET search_path')
       await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
     } finally {

@@ -2,7 +2,7 @@
 param(
   [switch]$ExecuteApprovedRecoveryBackup,
   [string]$ApprovedRecoveryBranch = 'backup-pre-final-deployment',
-  [ValidateSet(10, 23)] [int]$ExpectedMigrationCount = 10,
+  [ValidateSet(10, 23, 24)] [int]$ExpectedMigrationCount = 10,
   [string]$CaBundlePath,
   [string]$SelfTestPostgresBin,
   [string]$SelfTestBackupDirectory,
@@ -197,12 +197,14 @@ if ($resolvedBackupDirectory.StartsWith($repositoryPrefix, [StringComparison]::O
   throw 'Backup directory must remain outside the repository.'
 }
 
-$expectedMigrations = Get-ChildItem -LiteralPath $migrationDirectory -File |
+$expectedMigrations = @(Get-ChildItem -LiteralPath $migrationDirectory -File |
+  Where-Object { $_.Name -cmatch '^\d+_.+\.(js|sql)$' } |
   Sort-Object Name |
   Select-Object -First $expectedMigrationCount |
-  ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) }
+  ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) })
+if ($expectedMigrations.Count -ne $ExpectedMigrationCount) { throw 'The repository lacks the requested migration inventory.' }
 
-$timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+$timestamp = (Get-Date -Format 'yyyyMMdd_HHmmss') + '_' + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $backupPath = Join-Path $privateBackupDirectory "neon_recovery_pre_final_$timestamp.dump"
 $partialBackupPath = "$backupPath.partial"
 $attestationPath = Join-Path $privateBackupDirectory "neon_recovery_pre_final_$timestamp.verification.json"
@@ -223,6 +225,7 @@ $previousSslMaxProtocol = [Environment]::GetEnvironmentVariable('PGSSLMAXPROTOCO
 $previousOpenSslCertFile = [Environment]::GetEnvironmentVariable('SSL_CERT_FILE', 'Process')
 $previousOpenSslCertDirectory = [Environment]::GetEnvironmentVariable('SSL_CERT_DIR', 'Process')
 $previousService = [Environment]::GetEnvironmentVariable('PGSERVICE', 'Process')
+$previousHostAddress = [Environment]::GetEnvironmentVariable('PGHOSTADDR', 'Process')
 $previousServiceFile = [Environment]::GetEnvironmentVariable('PGSERVICEFILE', 'Process')
 $previousOptions = [Environment]::GetEnvironmentVariable('PGOPTIONS', 'Process')
 $previousConnectTimeout = [Environment]::GetEnvironmentVariable('PGCONNECT_TIMEOUT', 'Process')
@@ -247,6 +250,7 @@ try {
   [Environment]::SetEnvironmentVariable('SSL_CERT_FILE', $null, 'Process')
   [Environment]::SetEnvironmentVariable('SSL_CERT_DIR', $null, 'Process')
   [Environment]::SetEnvironmentVariable('PGSERVICE', $null, 'Process')
+  [Environment]::SetEnvironmentVariable('PGHOSTADDR', $null, 'Process')
   [Environment]::SetEnvironmentVariable('PGSERVICEFILE', $null, 'Process')
   [Environment]::SetEnvironmentVariable('PGOPTIONS', $null, 'Process')
   [Environment]::SetEnvironmentVariable('PGCONNECT_TIMEOUT', '10', 'Process')
@@ -295,6 +299,13 @@ try {
   Write-Utf8NoBom $listPath (($restoreListOutput | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine)
   $archiveEntries = @(Get-Content -LiteralPath $listPath | Where-Object { $_ -and -not $_.StartsWith(';') }).Count
   if ($archiveEntries -lt 1) { throw 'The backup archive contains no restorable entries.' }
+  if ($ExpectedMigrationCount -eq 24) {
+    foreach ($entryType in @('TABLE', 'TABLE DATA')) {
+      if (-not ($restoreListOutput -cmatch "\s$entryType public booking_processed_refunds\s")) {
+        throw 'The migration-24 archive is missing the refund ledger definition or data entry.'
+      }
+    }
+  }
   $checksum = Get-FileSha256 $partialBackupPath
   Move-Item -LiteralPath $partialBackupPath -Destination $backupPath
   $backupInfo = Get-Item -LiteralPath $backupPath
@@ -338,6 +349,7 @@ try {
   [Environment]::SetEnvironmentVariable('SSL_CERT_FILE', $previousOpenSslCertFile, 'Process')
   [Environment]::SetEnvironmentVariable('SSL_CERT_DIR', $previousOpenSslCertDirectory, 'Process')
   [Environment]::SetEnvironmentVariable('PGSERVICE', $previousService, 'Process')
+  [Environment]::SetEnvironmentVariable('PGHOSTADDR', $previousHostAddress, 'Process')
   [Environment]::SetEnvironmentVariable('PGSERVICEFILE', $previousServiceFile, 'Process')
   [Environment]::SetEnvironmentVariable('PGOPTIONS', $previousOptions, 'Process')
   [Environment]::SetEnvironmentVariable('PGCONNECT_TIMEOUT', $previousConnectTimeout, 'Process')

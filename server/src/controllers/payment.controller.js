@@ -1,4 +1,4 @@
-import { paymentIdParamSchema, paymentOrderCreateSchema, paymentVerifySchema } from '../validation/payment.schemas.js'
+import { paymentIdParamSchema, paymentOrderCreateSchema, paymentReconcileSchema, paymentVerifySchema } from '../validation/payment.schemas.js'
 
 export function createPaymentController(service) {
   return {
@@ -24,6 +24,8 @@ export function createPaymentController(service) {
         patientName: request.authUser.fullName,
         slotId: input.slotId,
         idempotencyKey: input.idempotencyKey,
+        paymentId: input.paymentId,
+        resume: input.resume,
       })
       response.set('Cache-Control', 'no-store').status(201).json(result)
     },
@@ -36,6 +38,16 @@ export function createPaymentController(service) {
         ...input,
       })
       response.set('Cache-Control', 'no-store').status(200).json(result)
+    },
+
+    async reconcile(request, response) {
+      const input = paymentReconcileSchema.parse(request.body)
+      const result = await service.reconcile({
+        patientId: request.authUser.id,
+        patientName: request.authUser.fullName,
+        ...input,
+      })
+      response.set('Cache-Control', 'no-store').json(result)
     },
 
     async cancelCheckout(request, response) {

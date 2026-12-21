@@ -20,6 +20,7 @@
     "refresh:health-hub-demo-covers": "node --env-file=.env scripts/refresh-health-hub-demo-covers.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "docsentry:local": "node scripts/docsentry-local-demo.js",
     "test:marketplace:browser": "node test/helpers/medicine-payment-browser.mjs",
     "seed:demo": "node --env-file-if-exists=.env scripts/provision-demo.js --local",
     "provision:demo": "node scripts/provision-demo.js --production-demo",

@@ -7,7 +7,7 @@ Normal application configuration lives in ignored `server/.env` locally and an a
 | `NODE_ENV`, `PORT` | Development locally; production only for a deliberate built-app run. Server defaults to 3000. |
 | `DATABASE_URL` | Existing development target: 127.0.0.1:55459, database postgres, role medreach_dev. Keep the complete secret URL private. |
 | `DATABASE_SSL`, `DATABASE_SSL_CA` | false for approved local endpoint; true and certificate verification for external production PostgreSQL. Optional PEM CA, never disable certificate verification. Remove URL TLS overrides. |
-| `TEST_DATABASE_URL` | Separate test shell only; loopback medreach_test using medreach_tester with no superuser, create-database or create-role privileges. Never fall back to DATABASE_URL. |
+| `TEST_DATABASE_URL` | Separate test shell only. Use `medreach_test` at `127.0.0.1:55459` as `medreach_tester` with no elevated flags or explicit role memberships. Follow the [read-only preflight](TESTING.md#read-only-preflight). No fallback to DATABASE_URL. |
 | `SESSION_SECRET` | Random private secret of at least 32 characters. PostgreSQL sessions, 24-hour cookies. |
 | `APP_BASE_URL` | Exact browser origin; localhost:5173 during Vite development, chosen HTTPS origin for deployment. Verification/reset links derive from it. |
 | `GOOGLE_CLIENT_ID` | Google Web Client identity. Retrieved by the client through runtime API configuration; no client secret in Vite assets. |

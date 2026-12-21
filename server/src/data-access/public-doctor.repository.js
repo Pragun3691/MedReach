@@ -1,5 +1,6 @@
 import { getPool } from '../db/pool.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
+import { heldBookingPayment } from './booking-reservation.js'
 
 const dateSearchExceptionSql = activeAvailabilityExceptionExistsSql({
   doctorId: 'ab_date.doctor_id',
@@ -161,8 +162,7 @@ function buildSearchConditions(filters) {
             SELECT 1
             FROM booking_payments bp_date
             WHERE bp_date.slot_id = s_date.id
-              AND bp_date.status IN ('created', 'checkout_started')
-              AND bp_date.reservation_expires_at > current_timestamp
+              AND ${heldBookingPayment}
           )
           AND NOT ${dateSearchExceptionSql}
           AND (s_date.start_at AT TIME ZONE 'Asia/Kolkata')::date = ${placeholder}::date
@@ -225,8 +225,7 @@ const publicDoctorSelect = `
           SELECT 1
           FROM booking_payments bp_next
           WHERE bp_next.slot_id = s.id
-            AND bp_next.status IN ('created', 'checkout_started')
-            AND bp_next.reservation_expires_at > current_timestamp
+            AND ${heldBookingPayment}
         )
         AND NOT ${nextAvailabilityExceptionSql}
     ) AS next_available_at
@@ -319,8 +318,7 @@ export function createPublicDoctorRepository(databaseProvider = getPool) {
              SELECT 1
              FROM booking_payments bp
              WHERE bp.slot_id = s.id
-               AND bp.status IN ('created', 'checkout_started')
-               AND bp.reservation_expires_at > current_timestamp
+               AND ${heldBookingPayment}
            )
            AND NOT ${slotListingExceptionSql}
            AND (s.start_at AT TIME ZONE 'Asia/Kolkata')::date = $2::date

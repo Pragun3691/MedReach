@@ -39,6 +39,63 @@ async function insertAuditLog(client, { actorUserId, actorRole, action, document
 }
 
 export function createDocumentRepository(databaseProvider = getPool) {
+  async function shareDocumentsWithAppointment({ patientId, appointmentId, documentIds }) {
+    return withTransaction(databaseProvider, async client => {
+      const { rows: [appointment] } = await client.query(
+        `SELECT a.id, a.patient_id, a.status, c.finished_at
+         FROM appointments a
+         LEFT JOIN consultations c ON c.appointment_id = a.id
+         WHERE a.id = $1
+         FOR UPDATE OF a`,
+        [appointmentId],
+      )
+      if (!appointment || !sameBigintId(appointment.patient_id, patientId)) {
+        throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
+      }
+      if (appointment.status !== 'booked' || appointment.finished_at != null) {
+        throw new DocumentDataError('APPOINTMENT_NOT_ELIGIBLE_FOR_SHARING')
+      }
+
+      const { rows: documents } = await client.query(
+        `SELECT id, filename, mime_type, byte_size, created_at
+         FROM patient_documents
+         WHERE patient_id = $1 AND id = ANY($2::bigint[])
+         ORDER BY id FOR UPDATE`,
+        [patientId, documentIds],
+      )
+      if (documents.length !== documentIds.length) throw new DocumentDataError('DOCUMENT_NOT_FOUND')
+
+      const shared = []
+      for (const document of documents) {
+        const { rows: [updated] } = await client.query(
+          `INSERT INTO appointment_document_shares AS existing_share (document_id, appointment_id, patient_id)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (document_id, appointment_id) DO UPDATE
+           SET shared_at = current_timestamp, revoked_at = NULL
+           WHERE existing_share.revoked_at IS NOT NULL
+           RETURNING shared_at`,
+          [document.id, appointmentId, patientId],
+        )
+        if (updated) {
+          await insertAuditLog(client, {
+            actorUserId: patientId,
+            actorRole: 'patient',
+            action: 'share',
+            documentId: document.id,
+            appointmentId,
+          })
+        }
+        const existing = updated ?? (await client.query(
+          `SELECT shared_at FROM appointment_document_shares
+           WHERE document_id = $1 AND appointment_id = $2 AND patient_id = $3`,
+          [document.id, appointmentId, patientId],
+        )).rows[0]
+        shared.push({ ...document, shared_at: existing.shared_at })
+      }
+      return shared
+    })
+  }
+
   return {
     async createForPatient({ patientId, filename, mimeType, byteSize, content, limits = documentLimits }) {
       return withTransaction(databaseProvider, async client => {
@@ -229,86 +286,11 @@ export function createDocumentRepository(databaseProvider = getPool) {
     },
 
     async shareWithAppointment({ patientId, appointmentId, documentId }) {
-      return withTransaction(databaseProvider, async client => {
-        const appointmentResult = await client.query(
-          `SELECT a.id, a.patient_id, a.status, c.finished_at
-           FROM appointments a
-           LEFT JOIN consultations c ON c.appointment_id = a.id
-           WHERE a.id = $1
-           FOR UPDATE OF a`,
-          [appointmentId],
-        )
-        const appointment = appointmentResult.rows[0]
-        if (!appointment || !sameBigintId(appointment.patient_id, patientId)) {
-          throw new DocumentDataError('APPOINTMENT_NOT_FOUND')
-        }
-        if (appointment.status !== 'booked' || appointment.finished_at != null) {
-          throw new DocumentDataError('APPOINTMENT_NOT_ELIGIBLE_FOR_SHARING')
-        }
-
-        const documentResult = await client.query(
-          `SELECT id, patient_id, filename, mime_type, byte_size, created_at
-           FROM patient_documents
-           WHERE id = $1
-           FOR UPDATE`,
-          [documentId],
-        )
-        const document = documentResult.rows[0]
-        if (!document || !sameBigintId(document.patient_id, patientId)) {
-          throw new DocumentDataError('DOCUMENT_NOT_FOUND')
-        }
-
-        const existingShareResult = await client.query(
-          `SELECT id, shared_at, revoked_at
-           FROM appointment_document_shares
-           WHERE document_id = $1 AND appointment_id = $2
-           FOR UPDATE`,
-          [documentId, appointmentId],
-        )
-        const existingShare = existingShareResult.rows[0]
-
-        let sharedAt
-        if (!existingShare) {
-          const insertShare = await client.query(
-            `INSERT INTO appointment_document_shares (document_id, appointment_id, patient_id)
-             VALUES ($1, $2, $3)
-             RETURNING shared_at`,
-            [documentId, appointmentId, patientId],
-          )
-          sharedAt = insertShare.rows[0].shared_at
-          await insertAuditLog(client, {
-            actorUserId: patientId,
-            actorRole: 'patient',
-            action: 'share',
-            documentId,
-            appointmentId,
-          })
-        } else if (existingShare.revoked_at !== null) {
-          const reactivateShare = await client.query(
-            `UPDATE appointment_document_shares
-             SET shared_at = current_timestamp, revoked_at = NULL
-             WHERE id = $1
-             RETURNING shared_at`,
-            [existingShare.id],
-          )
-          sharedAt = reactivateShare.rows[0].shared_at
-          await insertAuditLog(client, {
-            actorUserId: patientId,
-            actorRole: 'patient',
-            action: 'share',
-            documentId,
-            appointmentId,
-          })
-        } else {
-          sharedAt = existingShare.shared_at
-        }
-
-        return {
-          ...document,
-          shared_at: sharedAt,
-        }
-      })
+      const [document] = await shareDocumentsWithAppointment({ patientId, appointmentId, documentIds: [documentId] })
+      return document
     },
+
+    shareDocumentsWithAppointment,
 
     async revokeForAppointment({ patientId, appointmentId, documentId }) {
       return withTransaction(databaseProvider, async client => {

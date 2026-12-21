@@ -30,7 +30,7 @@ describe.skipIf(!testDatabaseUrl)('transactional medicine orders PostgreSQL inte
       up(pgm)
       await pool.query(pgm.getSql())
     }
-    orders = createMedicineOrderService(createMedicineOrderRepository(() => pool))
+    orders = createMedicineOrderService(createMedicineOrderRepository(() => pool), { allowSimulatedOrders: true })
     repository = createCheckoutService(createCheckoutRepository(() => pool))
     catalog = createMedicineService(createMedicineRepository(() => pool))
     doctorId = (await pool.query("INSERT INTO users(full_name,email,password_hash,role) VALUES ('Demo Doctor','clinical-doctor@example.test','synthetic','doctor') RETURNING id")).rows[0].id
@@ -249,7 +249,7 @@ describe.skipIf(!testDatabaseUrl)('transactional medicine orders PostgreSQL inte
         } }
       },
     })
-    const failing = createMedicineOrderService(createMedicineOrderRepository(provider))
+    const failing = createMedicineOrderService(createMedicineOrderRepository(provider), { allowSimulatedOrders: true })
     const before = await databaseState()
     await expect(failing.place(patientId, checkout([{ medicineId: medicine.id, quantity: 2, expectedUnitPrice: '1.00' }, { medicineId: m.id, quantity: 1, expectedUnitPrice: '0.10' }], '2.10'))).rejects.toThrow('Synthetic failure after writes')
     expect(await databaseState()).toEqual(before)

@@ -5,10 +5,10 @@ import { useModalDialog } from '../hooks/useModalDialog.js'
 import { formatAppointmentDate, formatAppointmentTime, formatFee } from '../lib/appointment-format.js'
 import {
   bookAppointment,
-  cancelCheckoutPayment,
   createPaymentOrder,
   getPaymentConfig,
   listMyDocuments,
+  reconcileBookingPayment,
   rescheduleAppointment,
   shareAppointmentDocument,
   verifyPayment,
@@ -33,6 +33,16 @@ function docTypeLabel(mimeType) {
   return mimeType
 }
 
+function loadBookingAttempt(storageKey) {
+  try {
+    const attempt = JSON.parse(sessionStorage.getItem(storageKey))
+    if (typeof attempt?.idempotencyKey === 'string' || Number.isSafeInteger(attempt?.paymentId)) return attempt
+  } catch {
+    // The dialog still tracks the attempt for its lifetime when storage is unavailable.
+  }
+  return null
+}
+
 export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, onUnavailable }) {
   const { status, currentUser } = useAuth()
   const { language, locale, t } = useLanguage()
@@ -48,7 +58,9 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
   const [failedShares, setFailedShares] = useState([])
   const [paymentConfigState, setPaymentConfigState] = useState({ key: null, enabled: false, paymentRequired: true, mode: 'test', keyId: null })
   const [paymentStage, setPaymentStage] = useState('idle') // idle | creating | checkout | verifying
-  const idempotencyKeyRef = useRef('')
+  const [retryCheckout, setRetryCheckout] = useState(null)
+  const [attemptState, setAttemptState] = useState(null)
+  const paymentOperation = useRef(0)
 
   const returnTo = useMemo(() => {
     const params = new URLSearchParams({ date: slot.date, slot: String(slot.id) })
@@ -167,35 +179,109 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
     setPaymentStage('idle')
   }
 
+  const attemptStorageKey = `medreach:booking:${currentUser?.id}:${slot?.id}`
+  const savedAttempt = attemptState?.storageKey === attemptStorageKey
+    ? attemptState.attempt
+    : loadBookingAttempt(attemptStorageKey)
+  const attemptIdentity = savedAttempt?.idempotencyKey ?? savedAttempt?.paymentId
+  const canContinue = retryCheckout?.identity === attemptIdentity && retryCheckout?.evidence
+  const checkingPayment = Boolean(savedAttempt?.phase || savedAttempt?.opened) && !canContinue
+
+  function saveAttempt(attempt) {
+    setAttemptState({ storageKey: attemptStorageKey, attempt })
+    try {
+      if (attempt) sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt))
+      else sessionStorage.removeItem(attemptStorageKey)
+    } catch {
+      // Restrictive browser settings may prevent storage.
+    }
+  }
+
+  function stopPayment(message) {
+    setError(message)
+    submittingRef.current = false
+    setPending(false)
+    setPaymentStage('idle')
+  }
+
+  async function finishPaidBooking(appointmentId) {
+    saveAttempt(null)
+    setConfirmedAppointmentId(appointmentId)
+    window.dispatchEvent(new Event('medreach:notifications-changed'))
+    await finishDocumentSharing(appointmentId)
+  }
+
+  function paymentError(error) {
+    if (error.code === 'SLOT_UNAVAILABLE_REFUND_REQUIRED') return t('payment.latePaymentRefund')
+    if (error.code === 'SLOT_UNAVAILABLE') return t('booking.slotTaken')
+    if (['PAYMENT_PROVIDER_UNAVAILABLE', 'PAYMENT_LIVE_MODE_DISABLED'].includes(error.code)) {
+      return t('payment.providerUnavailable')
+    }
+    return error.message || t('payment.paymentFailed')
+  }
+
   async function startPaidCheckout() {
-    if (submittingRef.current || pending || !paymentConfig.enabled) return
+    if (submittingRef.current || pending || (!checkingPayment && !paymentConfig.enabled)) return
     submittingRef.current = true
+    const operation = ++paymentOperation.current
     setPending(true)
-    setPaymentStage('creating')
+    setPaymentStage(checkingPayment ? 'verifying' : 'creating')
     setError('')
 
-    if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = typeof crypto?.randomUUID === 'function'
+    const attempt = savedAttempt ?? {
+      idempotencyKey: typeof crypto?.randomUUID === 'function'
         ? crypto.randomUUID()
-        : `pay_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+        : `pay_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+      opened: false,
     }
+    saveAttempt(attempt)
+    setRetryCheckout(null)
 
     let orderData
     try {
-      orderData = await createPaymentOrder(slot.id, idempotencyKeyRef.current)
-    } catch (orderError) {
-      if (orderError.code === 'SLOT_UNAVAILABLE') {
-        setError(t('booking.slotTaken'))
-        onUnavailable()
-      } else if (orderError.code === 'PAYMENT_PROVIDER_UNAVAILABLE' || orderError.code === 'PAYMENT_LIVE_MODE_DISABLED') {
-        setError(t('payment.providerUnavailable'))
+      if (canContinue) {
+        const options = attempt.paymentId ? { resume: canContinue, paymentId: attempt.paymentId } : { resume: canContinue }
+        orderData = await createPaymentOrder(slot.id, attempt.idempotencyKey, options)
+      } else if (checkingPayment) {
+        orderData = await reconcileBookingPayment(attempt.paymentId
+          ? { paymentId: attempt.paymentId, checkRetry: true }
+          : { idempotencyKey: attempt.idempotencyKey })
       } else {
-        setError(orderError.message || t('payment.paymentFailed'))
+        orderData = await createPaymentOrder(slot.id, attempt.idempotencyKey)
       }
-      idempotencyKeyRef.current = ''
-      submittingRef.current = false
-      setPending(false)
-      setPaymentStage('idle')
+    } catch (error) {
+      if (operation !== paymentOperation.current) return
+      stopPayment(paymentError(error))
+      if (error.code === 'SLOT_UNAVAILABLE') onUnavailable()
+      return
+    }
+    if (operation !== paymentOperation.current) return
+
+    if (orderData.appointmentId) {
+      await finishPaidBooking(orderData.appointmentId)
+      return
+    }
+    if (orderData.recoveryPaymentId) {
+      saveAttempt({ paymentId: orderData.recoveryPaymentId, phase: 'opened' })
+      stopPayment(t('payment.bookingPaymentPending'))
+      return
+    }
+    if (orderData.payment.status === 'reconciliation_required') {
+      stopPayment(orderData.payment.failureCode === 'LATE_PAYMENT_SLOT_UNAVAILABLE'
+        ? t('payment.latePaymentRefund') : t('payment.bookingPaymentReview'))
+      return
+    }
+    if (checkingPayment || !orderData.checkout) {
+      const evidence = orderData.checkoutRetry
+      const allowUnattempted = orderData.reservationExpired === true || orderData.payment.status === 'cancelled_checkout'
+        || ['dismissed', 'unopened'].includes(attempt.phase)
+      if (attempt.phase !== 'verifying' && (evidence === 'failed' || (evidence === 'unattempted' && allowUnattempted))) {
+        setRetryCheckout({ identity: attemptIdentity, evidence })
+        stopPayment(t('payment.bookingPaymentCanContinue'))
+        return
+      }
+      if (!checkingPayment && !attempt.phase && !attempt.opened) saveAttempt({ ...attempt, phase: 'unopened' })
+      stopPayment(t('payment.bookingPaymentPending'))
       return
     }
 
@@ -203,17 +289,22 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
     try {
       RazorpayCtor = await loadRazorpayCheckout()
     } catch {
-      await cancelCheckoutPayment(orderData.payment.id).catch(() => {})
-      idempotencyKeyRef.current = ''
-      setError(t('payment.scriptLoadFailed'))
-      submittingRef.current = false
-      setPending(false)
-      setPaymentStage('idle')
+      if (operation !== paymentOperation.current) return
+      stopPayment(t('payment.scriptLoadFailed'))
       return
     }
+    if (operation !== paymentOperation.current) return
 
     setPaymentStage('checkout')
-    const rzp = new RazorpayCtor({
+    let verifying = false
+    let dismissed = false
+    const onDismiss = () => {
+      if (dismissed || verifying || operation !== paymentOperation.current) return
+      dismissed = true
+      saveAttempt({ ...attempt, phase: 'dismissed' })
+      stopPayment(t('payment.bookingPaymentPending'))
+    }
+    const checkoutOptions = {
       key: orderData.checkout.keyId,
       amount: orderData.checkout.amountPaise,
       currency: orderData.checkout.currency,
@@ -225,17 +316,15 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
         email: currentUser?.email ?? '',
       },
       theme: { color: '#2C7A68' },
-      modal: {
-        ondismiss: async () => {
-          await cancelCheckoutPayment(orderData.payment.id).catch(() => {})
-          idempotencyKeyRef.current = ''
-          setError(t('payment.checkoutCancelled'))
-          submittingRef.current = false
-          setPending(false)
-          setPaymentStage('idle')
-        },
-      },
+      modal: { ondismiss: onDismiss },
       handler: async response => {
+        if (verifying) return
+        verifying = true
+        const verification = ++paymentOperation.current
+        submittingRef.current = true
+        setPending(true)
+        setRetryCheckout(null)
+        saveAttempt({ ...attempt, phase: 'verifying' })
         setPaymentStage('verifying')
         try {
           const verified = await verifyPayment({
@@ -243,35 +332,26 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
             razorpayPaymentId: response.razorpay_payment_id,
             razorpaySignature: response.razorpay_signature,
           })
-          setConfirmedAppointmentId(verified.appointmentId)
-          window.dispatchEvent(new Event('medreach:notifications-changed'))
-          await finishDocumentSharing(verified.appointmentId)
-        } catch (verifyError) {
-          if (verifyError.code === 'SLOT_UNAVAILABLE_REFUND_REQUIRED') {
-            setError(t('payment.latePaymentRefund'))
-          } else {
-            setError(verifyError.message || t('payment.paymentFailed'))
-          }
-          idempotencyKeyRef.current = ''
-          submittingRef.current = false
-          setPending(false)
-          setPaymentStage('idle')
+          if (verification === paymentOperation.current) await finishPaidBooking(verified.appointmentId)
+        } catch (error) {
+          if (verification === paymentOperation.current) stopPayment(paymentError(error))
         }
       },
-    })
-
-    if (typeof rzp.on === 'function') {
-      rzp.on('payment.failed', () => {
-        cancelCheckoutPayment(orderData.payment.id).catch(() => {})
-        idempotencyKeyRef.current = ''
-        setError(t('payment.paymentFailed'))
-        submittingRef.current = false
-        setPending(false)
-        setPaymentStage('idle')
-      })
     }
 
-    rzp.open()
+    try {
+      const rzp = new RazorpayCtor(checkoutOptions)
+      rzp.on?.('payment.failed', () => {
+        if (!verifying && typeof rzp.close === 'function') {
+          rzp.close()
+          onDismiss()
+        }
+      })
+      saveAttempt({ ...attempt, phase: 'opened' })
+      rzp.open()
+    } catch {
+      stopPayment(t('payment.bookingPaymentPending'))
+    }
   }
 
   async function confirmAppointment() {
@@ -424,7 +504,7 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
             {error && <p className="booking-dialog__error" role="alert">{error}</p>}
             <button
               className="booking-dialog__primary"
-              disabled={pending || (isPaidBooking && (paymentConfig.loading || !paymentConfig.enabled))}
+              disabled={pending || (isPaidBooking && !checkingPayment && (paymentConfig.loading || !paymentConfig.enabled))}
               onClick={confirmAppointment}
               type="button"
             >
@@ -433,7 +513,8 @@ export function BookingBoundaryDialog({ doctor, slot, rescheduleFrom, onClose, o
                   ? t('payment.creatingOrder')
                   : paymentStage === 'verifying'
                     ? t('payment.verifying')
-                    : t('payment.payAndBook', { fee: formatFee(slot.fee, locale) })
+                    : checkingPayment ? t('payment.checkBookingPayment')
+                      : canContinue ? t('payment.continueBookingCheckout') : t('payment.payAndBook', { fee: formatFee(slot.fee, locale) })
                 : pending
                   ? t('booking.confirming')
                   : rescheduleFrom

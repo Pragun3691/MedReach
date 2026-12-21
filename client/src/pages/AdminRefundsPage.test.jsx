@@ -77,6 +77,17 @@ describe('AdminRefundsPage', () => {
     document.body.innerHTML = ''
   })
 
+  it('offers manual reconciliation guidance without retry for an uncertain refund', async () => {
+    mockApi.listAdminRefunds.mockResolvedValue({
+      payments: [{ id: 1, refundStatus: 'refund_pending', amountPaise: 50000, outstandingRefundPaise: 50000 }],
+    })
+    const host = await renderPage()
+    await act(async () => findButton(host, /Refund pending/i).click())
+    expect(host.textContent).toContain('Do not send a second refund while the outcome is unclear.')
+    expect(findButton(host, /issue refund|retry refund/i)).toBeUndefined()
+    expect(mockApi.issueAdminRefund).not.toHaveBeenCalled()
+  })
+
   it('renders status counts, paid/refunded/outstanding amounts, expandable details, and Hindi labels', async () => {
     mockApi.listAdminRefunds.mockResolvedValue({
       payments: [

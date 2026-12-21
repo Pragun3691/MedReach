@@ -3,7 +3,9 @@ import { loadRazorpayCheckout } from './razorpay.js'
 // Gateway success is only a hint. Only the backend's captured verification returns an order.
 export async function openMedicineCheckout(api,result,signal,patientId) {
   if(result.order)return result
-  if(!result.checkout)throw Object.assign(new Error('Payment needs review'),{code:'medicinePaymentReview',status:409})
+  if(!result.checkout)throw Object.assign(new Error('Payment needs review'),{
+    code:'medicinePaymentReview',status:409,uncertainOutcome:Boolean(result.payment),
+  })
   if(signal?.aborted)throw new DOMException('Aborted','AbortError')
   const Razorpay=await loadRazorpayCheckout()
   if(signal?.aborted)throw new DOMException('Aborted','AbortError')
@@ -24,7 +26,7 @@ export async function openMedicineCheckout(api,result,signal,patientId) {
         if(verifying||settled)return
         verifying=true
         try {finish(resolve,await api.verify({razorpayOrderId:response.razorpay_order_id,razorpayPaymentId:response.razorpay_payment_id,razorpaySignature:response.razorpay_signature},signal,patientId))}
-        catch(error){finish(reject,error)}
+        catch(error){finish(reject,Object.assign(error,{uncertainOutcome:true}))}
       }})
     const abort=()=>{finish(reject,new DOMException('Aborted','AbortError'));gateway.close?.()}
     signal?.addEventListener('abort',abort,{once:true})

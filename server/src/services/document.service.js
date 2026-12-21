@@ -108,6 +108,15 @@ export function createDocumentService(repository = documentRepository) {
       }
     },
 
+    async shareBatchForAppointment(patientId, appointmentId, documentIds) {
+      try {
+        const rows = await repository.shareDocumentsWithAppointment({ patientId, appointmentId, documentIds })
+        return rows.map(mapDocumentMetadata)
+      } catch (error) {
+        translateDataError(error)
+      }
+    },
+
     async revokeForAppointment(patientId, appointmentId, documentId) {
       try {
         await repository.revokeForAppointment({

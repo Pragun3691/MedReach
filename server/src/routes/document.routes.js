@@ -106,6 +106,14 @@ export function createAppointmentDocumentRouter(service, authenticate) {
     controller.listForAppointment,
   )
   router.post(
+    '/:appointmentId/documents/share',
+    privateResponses,
+    authenticate,
+    authorizeRoles('patient'),
+    requireCsrf,
+    controller.shareBatchForAppointment,
+  )
+  router.post(
     '/:appointmentId/documents/:documentId/share',
     privateResponses,
     authenticate,

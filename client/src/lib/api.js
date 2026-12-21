@@ -296,6 +296,10 @@ export function shareAppointmentDocument(appointmentId, documentId) {
   return csrfMutation(`/api/appointments/${appointmentId}/documents/${documentId}/share`, {}, 'POST')
 }
 
+export function shareAppointmentDocuments(appointmentId, documentIds) {
+  return csrfMutation(`/api/appointments/${appointmentId}/documents/share`, { documentIds }, 'POST')
+}
+
 export async function revokeAppointmentDocument(appointmentId, documentId) {
   const { csrfToken } = await requestJson('/api/auth/csrf')
   return requestJson(`/api/appointments/${appointmentId}/documents/${documentId}/share`, {
@@ -336,15 +340,20 @@ export function getPaymentConfig(signal) {
   return requestJson('/api/payments/config', { signal })
 }
 
-export function createPaymentOrder(slotId, idempotencyKey) {
+export function createPaymentOrder(slotId, idempotencyKey, { resume, paymentId } = {}) {
   return csrfMutation('/api/payments/orders', {
     slotId,
-    ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(paymentId ? { paymentId } : idempotencyKey ? { idempotencyKey } : {}),
+    ...(resume ? { resume } : {}),
   })
 }
 
 export function verifyPayment(payload) {
   return csrfMutation('/api/payments/verify', payload)
+}
+
+export function reconcileBookingPayment(attempt) {
+  return csrfMutation('/api/payments/reconcile', attempt)
 }
 
 export function cancelCheckoutPayment(paymentId) {

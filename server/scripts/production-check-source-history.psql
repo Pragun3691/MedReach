@@ -1,0 +1,31 @@
+-- Internal check shared by role creation and preparation. Verify session identity before including.
+\ir production-migration-history.psql
+\if :{?expected_source_migration_count}
+\else
+  \set expected_source_migration_count 10
+\endif
+SELECT :'expected_source_migration_count' IN ('0', '10', '23') AS supported_source,
+       :'expected_source_migration_count' = '0' AS fresh_source,
+       :'expected_source_migration_count' = '10' AS transfer_legacy \gset
+\if :supported_source
+\else
+  \echo 'Unsupported source. Select an empty database, migration 10, or migration 23.'
+  \quit 3
+\endif
+
+\if :fresh_source
+  SELECT NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r','p','S','v','m','f')
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+  ) AS source_ok \gset
+\else
+  SELECT (SELECT array_agg(name::text ORDER BY id) FROM public.pgmigrations)
+    IS NOT DISTINCT FROM (string_to_array(:'release_migrations', ','))[1: (:'expected_source_migration_count'::int)] AS source_ok \gset
+\endif
+\if :source_ok
+\else
+  \echo 'Refusing database role changes: exact source migration history or empty-schema check failed.'
+  \quit 3
+\endif

@@ -1861,7 +1861,14 @@ select {
 .appointment-clinical-record { grid-column: 1 / -1; margin-top: 2.5rem; }
 .clinical-loading { margin-top: 2rem; color: #536863; font-size: 0.85rem; }
 .clinical-workspace { display: flex; min-width: 0; min-height: 0; flex-direction: column; border: 1px solid rgba(15, 39, 71, 0.16); background: #fffdf9; color: #0f2747; }
-.active-consultation-layout > .clinical-workspace { overflow: hidden; border-width: 0 0 0 1px; }
+.consultation-room-tools { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; border-left: 1px solid rgba(15, 39, 71, 0.16); background: #fffdf9; }
+.consultation-room-tools__sections { display: flex; flex-wrap: wrap; gap: 0.45rem; padding: 0.7rem 0.85rem; background: #f2eee5; }
+.consultation-room-tools__sections button[aria-pressed="true"] { border-color: #2c7a68; background: #e4efe9; color: #174e43; }
+.consultation-room-tools__clinical { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.consultation-room-tools__clinical[hidden] { display: none; }
+.consultation-room-tools__clinical > .clinical-workspace { flex: 1; border-width: 1px 0 0; }
+.consultation-room-tools > section { margin: 0.85rem; }
+.consultation-room-tools__clinical > p, .consultation-room-tools__clinical > .consultation-action-error { margin: 0.85rem; }
 .clinical-workspace__header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid rgba(15, 39, 71, 0.13); padding: 1rem 1.15rem; background: #f2eee5; }
 .clinical-workspace__header p, .clinical-section__eyebrow { color: #2c7a68; font-size: 0.65rem; font-weight: 760; letter-spacing: 0.13em; text-transform: uppercase; }
 .clinical-workspace__header h2 { margin-top: 0.18rem; font-size: 1.3rem; font-weight: 650; letter-spacing: -0.03em; }
@@ -1947,7 +1954,7 @@ select {
   .consultation-room-footer { align-items: stretch; flex-direction: column; }
   .consultation-room-frame { min-height: 18rem; }
   .active-consultation-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-  .active-consultation-layout > .clinical-workspace { overflow: visible; border-width: 1px 0 0; }
+  .consultation-room-tools { overflow: visible; border-width: 1px 0 0; }
   .active-consultation-layout .consultation-room-frame { min-height: 17rem; }
   .prescription-item { grid-template-columns: minmax(0, 1fr); }
   .prescription-item label:first-of-type, .prescription-item label:last-of-type { grid-column: auto; }

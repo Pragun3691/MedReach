@@ -10,7 +10,7 @@ Check the listening process and port without dumping environment values. Ordinar
 
 Keep custom-format PostgreSQL dumps outside Git in the owner's private backup directory. Pass credentials through environment/secret store or pgpass, never command arguments or shell history. Use pg_dump against the explicitly verified target; record target, UTC timestamp, size and SHA-256, then check pg_restore --list without dumping contents to logs. Archive-list readability is not a restoration drill. Restore only into a separately approved disposable database for validation, never over development or production without exact recovery authorization. Backup metadata may be public; backup contents and credential stores are private.
 
-Final local backup verification is in evidence/final-backup-verification.json. That backup includes all 23 current migrations. The older pre-payment backup remains preserved and must not be mistaken for the current schema. Development table preservation evidence is evidence/final-database-preservation.json; all 44 count/content fingerprints and .env matched the paused-runtime baseline.
+The dated [local backup verification](evidence/final-backup-verification.json) covers migration 23. Obtain a fresh migration-24 backup before provisioning the current release. Keep the earlier archives and [preservation evidence](evidence/final-database-preservation.json) with their recorded schema versions.
 
 ## Safe inspection examples
 

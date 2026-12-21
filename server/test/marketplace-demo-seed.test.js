@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { assertDemoDatabase, seedMarketplaceDemo } from '../scripts/seed-marketplace-demo.js'
 import { medicineFixtures } from '../src/seed/marketplace-data.js'
 
-const environment = { DATABASE_URL: 'postgresql://127.0.0.1:5432/medreach_test' }
+const environment = { TEST_DATABASE_URL: ['postgresql:', '', 'medreach_tester@127.0.0.1:55459', 'medreach_test'].join('/') }
 function database({ approved = true, failInsert = false } = {}) {
   const rows = [], statements = []
   const client = { release: vi.fn(), query: vi.fn(async (sql, values) => {
     statements.push(sql)
+    if (sql.includes('pg_catalog.pg_roles')) return { rows: [{
+      db: approved ? 'medreach_test' : 'postgres', addr: '127.0.0.1', port: 55459,
+      effective_role: 'medreach_tester', login_role: 'medreach_tester', has_membership: false,
+      rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolreplication: false, rolbypassrls: false,
+    }] }
     if (sql.includes('current_database()')) return { rows: [{ approved }] }
     if (sql.startsWith('SELECT id FROM medicines')) return { rows: rows.filter(row => row.imagePath === values[0] || (row.name.toLowerCase() === values[1].toLowerCase() && row.manufacturer === values[2])).slice(0, 1) }
     if (sql.startsWith('INSERT INTO medicines')) {
@@ -26,15 +31,15 @@ describe('explicit disposable-local marketplace demo seed', () => {
     const db = database()
     expect((await seedMarketplaceDemo(development, db.provider)).inserted).toBe(medicineFixtures.length)
     const identity = db.client.query.mock.calls.find(([sql]) => sql.includes('current_database()'))
-    expect(identity[1]).toEqual(['postgres', 55459, true])
+    expect(identity[1]).toEqual(['postgres', 55459])
   })
   it.each([
     {}, { DATABASE_URL: 'postgresql://remote.example/medreach_test' },
     { DATABASE_URL: 'postgresql://127.0.0.1:5432/other' },
     { DATABASE_URL: 'postgresql://127.0.0.1:5433/medreach_test' },
     { ...environment, NODE_ENV: 'production' }, { ...environment, PGOPTIONS: 'override' },
-    { DATABASE_URL: environment.DATABASE_URL+'?host=remote.example' },
-  ])('refuses unsafe configuration before obtaining any connection: %j', async input => {
+    { TEST_DATABASE_URL: environment.TEST_DATABASE_URL+'?host=remote.example' },
+  ])('refuses unsafe configuration before obtaining any connection (#%#)', async input => {
     const provider = vi.fn()
     expect(()=>assertDemoDatabase(input)).toThrow()
     await expect(seedMarketplaceDemo(input,provider)).rejects.toThrow()

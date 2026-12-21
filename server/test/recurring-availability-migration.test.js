@@ -138,6 +138,7 @@ describeWithPostgres('recurring availability migration PostgreSQL constraints', 
   afterAll(async () => {
     if (!client) return
     try {
+      await assertConnectedTestDatabase(client)
       await client.query('RESET search_path')
       await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
     } finally {

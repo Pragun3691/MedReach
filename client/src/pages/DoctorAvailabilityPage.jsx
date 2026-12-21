@@ -41,7 +41,7 @@ const friendlyErrors = {
   RECURRING_AVAILABILITY_IN_PAST: 'Choose a schedule that includes future availability.',
   ACCOUNT_DISABLED: 'This account is disabled. Availability can’t be changed.',
   DOCTOR_NOT_APPROVED: 'Your doctor profile must be approved before you can manage availability.',
-  AVAILABILITY_BLOCK_PROTECTED: 'This availability has appointment history and can’t be removed.',
+  AVAILABILITY_BLOCK_PROTECTED: 'This availability is protected by a reservation or appointment or payment history.',
   AVAILABILITY_BLOCK_NOT_DELETABLE: 'Only future availability can be removed.',
 }
 
@@ -480,6 +480,7 @@ function recurringPreviewFor(form) {
 
 function slotState(slot) {
   if (slot.isBooked) return 'Booked'
+  if (slot.isReserved) return 'Reserved'
   if (slot.isActive && slot.isExceptionBlocked) return 'Blocked'
   if (slot.isBookable) return 'Available'
   return 'Unavailable'
@@ -581,6 +582,7 @@ function validateTimeOffForm(form) {
 
 function timeOffRequestError(error, isRange = false) {
   if (error?.code === 'AVAILABILITY_EXCEPTION_BOOKED_CONFLICT') {
+    if (error.details?.includesReservations) return 'Time off can’t be added while a Patient has a reservation in this period.'
     const conflictCount = error.conflictCount ?? error.details?.conflictCount
     if (isRange) {
       return conflictCount

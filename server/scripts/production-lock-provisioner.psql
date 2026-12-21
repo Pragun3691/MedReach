@@ -1,14 +1,26 @@
 \set ON_ERROR_STOP on
+\ir production-migration-history.psql
 SELECT (
   current_database() = 'neondb'
   AND current_user = 'neondb_owner'
-  AND (SELECT count(*) FROM public.pgmigrations) = 23
-  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1792600000000_add-medicine-payments'
+  AND session_user = 'neondb_owner'
+  AND (SELECT array_agg(name::text ORDER BY id) FROM public.pgmigrations) = string_to_array(:'release_migrations', ',')
 ) AS target_ok \gset
 \if :target_ok
 \else
-  \echo 'Refusing provisioner lockdown: expected neondb/neondb_owner at migration 23.'
+  \echo 'Refusing provisioner lockdown: expected neondb/neondb_owner with ordered migration-24 history.'
   \quit 3
 \endif
 
+BEGIN;
 ALTER ROLE medreach_provisioner NOLOGIN;
+SELECT NOT EXISTS (
+  SELECT 1 FROM pg_stat_activity WHERE usename = 'medreach_provisioner'
+) AS provisioner_disconnected \gset
+\if :provisioner_disconnected
+  COMMIT;
+\else
+  ROLLBACK;
+  \echo 'Refusing lockdown: close the existing provisioning sessions and retry.'
+  \quit 3
+\endif

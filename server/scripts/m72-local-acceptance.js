@@ -1,5 +1,7 @@
 // Explicit, disposable-local setup only. No migrations, resets or credential files.
 import { randomBytes, randomUUID } from 'node:crypto'
+import { configureAcceptanceDatabase, guardTestPool } from '../test/helpers/guard-test-pool.js'
+import { assertConnectedTestDatabase } from '../src/config/test-database.js'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { writeFile, access } from 'node:fs/promises'
@@ -76,13 +78,7 @@ async function stop() {
 
 try {
   if (process.argv.slice(2).some(value => value !== '--verify')) throw new Error('Unsupported arguments')
-  const target = new URL(process.env.DATABASE_URL)
-  if (!['postgres:', 'postgresql:'].includes(target.protocol) || target.hostname !== '127.0.0.1'
-      || target.port !== '5432' || target.pathname !== '/medreach_test' || target.search || target.hash
-      || process.env.PGOPTIONS || process.env.PGSERVICE || process.env.PGSERVICEFILE
-      || (process.env.DATABASE_SSL && process.env.DATABASE_SSL !== 'false') || process.env.DATABASE_SSL_CA) {
-    throw new Error('Unapproved database configuration')
-  }
+  configureAcceptanceDatabase(process.env)
   const branch = await new Promise((resolveBranch, reject) => {
     const child = spawn('git', ['branch', '--show-current'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     let text = ''; child.stdout.on('data', value => { text += value }); child.on('error', reject)
@@ -106,9 +102,8 @@ try {
   phase = 'local database identity and existing public schema'
   const { getPool, closePool: close } = await import('../src/db/pool.js')
   closePool = close
-  const pool = getPool()
-  const identity = (await pool.query("SELECT current_database()='medreach_test' AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=5432 AS approved")).rows[0]
-  if (!identity.approved) throw new Error('Wrong connected database')
+  const pool = guardTestPool(getPool())
+  await assertConnectedTestDatabase(pool)
   for (const table of ['users', 'user_sessions', 'doctor_profiles', 'patient_profiles', 'doctor_verifications', 'doctor_verification_reviews', 'appointments', 'consultations', 'medicines', 'medicine_orders', 'medicine_order_items', 'medicine_prescription_allocations']) {
     if (!(await pool.query('SELECT to_regclass($1) IS NOT NULL AS present', [`public.${table}`])).rows[0].present) throw new Error('Required public schema missing')
   }
@@ -136,9 +131,9 @@ try {
   const accounts = Object.fromEntries(['admin', 'patient-a', 'patient-b', 'doctor'].map(role => [role, `m72-${run}-${role}@example.test`]))
   report.accounts = accounts
   phase = 'supported insert-only Admin bootstrap'
-  await command('Supported Admin bootstrap', [join(serverDirectory, 'scripts/bootstrap-admin.js'), '--confirm-create-admin'], {
-    input: JSON.stringify({ fullName: 'M72 Fictional Admin', email: accounts.admin, password }),
-  })
+  // Use the same validated bootstrap service on the guarded pool, not a new process.
+  const { bootstrapAdmin } = await import('../src/services/admin-bootstrap.service.js')
+  await bootstrapAdmin({ fullName: 'M72 Fictional Admin', email: accounts.admin, password }, () => pool)
   phase = 'loopback backend startup'
   const { createApp } = await import('../src/app.js')
   httpServer = await new Promise((resolveServer, reject) => {

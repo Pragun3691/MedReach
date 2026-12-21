@@ -178,6 +178,11 @@ describe.skipIf(!testDatabaseUrl)('medicine payment reservations and captured fu
   it.each([{amount:201},{currency:'USD'}])('persists captured mismatched money for reconciliation %j',async overrides=>{
     const a=await start(),result=await verify(a,overrides)
     expect(result.payment.status).toBe('reconciliation_required');expect(result.payment.refundStatus).toBe('refund_required');expect(await stock()).toBe(10)
+    providerFetch.mockClear()
+    await expect(payments.refund(adminId,a.payment.id)).rejects.toMatchObject({
+      code: overrides.currency ? 'REFUND_CURRENCY_REVIEW_REQUIRED' : 'REFUND_REVIEW_REQUIRED',
+    })
+    expect(providerFetch).not.toHaveBeenCalled()
   })
   it.each(['price','stock','prescription','disabled'])('records captured but unfulfillable %s without partial stock consumption',async change=>{
     const a=await start()
@@ -223,10 +228,11 @@ describe.skipIf(!testDatabaseUrl)('medicine payment reservations and captured fu
     }
     expect(await count('medicine_payments')).toBe(0);expect(providerFetch).not.toHaveBeenCalled()
   })
-  it('blocks legacy placement under required enforcement even when the provider is unavailable',async()=>{
-    const service=createMedicineOrderService(createMedicineOrderRepository(()=>pool),provider)
+  it('blocks legacy placement even without a configured payment provider',async()=>{
+    const service=createMedicineOrderService(createMedicineOrderRepository(()=>pool))
     await expect(service.place(patientId,checkout())).rejects.toMatchObject({code:'MEDICINE_PAYMENT_REQUIRED'})
     expect(await count('medicine_orders')).toBe(0)
+    expect(await count('medicine_payments')).toBe(0)
   })
   it('deduplicates signed raw capture webhooks and ignores a later failure',async()=>{
     const a=await start(),id=randomUUID()
@@ -258,13 +264,15 @@ describe.skipIf(!testDatabaseUrl)('medicine payment reservations and captured fu
   })
   it('records provider-rejected refund as failed without claiming success',async()=>{
     const a=await start();await payments.cancel(patientId,a.payment.id);await verify(a)
-    provider.createRefund=async()=>{throw Object.assign(new Error('Synthetic rejection'),{status:502})}
+    providerFetch.mockResolvedValueOnce(Response.json({
+      error: { code: 'BAD_REQUEST_ERROR', reason: 'insufficient_balance' },
+    }, { status: 400 }))
     await expect(payments.refund(adminId,a.payment.id)).rejects.toMatchObject({status:502})
     expect((await paymentRepo.find({id:a.payment.id})).refund_status).toBe('refund_failed')
   })
   it('accepts only matching signed full refund.processed events',async()=>{
     const a=await start();await payments.cancel(patientId,a.payment.id);const done=await verify(a)
-    const payload={event:'refund.processed',payload:{refund:{entity:{id:'rfnd_manual',payment_id:'pay_med_'+a.payment.id,amount:200,status:'processed'}}}}
+    const payload={event:'refund.processed',payload:{refund:{entity:{id:'rfnd_manual',payment_id:'pay_med_'+a.payment.id,amount:200,currency:'INR',status:'processed'}}}}
     await payments.routeWebhook(payload,'synthetic-refund-event');await payments.routeWebhook(payload,'synthetic-refund-event')
     expect((await paymentRepo.find({id:done.payment.id})).refund_status).toBe('refunded')
   })
@@ -314,7 +322,7 @@ describe.skipIf(!testDatabaseUrl)('medicine payment reservations and captured fu
   })
   it('refuses mismatched refund confirmation without marking success',async()=>{
     const a=await start();await payments.cancel(patientId,a.payment.id);await verify(a)
-    const payload={event:'refund.processed',payload:{refund:{entity:{id:'rfnd_wrong',payment_id:'pay_med_'+a.payment.id,amount:199,status:'processed'}}}}
+    const payload={event:'refund.processed',payload:{refund:{entity:{id:'rfnd_wrong',payment_id:'pay_med_'+a.payment.id,amount:199,currency:'INR',status:'processed'}}}}
     await expect(payments.routeWebhook(payload,'synthetic-bad-refund')).rejects.toMatchObject({code:'REFUND_DETAILS_MISMATCH'})
     expect((await paymentRepo.find({id:a.payment.id})).refund_status).toBe('refund_required');expect(await count('medicine_payment_webhook_events')).toBe(0)
   })

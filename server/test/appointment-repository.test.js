@@ -36,7 +36,18 @@ const appointmentRow = {
 }
 
 function databaseWith(query) {
-  const client = { query, release: vi.fn() }
+  let lockedSlot
+  const client = {
+    async query(sql, parameters) {
+      if (sql.includes('AS is_reserved')) {
+        return { rows: [{ is_future: lockedSlot?.is_future, is_booked: lockedSlot?.is_booked ?? false, is_reserved: lockedSlot?.is_reserved ?? false }] }
+      }
+      const result = await query(sql, parameters)
+      if (sql.includes('FOR UPDATE OF s, ab, dp, doctor_user, verification')) lockedSlot = result.rows[0]
+      return result
+    },
+    release: vi.fn(),
+  }
   return { client, database: { connect: vi.fn().mockResolvedValue(client) } }
 }
 

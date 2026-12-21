@@ -15,7 +15,7 @@ npm run seed -- --dry-run
 npm run seed -- --apply
 ```
 
-The CLI checks the URL against host, port, database and role; rejects query/fragment and PostgreSQL environment overrides; verifies actual connected database, role, port, schema, restricted privileges and all 23 migrations. Local mode permits only the established `127.0.0.1:55459/postgres` development endpoint and `medreach_dev`. Writes require a non-empty backup file whose SHA-256 matches a target-bound confirmation less than 24 hours old, with `restoreListVerified: true`. This is an operator attestation of backup provenance/readability, not proof of restoration. Do a separate disposable restoration drill before production.
+The CLI checks the URL, connected identity, restricted privileges and all 24 migration names in exact order. Local mode permits only the established `127.0.0.1:55459/postgres` development endpoint and `medreach_dev`. Writes require a non-empty, SHA-256-verified backup with a target-bound confirmation less than 24 hours old, `restoreListVerified: true` and the exact ordered `backup.migrationNames` array. Rehearse restoration separately.
 
 Modules execute sequentially under a coordinator lock:
 
@@ -32,7 +32,7 @@ Existing older malformed seed documents and older future-dated completed records
 
 Prepared, **not executed against a remote service**. It is separate from local seeding. Make a private manifest with `mode: "production-demo"`, the exact intended host/port/database/restricted role, `schema: "public"`, and fresh verified backup metadata. Use securely injected `DATABASE_URL`, `DATABASE_SSL=true`, `NODE_ENV=production`. Remove connection query overrides; certificate verification remains enabled. A non-secret example hostname must never be interpreted as a deployed endpoint.
 
-The exact production role is `medreach_provisioner`, created/finalized by the reviewed scripts in [production database preparation](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md). The manifest must use the fresh migration-23 `backup-pre-provisioning-YYYYMMDD-HHmm` checkpoint archive and must be applied within the existing 24-hour guard. After coordinated data and the three evaluation accounts succeed, the owner runs `production-lock-provisioner.psql` so this role is `NOLOGIN`.
+The production role is `medreach_provisioner`. Use a fresh migration-24 `backup-pre-provisioning-YYYYMMDD-HHmm` checkpoint within the 24-hour guard. Close the provisioning sessions after the approved work and run `production-lock-provisioner.psql`. [Production database preparation](PRODUCTION-DATABASE-MIGRATION-PREPARATION.md)
 
 After owner approval of that exact target and backup, the manual commands are:
 
@@ -69,7 +69,7 @@ Admin: sign in privately → review pending/incomplete Doctor examples → inspe
 
 ## Verification boundary
 
-`demo-provisioning.integration.test.js` builds all 23 migrations in a unique restricted local test schema, verifies dry-run writes nothing, provisions all modules twice, checks ten published articles/covers and zero fabricated payment rows, verifies dedicated password hashes, preserves them on repeat and checks an incorrect target refusal. It cleans up only its own disposable schema. This does not establish remote provisioning or production readiness.
+`demo-provisioning.integration.test.js` installs the repository migrations in an isolated test schema and covers dry-run, repeated provisioning, dedicated credentials, target refusal and cleanup. Migration-24 execution of this suite remains pending.
 
 ## Local-only privilege limitation
 

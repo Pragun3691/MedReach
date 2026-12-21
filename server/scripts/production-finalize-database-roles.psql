@@ -25,15 +25,16 @@
   \quit 3
 \endif
 
+\ir production-migration-history.psql
 SELECT (
   current_database() = :'expected_database'
   AND current_user = :'expected_owner'
-  AND (SELECT count(*) FROM public.pgmigrations) = 23
-  AND (SELECT name FROM public.pgmigrations ORDER BY id DESC LIMIT 1) = '1792600000000_add-medicine-payments'
+  AND session_user = :'expected_owner'
+  AND (SELECT array_agg(name::text ORDER BY id) FROM public.pgmigrations) = string_to_array(:'release_migrations', ',')
 ) AS target_ok \gset
 \if :target_ok
 \else
-  \echo 'Refusing role finalization: target identity or migration-23 history mismatch.'
+  \echo 'Refusing role finalization: target identity or ordered migration-24 history mismatch.'
   \quit 3
 \endif
 
@@ -62,6 +63,16 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC, :"application_role", :"provisioning_
 GRANT USAGE ON SCHEMA public TO :"application_role", :"provisioning_role";
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM :"application_role", :"provisioning_role";
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM :"application_role", :"provisioning_role";
+
+-- Revoke both global and per-schema default grants. A schema revoke cannot undo a global grant.
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role"
+  REVOKE ALL ON TABLES FROM PUBLIC, :"application_role", :"provisioning_role";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role"
+  REVOKE ALL ON SEQUENCES FROM PUBLIC, :"application_role", :"provisioning_role";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
+  REVOKE ALL ON TABLES FROM PUBLIC, :"application_role", :"provisioning_role";
+ALTER DEFAULT PRIVILEGES FOR ROLE :"migration_role" IN SCHEMA public
+  REVOKE ALL ON SEQUENCES FROM PUBLIC, :"application_role", :"provisioning_role";
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.account_verification_challenges,
@@ -111,6 +122,9 @@ TO :"application_role", :"provisioning_role";
 
 GRANT SELECT ON TABLE public.pgmigrations TO :"provisioning_role";
 
+REVOKE ALL PRIVILEGES ON TABLE public.booking_processed_refunds FROM PUBLIC, :"application_role", :"provisioning_role";
+GRANT SELECT, INSERT ON TABLE public.booking_processed_refunds TO :"application_role";
+
 GRANT USAGE, SELECT ON SEQUENCE
   public.account_verification_challenges_id_seq,
   public.appointment_document_shares_id_seq,
@@ -151,5 +165,41 @@ REVOKE ALL PRIVILEGES ON TABLE public.pgmigrations FROM :"application_role";
 REVOKE ALL PRIVILEGES ON SEQUENCE public.pgmigrations_id_seq FROM :"application_role", :"provisioning_role";
 ALTER ROLE :"migration_role" NOLOGIN;
 REVOKE :"migration_role" FROM :"expected_owner";
+
+-- An automatic ADMIN-only role-creator membership may remain on PostgreSQL 17.
+SELECT (
+  NOT EXISTS (
+    SELECT 1 FROM pg_auth_members m JOIN pg_roles granted ON granted.oid = m.roleid
+    JOIN pg_roles member ON member.oid = m.member
+    WHERE granted.rolname = :'migration_role' AND member.rolname = :'expected_owner'
+      AND (m.inherit_option OR m.set_option)
+  )
+  AND ((SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+    OR (NOT pg_has_role(:'expected_owner', :'migration_role', 'USAGE')
+      AND NOT pg_has_role(:'expected_owner', :'migration_role', 'SET')))
+  AND NOT has_schema_privilege(:'application_role', 'public', 'CREATE')
+  AND NOT has_schema_privilege(:'provisioning_role', 'public', 'CREATE')
+  AND NOT has_table_privilege(:'application_role', 'public.pgmigrations', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+  AND has_table_privilege(:'application_role', 'public.booking_processed_refunds', 'SELECT')
+  AND has_table_privilege(:'application_role', 'public.booking_processed_refunds', 'INSERT')
+  AND NOT has_any_column_privilege(:'application_role', 'public.booking_processed_refunds', 'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+  AND NOT has_table_privilege(:'application_role', 'public.booking_processed_refunds', 'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+  AND NOT has_any_column_privilege(:'provisioning_role', 'public.booking_processed_refunds', 'SELECT,INSERT,UPDATE,REFERENCES')
+  AND NOT has_table_privilege(:'provisioning_role', 'public.booking_processed_refunds', 'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) acl
+    WHERE c.oid = 'public.booking_processed_refunds'::regclass AND acl.grantee = 0
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_attribute a CROSS JOIN LATERAL aclexplode(a.attacl) acl
+    WHERE a.attrelid = 'public.booking_processed_refunds'::regclass AND acl.grantee = 0
+  )
+) AS final_acl_ok \gset
+\if :final_acl_ok
+\else
+  ROLLBACK;
+  \echo 'Refusing role finalization: unexpected effective ledger permissions or owner membership.'
+  \quit 3
+\endif
 
 COMMIT;

@@ -2,6 +2,7 @@ import { getPool } from '../db/pool.js'
 import { AppError } from '../errors/app-error.js'
 import { executeMedicineCheckout, orderDetails } from './medicine-order.repository.js'
 import { MarketplaceMoneyError } from '../lib/marketplace-money.js'
+import { medicineRefundNeedsReview } from '../lib/refund-outcome.js'
 
 const missing = () => new AppError(404,'MEDICINE_PAYMENT_NOT_FOUND','Medicine payment not found.')
 const conflict = code => new AppError(409,code,'Review the medicine payment status before retrying.')
@@ -53,7 +54,8 @@ export function createMedicinePaymentRepository(databaseProvider=getPool) {
         const row=await locked(client,id)
         if(row.provider_order_id && row.provider_order_id!==providerOrder.id)throw conflict('PAYMENT_ORDER_MISMATCH')
         return (await client.query(`UPDATE medicine_payments SET provider_order_id=$2,
-          status=CASE WHEN status IN ('creating','uncertain') THEN 'checkout_started' ELSE status END,
+          status=CASE WHEN status IN ('creating','uncertain') AND expires_at <= clock_timestamp() THEN 'expired'
+            WHEN status IN ('creating','uncertain') THEN 'checkout_started' ELSE status END,
           updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,[id,providerOrder.id])).rows[0]
       })
     },
@@ -99,23 +101,35 @@ export function createMedicinePaymentRepository(databaseProvider=getPool) {
         if(!(await client.query("SELECT id FROM users WHERE id=$1 AND role='admin' AND is_enabled FOR SHARE",[adminId])).rows[0])throw new AppError(403,'ROLE_FORBIDDEN','Admin required.')
         const row=await locked(client,id)
         if(row.captured_currency!=='INR')throw conflict('REFUND_CURRENCY_REVIEW_REQUIRED')
+        if(medicineRefundNeedsReview(row))throw conflict('REFUND_REVIEW_REQUIRED')
         if(!['refund_required','refund_failed'].includes(row.refund_status)||!row.provider_payment_id)throw conflict('REFUND_NOT_ELIGIBLE')
-        return (await client.query("UPDATE medicine_payments SET refund_status='refund_pending',refund_failure_code=NULL,updated_at=clock_timestamp() WHERE id=$1 RETURNING *",[id])).rows[0]
+        return (await client.query(`UPDATE medicine_payments SET refund_status='refund_pending',
+          provider_refund_id=NULL,refund_failure_code=NULL,updated_at=clock_timestamp()
+          WHERE id=$1 RETURNING *`,[id])).rows[0]
       })
     },
     async refundResult(id,refund,info) {
       return transaction(async client=>{
         const row=await locked(client,id)
         if(!await event(client,info))return row
-        if(row.refund_status==='none'||refund.paymentId!==row.provider_payment_id||refund.amount!==Number(row.captured_amount_paise)||refund.currency && refund.currency!=='INR')throw conflict('REFUND_DETAILS_MISMATCH')
+        if(row.refund_status==='none'||typeof refund.id!=='string'||!refund.id
+          ||refund.id.length>100||refund.id!==refund.id.trim()
+          ||!Number.isSafeInteger(refund.amount)||refund.amount<=0
+          ||refund.paymentId!==row.provider_payment_id||refund.amount!==Number(row.captured_amount_paise)
+          ||refund.currency!=='INR'||row.captured_currency!=='INR'
+          ||row.failure_code==='PAYMENT_AMOUNT_CURRENCY_MISMATCH'
+          ||!['pending','processed','failed'].includes(refund.status))throw conflict('REFUND_DETAILS_MISMATCH')
         if(row.provider_refund_id && row.provider_refund_id!==refund.id)throw conflict('REFUND_DETAILS_MISMATCH')
+        if (row.refund_status === 'refunded') return row
         return (await client.query(`UPDATE medicine_payments SET provider_refund_id=$2,
-          refund_status=CASE WHEN refund_status='refunded' OR $3='processed' THEN 'refunded' ELSE 'refund_pending' END,
+          refund_status=CASE WHEN $3='processed' THEN 'refunded'
+            WHEN $3='failed' THEN 'refund_failed' ELSE 'refund_pending' END,
+          refund_failure_code=CASE WHEN $3='failed' THEN 'REFUND_DEFINITIVELY_FAILED' ELSE NULL END,
           updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,[id,refund.id,refund.status])).rows[0]
       })
     },
     async refundFailure(id,uncertain) { await databaseProvider().query(`UPDATE medicine_payments SET refund_status=$2,
-      refund_failure_code=$3,updated_at=clock_timestamp() WHERE id=$1 AND refund_status<>'refunded'`,[id,uncertain?'refund_pending':'refund_failed',uncertain?'REFUND_OUTCOME_UNCERTAIN':'REFUND_PROVIDER_REJECTED']) },
+      refund_failure_code=$3,updated_at=clock_timestamp() WHERE id=$1 AND refund_status='refund_pending'`,[id,uncertain?'refund_pending':'refund_failed',uncertain?'REFUND_OUTCOME_UNCERTAIN':'REFUND_DEFINITIVELY_REJECTED']) },
   }
 }
 export const medicinePaymentRepository=createMedicinePaymentRepository()

@@ -2,6 +2,7 @@ import { getPool } from '../db/pool.js'
 import { isNonLoginDemoAccount } from '../security/demo-accounts.js'
 import { sameBigintId, sortUniqueBigintIds } from '../lib/marketplace-ids.js'
 import { activeAvailabilityExceptionExistsSql } from './availability-exception-predicate.js'
+import { readSlotOccupancy } from './booking-reservation.js'
 
 const slotExceptionSql = activeAvailabilityExceptionExistsSql({
   doctorId: 'ab.doctor_id',
@@ -162,7 +163,6 @@ async function lockSlot(client, slotId) {
        s.start_at,
        s.end_at,
        s.is_active,
-       s.start_at > current_timestamp AS is_future,
        ab.doctor_id,
        ab.effective_fee,
        dp.default_fee,
@@ -170,19 +170,6 @@ async function lockSlot(client, slotId) {
        doctor_user.email AS doctor_email,
        doctor_user.is_enabled AS doctor_is_enabled,
        verification.status AS verification_status,
-       EXISTS (
-         SELECT 1
-         FROM appointments existing
-         WHERE existing.slot_id = s.id
-           AND existing.status = 'booked'
-       ) AS is_booked,
-       EXISTS (
-         SELECT 1
-         FROM booking_payments bp
-         WHERE bp.slot_id = s.id
-           AND bp.status IN ('created', 'checkout_started')
-           AND bp.reservation_expires_at > current_timestamp
-       ) AS is_reserved,
        ${slotExceptionSql} AS is_exception_blocked
      FROM slots s
      JOIN availability_blocks ab ON ab.id = s.availability_block_id
@@ -195,15 +182,16 @@ async function lockSlot(client, slotId) {
   )
 
   const slot = result.rows[0]
+  const occupancy = slot && await readSlotOccupancy(client, slot.id)
   if (
     !slot
     || !slot.is_active
-    || !slot.is_future
+    || !occupancy.is_future
     || !slot.doctor_is_enabled
     || isNonLoginDemoAccount(slot.doctor_email)
     || slot.verification_status !== 'approved'
-    || slot.is_booked
-    || slot.is_reserved
+    || occupancy.is_booked
+    || occupancy.is_reserved
     || slot.is_exception_blocked
   ) {
     throw new AppointmentDataError('SLOT_UNAVAILABLE')
